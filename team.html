@@ -351,6 +351,211 @@ function boxScore(){                 // per player, whole session
   return Object.values(rows);
 }
 
+/* =============================================================================================
+   PHASE 2 — RATINGS. Built only from the event log, so a new formula re-rates every past practice.
+
+   Per player and skill:
+   • rates, not counts — per team-drill appearance, or makes out of attempts;
+   • recency — an event's weight halves every HALF_LIFE days, so ratings follow development;
+   • shrinkage — every rate is pulled toward the team average by a few "phantom" appearances or
+     attempts, so one lucky drill cannot make someone the best shooter;
+   • team drills feed an Elo-style WIN rating: a squad's rating is its players' average, the result
+     against expectation moves every player on it (an upset moves them more), which credits the
+     players who help their squad win even when it never shows in a box score;
+   • each skill is scaled within the team: 50 = team average, ±15 per standard deviation.
+   Overall = the coach's weighted mix of the skills a player has data for.
+   ============================================================================================= */
+const SKILLS=[
+  {k:'shooting',  s:'SHT',l:'Shooting',    d:'Shots in play, free throws, shooting drills and layup counts — as percentages, adjusted for how many shots'},
+  {k:'scoring',   s:'SCR',l:'Scoring',     d:'Points per team-drill appearance'},
+  {k:'rebounding',s:'REB',l:'Rebounding',  d:'Rebounds per appearance (offensive boards count a little more)'},
+  {k:'playmaking',s:'PLY',l:'Playmaking',  d:'Assists minus turnovers per appearance'},
+  {k:'defense',   s:'DEF',l:'Defense',     d:'Steals, blocks, deflections and charges per appearance, plus defensive drill ratings'},
+  {k:'winning',   s:'WIN',l:'Winning',     d:'Team-drill win rating (Elo): beating stronger squads counts more'},
+  {k:'effort',    s:'CR', l:'Coach rating',d:'1–5 ratings from rated drills'}];
+const DEFAULT_W={shooting:20,scoring:15,rebounding:15,playmaking:15,defense:15,winning:15,effort:5};
+const HALF_LIFE=28;           // days for an event's weight to halve
+const H={segments:[],events:[],key:null,loading:false};
+let RCACHE=null;              // {teamId, at, r} — last computed ratings, used by squad balancing
+
+async function loadHistory(force){
+  const key=V.teamId;
+  if(!force&&H.key===key)return;
+  H.loading=true;
+  const ids=S.sessions.filter(s=>s.team_id===key).map(s=>s.id);
+  const segs=[],evs=[];let ok=true;
+  for(let i=0;i<ids.length;i+=40){
+    const g=await fetchRows('tm_segments',q=>q.in('session_id',ids.slice(i,i+40)));if(g)segs.push(...g);else ok=false;}
+  for(let from=0;;from+=1000){        // the API returns at most 1000 rows per request
+    const e=await fetchRows('tm_events',q=>q.eq('team_id',key).order('ts').order('id').range(from,from+999));
+    if(!e){ok=false;break;}evs.push(...e);if(e.length<1000)break;}
+  H.segments=overlay('tm_segments',segs,r=>ids.includes(r.session_id));
+  H.events=overlay('tm_events',evs,r=>r.team_id===key);
+  H.key=ok?key:null;H.loading=false;
+}
+function refreshHistory(){H.key=null;return loadHistory(true).then(()=>render());}
+const avg=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:0;
+function scaleWithin(vals){            // {pid:raw|null} → {pid:1..99|null}, 50 = team average
+  const xs=Object.values(vals).filter(v=>v!=null&&isFinite(v));const out={};
+  const m=avg(xs);const sd=Math.sqrt(avg(xs.map(x=>(x-m)*(x-m))));
+  Object.entries(vals).forEach(([k,v])=>{out[k]=(v==null||!isFinite(v))?null:(sd>1e-9?Math.max(1,Math.min(99,Math.round(50+15*(v-m)/sd))):50);});
+  return out;
+}
+function teamWeights(){const t=team();return Object.assign({},DEFAULT_W,(t&&t.settings&&t.settings.weights)||{});}
+function computeRatings(opt){
+  opt=opt||{};const now=Date.now(),since=opt.since||null;
+  const sessById={};S.sessions.forEach(s=>sessById[s.id]=s);
+  const inRange=s=>s&&(!since||s.date>=since);
+  const wOf=s=>Math.pow(.5,Math.max(0,(now-new Date(s.date+'T18:00:00').getTime())/864e5)/HALF_LIFE);
+  const P={};roster().forEach(p=>P[p.id]={pid:p.id,apps:0,appsN:0,elo:1500,eloN:0,
+    w:{fgm:0,fga:0,tpm:0,ftm:0,fta:0,dm:0,da:0,pts:0,oreb:0,dreb:0,ast:0,tov:0,stl:0,blk:0,defl:0,charge:0,rsum:0,rn:0,dsum:0,dn:0,csum:0,cn:0}});
+  const segEv={};H.events.forEach(e=>{if(!e.void)(segEv[e.segment_id]=segEv[e.segment_id]||[]).push(e);});
+  const segs=H.segments.filter(g=>inRange(sessById[g.session_id]))
+    .sort((a,b)=>{const da=sessById[a.session_id].date,db=sessById[b.session_id].date;return da<db?-1:da>db?1:((a.started||'')<(b.started||'')?-1:1);});
+  segs.forEach(g=>{
+    const s=sessById[g.session_id],w=wOf(s),d=drill(g.drill_id)||{},ev=segEv[g.id]||[];
+    if(g.kind==='team'){
+      (g.squads||[]).forEach(q=>(q.players||[]).forEach(pid=>{if(P[pid]){P[pid].apps+=w;P[pid].appsN++;}}));
+      // Elo — ratings are read before any update so every squad is judged against the same snapshot
+      const sq=(g.squads||[]).filter(q=>(q.players||[]).some(pid=>P[pid]));
+      const score=q=>ev.filter(e=>e.squad===q.id).reduce((a,e)=>a+evPts(e),0);
+      const sc=sq.map(score);
+      if(sq.length>=2&&sc.some(v=>v>0)){
+        const R=sq.map(q=>avg(q.players.filter(pid=>P[pid]).map(pid=>P[pid].elo)));
+        const top=Math.max(...sc),nTop=sc.filter(v=>v===top).length;
+        sq.forEach((q,i)=>{
+          const Ro=avg(R.filter((_,j)=>j!==i)),E=1/(1+Math.pow(10,(Ro-R[i])/400));
+          const res=sc[i]===top?(nTop>1?.5:1):0;
+          const mult=Math.min(2,1+Math.abs(sc[i]-avg(sc.filter((_,j)=>j!==i)))/10);
+          q.players.forEach(pid=>{if(P[pid]){P[pid].elo+=24*mult*(res-E);P[pid].eloN++;}});
+        });
+      }
+    } else if((d.scoring||{}).type==='count'){
+      // a count only means something next to everyone else's count in the same run
+      const per={};ev.filter(e=>e.type==='drill_count'&&P[e.player_id]).forEach(e=>per[e.player_id]=(per[e.player_id]||0)+1);
+      const m=avg(Object.values(per));
+      if(m>0)Object.entries(per).forEach(([pid,c])=>{P[pid].w.csum+=w*c/m;P[pid].w.cn+=w;});
+    }
+    ev.forEach(e=>{
+      if(!e.player_id||!P[e.player_id])return;const x=P[e.player_id].w;
+      switch(e.type){
+        case 'fg2_make':x.fgm+=w;x.fga+=w;x.pts+=2*w;break; case 'fg2_miss':x.fga+=w;break;
+        case 'fg3_make':x.fgm+=w;x.fga+=w;x.tpm+=w;x.pts+=3*w;break; case 'fg3_miss':x.fga+=w;break;
+        case 'ft_make':x.ftm+=w;x.fta+=w;x.pts+=w;break; case 'ft_miss':x.fta+=w;break;
+        case 'drill_make':x.dm+=w;x.da+=w;break; case 'drill_miss':x.da+=w;break;
+        case 'rating':{const v=Number(e.value)/((d.scoring&&d.scoring.max)||5);x.rsum+=v*w;x.rn+=w;
+          if(/defen|slide|shell|stop/i.test(d.name||'')){x.dsum+=v*w;x.dn+=w;}break;}
+        default:if(x[e.type]!==undefined)x[e.type]+=w;
+      }
+    });
+  });
+  const L=Object.values(P);
+  // team priors for shrinkage
+  const sum=k=>L.reduce((a,p)=>a+p.w[k],0),appsT=L.reduce((a,p)=>a+p.apps,0);
+  const efgP=(sum('fgm')+.5*sum('tpm'))/(sum('fga')||1)||.45, mkP=(sum('ftm')+sum('dm'))/((sum('fta')+sum('da'))||1)||.6;
+  const per=k=>appsT?sum(k)/appsT:0, rP=sum('rsum')/(sum('rn')||1)||.6, dP=sum('dsum')/(sum('dn')||1)||.6;
+  const shrinkRate=(v,n,prior,m)=>(v+prior*m)/(n+m);
+  const raw={};SKILLS.forEach(s=>raw[s.k]={});const comp={efg:{},mk:{},cnt:{},defApp:{},defR:{}};
+  L.forEach(p=>{const x=p.w,id=p.pid;
+    comp.efg[id]=x.fga>0?shrinkRate(x.fgm+.5*x.tpm,x.fga,efgP,8):null;
+    comp.mk[id]=(x.fta+x.da)>0?shrinkRate(x.ftm+x.dm,x.fta+x.da,mkP,10):null;
+    comp.cnt[id]=x.cn>0?shrinkRate(x.csum,x.cn,1,1.5):null;
+    raw.scoring[id]=p.apps>0?shrinkRate(x.pts,p.apps,per('pts'),2):null;
+    raw.rebounding[id]=p.apps>0?shrinkRate(1.2*x.oreb+x.dreb,p.apps,1.2*per('oreb')+per('dreb'),2):null;
+    raw.playmaking[id]=p.apps>0?shrinkRate(x.ast-.7*x.tov,p.apps,per('ast')-.7*per('tov'),2):null;
+    comp.defApp[id]=p.apps>0?shrinkRate(x.stl+x.blk+.5*x.defl+1.5*x.charge,p.apps,per('stl')+per('blk')+.5*per('defl')+1.5*per('charge'),2):null;
+    comp.defR[id]=x.dn>0?shrinkRate(x.dsum,x.dn,dP,1.5):null;
+    raw.winning[id]=p.eloN>0?p.elo:null;
+    raw.effort[id]=x.rn>0?shrinkRate(x.rsum,x.rn,rP,1.5):null;
+  });
+  // multi-part skills: scale each part, then average the parts a player has
+  const merge=parts=>{const sc=parts.map(scaleWithin);const out={};
+    L.forEach(p=>{const v=sc.map(s=>s[p.pid]).filter(x=>x!=null);out[p.pid]=v.length?avg(v):null;});return out;};
+  const scaled={};
+  scaled.shooting=scaleWithin(merge([comp.efg,comp.mk,comp.cnt]));
+  scaled.defense=scaleWithin(merge([comp.defApp,comp.defR]));
+  ['scoring','rebounding','playmaking','winning','effort'].forEach(k=>scaled[k]=scaleWithin(raw[k]));
+  const W=teamWeights();const out={};
+  L.forEach(p=>{
+    const sk={};SKILLS.forEach(s=>sk[s.k]=scaled[s.k][p.pid]);
+    let num=0,den=0;SKILLS.forEach(s=>{if(sk[s.k]!=null&&W[s.k]>0){num+=W[s.k]*sk[s.k];den+=W[s.k];}});
+    out[p.pid]={pid:p.pid,skills:sk,overall:den?Math.round(num/den):null,elo:Math.round(p.elo),apps:p.appsN,low:p.appsN<3,w:p.w};
+  });
+  if(!since)RCACHE={teamId:V.teamId,at:Date.now(),r:out};
+  return out;
+}
+/* Per-practice history for one player (for the trend charts). Elo is replayed in date order. */
+function playerHistory(pid){
+  const sess=S.sessions.filter(s=>s.team_id===V.teamId).sort((a,b)=>a.date<b.date?-1:1);
+  const rows=[];
+  sess.forEach(s=>{
+    const segs=H.segments.filter(g=>g.session_id===s.id);
+    const ev=H.events.filter(e=>!e.void&&e.session_id===s.id&&e.player_id===pid);
+    const present=(s.attendance||[]).includes(pid);
+    if(!present&&!ev.length)return;
+    let w=0,l=0;segs.filter(g=>g.kind==='team').forEach(g=>{
+      const q=(g.squads||[]).find(q=>(q.players||[]).includes(pid));if(!q)return;
+      const sc=(g.squads||[]).map(x=>H.events.filter(e=>!e.void&&e.segment_id===g.id&&e.squad===x.id).reduce((a,e)=>a+evPts(e),0));
+      const mine=sc[(g.squads||[]).indexOf(q)],top=Math.max(...sc);
+      if(top>0){if(mine===top&&sc.filter(v=>v===top).length===1)w++;else if(mine<top)l++;}});
+    const c=t=>ev.filter(e=>e.type===t).length;
+    rows.push({s,pts:ev.reduce((a,e)=>a+evPts(e),0),fgm:c('fg2_make')+c('fg3_make'),fga:c('fg2_make')+c('fg3_make')+c('fg2_miss')+c('fg3_miss'),
+      reb:c('oreb')+c('dreb'),ast:c('ast'),stl:c('stl'),blk:c('blk'),tov:c('tov'),w,l});
+  });
+  // Elo after each practice: recompute with the history cut at that date
+  const keep=H.segments;
+  rows.forEach(r=>{
+    const allowed=new Set(S.sessions.filter(s=>s.team_id===V.teamId&&s.date<=r.s.date).map(s=>s.id));
+    H.segments=keep.filter(g=>allowed.has(g.session_id));
+    const rr=computeRatingsEloOnly();r.elo=rr[pid];
+  });
+  H.segments=keep;
+  return rows;
+}
+function computeRatingsEloOnly(){
+  const sessById={};S.sessions.forEach(s=>sessById[s.id]=s);
+  const elo={};roster().forEach(p=>elo[p.id]=1500);
+  const segEv={};H.events.forEach(e=>{if(!e.void)(segEv[e.segment_id]=segEv[e.segment_id]||[]).push(e);});
+  H.segments.filter(g=>g.kind==='team'&&sessById[g.session_id])
+    .sort((a,b)=>{const da=sessById[a.session_id].date,db=sessById[b.session_id].date;return da<db?-1:da>db?1:((a.started||'')<(b.started||'')?-1:1);})
+    .forEach(g=>{const ev=segEv[g.id]||[];const sq=(g.squads||[]).filter(q=>(q.players||[]).some(pid=>elo[pid]!=null));
+      const sc=sq.map(q=>ev.filter(e=>e.squad===q.id).reduce((a,e)=>a+evPts(e),0));
+      if(sq.length<2||!sc.some(v=>v>0))return;
+      const R=sq.map(q=>avg(q.players.filter(pid=>elo[pid]!=null).map(pid=>elo[pid])));
+      const top=Math.max(...sc),nTop=sc.filter(v=>v===top).length;
+      sq.forEach((q,i)=>{const Ro=avg(R.filter((_,j)=>j!==i)),E=1/(1+Math.pow(10,(Ro-R[i])/400));
+        const res=sc[i]===top?(nTop>1?.5:1):0,mult=Math.min(2,1+Math.abs(sc[i]-avg(sc.filter((_,j)=>j!==i)))/10);
+        q.players.forEach(pid=>{if(elo[pid]!=null)elo[pid]+=24*mult*(res-E);});});});
+  Object.keys(elo).forEach(k=>elo[k]=Math.round(elo[k]));
+  return elo;
+}
+/* Even squads by rating: players are placed strongest-first within each position group into the
+   smallest squad (ties → the weaker squad), then same-position swaps run while they narrow the gap
+   between the strongest and weakest squad average. */
+function balanceSquads(sq,ids,ovr){
+  const n=sq.length;sq.forEach(q=>q.players=[]);
+  const val=id=>(ovr[id]!=null?ovr[id]:50);
+  const posList=sport().positions;const grp=id=>{const p=player(id);return p&&posList.includes(p.position)?p.position:'';};
+  const tot=q=>q.players.reduce((a,id)=>a+val(id),0), av=q=>q.players.length?tot(q)/q.players.length:0;
+  posList.concat(['']).forEach(gp=>{
+    ids.filter(id=>grp(id)===gp).sort((a,b)=>val(b)-val(a)).forEach(id=>{
+      const minN=Math.min(...sq.map(q=>q.players.length));
+      sq.filter(q=>q.players.length===minN).sort((a,b)=>tot(a)-tot(b))[0].players.push(id);});
+  });
+  const spread=()=>{const a=sq.map(av);return Math.max(...a)-Math.min(...a);};
+  for(let it=0;it<300;it++){
+    let best=null,cur=spread();
+    for(let i=0;i<n;i++)for(let j=i+1;j<n;j++)for(const a of sq[i].players)for(const b of sq[j].players){
+      if(grp(a)!==grp(b))continue;
+      sq[i].players[sq[i].players.indexOf(a)]=b;sq[j].players[sq[j].players.indexOf(b)]=a;
+      const s=spread();if(s<cur-1e-9&&(!best||s<best.s))best={i,j,a,b,s};
+      sq[i].players[sq[i].players.indexOf(b)]=a;sq[j].players[sq[j].players.indexOf(a)]=b;}
+    if(!best)break;
+    sq[best.i].players[sq[best.i].players.indexOf(best.a)]=best.b;sq[best.j].players[sq[best.j].players.indexOf(best.b)]=best.a;
+  }
+  return sq.map(q=>Math.round(av(q)));
+}
+
 /* ---------- navigation ---------- */
 function go(name,extra){
   V=Object.assign({},V,{name},extra||{});SEL=null;
@@ -358,7 +563,7 @@ function go(name,extra){
   render();window.scrollTo(0,0);
 }
 function render(){
-  const f={login:vLogin,teams:vTeams,team:vTeam,session:vSession,drill:vDrill,summary:vSummary}[V.name]||vTeams;
+  const f={login:vLogin,teams:vTeams,team:vTeam,session:vSession,drill:vDrill,summary:vSummary,player:vPlayer}[V.name]||vTeams;
   $('#app').innerHTML=f();renderSync();
 }
 
@@ -417,11 +622,11 @@ function vTeam(){
   const t=team();if(!t)return vTeams();
   const o=S.orgs.find(x=>x.id===t.org_id);
   const tab=V.tab||'practices';
-  const body={practices:tPractices,roster:tRoster,drills:tDrills}[tab]();
+  const body={practices:tPractices,ratings:tRatings,roster:tRoster,drills:tDrills}[tab]();
   return `<div class="small muted"><a href="#" onclick="go('teams');return false">Teams</a> › ${esc(o?o.name:'')}</div>
     <div class="row"><h1 class="grow">${esc(t.name)}</h1><button class="btn ghost sm" onclick="teamForm('${t.id}')">Edit</button></div>
     <div class="small muted">${esc([o&&o.league,t.level,t.season].filter(Boolean).join(' · '))}</div>
-    <div class="tabs">${[['practices','Practices'],['roster','Roster ('+roster().length+')'],['drills','Drills']].map(([k,l])=>`<button class="${tab===k?'on':''}" onclick="go('team',{tab:'${k}'})">${l}</button>`).join('')}</div>
+    <div class="tabs">${[['practices','Practices'],['ratings','Ratings'],['roster','Roster ('+roster().length+')'],['drills','Drills']].map(([k,l])=>`<button class="${tab===k?'on':''}" onclick="${k==='ratings'?'H.key=null;':''}go('team',{tab:'${k}'})">${l}</button>`).join('')}</div>
     ${body}`;
 }
 function tPractices(){
@@ -432,6 +637,131 @@ function tPractices(){
       <div class="grow"><b>${esc(s.title||'Practice')}</b><div class="small muted">${fmtDate(s.date)}${s.location?' · '+esc(s.location):''} · ${(s.attendance||[]).length} present</div></div>
       <span class="pill ${s.status==='open'?'':'gray'}">${s.status==='open'?'● Live':'Done'}</span></div>`).join('')||'<div class="empty">No practices recorded yet.</div>'}</div>`;
 }
+/* ---------- Ratings tab: leaderboard, coach weights, drill records ---------- */
+function needHistory(){             // returns loading html while the event history is fetched
+  if(H.key===V.teamId)return '';
+  if(!H.loading)loadHistory().then(()=>render());
+  return '<div class="empty">Loading every practice…</div>';
+}
+// one hue, light→dark with the value; the number itself is always printed, in the normal text colour
+const tint=v=>v==null?'':`background:rgba(77,128,0,${(0.05+0.4*Math.max(0,v-20)/79).toFixed(2)})`;
+function tRatings(){
+  const wait=needHistory();if(wait)return wait;
+  const period=V.period||'season';
+  const since=period==='30'?(()=>{const d=new Date(Date.now()-30*864e5);return d.toISOString().slice(0,10);})():null;
+  const R=computeRatings({since});
+  const sk=V.sortKey||'overall';
+  const rows=roster().map(p=>({p,r:R[p.id]})).filter(x=>x.r);
+  const val=x=>sk==='overall'?x.r.overall:x.r.skills[sk];
+  rows.sort((a,b)=>(val(b)==null?-1:val(b))-(val(a)==null?-1:val(a)));
+  const W=teamWeights();
+  const hdr=k=>`<th style="cursor:pointer;${sk===k?'color:var(--accent)':''}" onclick="V.sortKey='${k}';render()">`;
+  const anyData=rows.some(x=>x.r.overall!=null);
+  return `<div class="row"><div class="tabs" style="margin:0">${[['season','Whole season'],['30','Last 30 days']].map(([k,l])=>`<button class="${period===k?'on':''}" onclick="V.period='${k}';render()">${l}</button>`).join('')}</div>
+      <div class="grow"></div><button class="btn ghost sm" onclick="weightsSheet()">⚙ Weights</button></div>
+    ${anyData?`<div class="panel scroll" style="padding:6px;margin-top:10px"><table class="box"><tr><th>#</th><th style="text-align:left">Player</th>${hdr('overall')}OVR</th>
+      ${SKILLS.map(s=>hdr(s.k)+s.s+'</th>').join('')}</tr>
+      ${rows.map((x,i)=>`<tr style="cursor:pointer" onclick="go('player',{playerId:'${x.p.id}'})"><td>${val(x)==null?'':i+1}</td>
+        <td style="text-align:left"><b>${esc(pname(x.p))}</b>${x.r.low?' <span class="pill gray" title="Fewer than 3 team drills — rating still settling">few drills</span>':''}</td>
+        <td style="font-weight:900;${tint(x.r.overall)}">${x.r.overall==null?'–':x.r.overall}</td>
+        ${SKILLS.map(s=>`<td style="${tint(x.r.skills[s.k])}">${x.r.skills[s.k]==null?'–':x.r.skills[s.k]}</td>`).join('')}</tr>`).join('')}
+      </table></div>
+      <p class="small muted"><b>50 = team average</b> for each skill; every 15 points is about one standard deviation. Tap a column to sort, a player for their page.
+      Recent practices count more (weight halves every ${HALF_LIFE/7} weeks) and small samples are pulled toward the average.
+      OVR mixes the skills by the weights: ${SKILLS.map(s=>s.s+' '+W[s.k]).join(' · ')}.</p>
+      <details class="panel"><summary style="font-weight:800;cursor:pointer">What each skill measures</summary>
+        ${SKILLS.map(s=>`<div class="small" style="margin-top:8px"><b>${s.s} — ${s.l}:</b> ${esc(s.d)}</div>`).join('')}</details>
+      ${drillRecords(since)}`
+    :'<div class="empty">No recorded drills yet. Ratings appear after the first practice with drills.</div>'}`;
+}
+function drillRecords(since){
+  const sessById={};S.sessions.forEach(s=>sessById[s.id]=s);
+  const byDrill={};
+  H.segments.filter(g=>g.kind!=='team'&&sessById[g.session_id]&&(!since||sessById[g.session_id].date>=since)).forEach(g=>{
+    const d=drill(g.drill_id);if(!d)return;const t=(byDrill[d.id]=byDrill[d.id]||{d,per:{}});
+    H.events.filter(e=>!e.void&&e.segment_id===g.id&&e.player_id).forEach(e=>{
+      const x=(t.per[e.player_id]=t.per[e.player_id]||{m:0,a:0,c:0,runs:new Set(),r:[]});x.runs.add(g.id);
+      if(e.type==='drill_make'){x.m++;x.a++;}else if(e.type==='drill_miss')x.a++;else if(e.type==='drill_count')x.c++;else if(e.type==='rating')x.r.push(Number(e.value));});
+  });
+  const blocks=Object.values(byDrill).map(({d,per})=>{
+    const sc=d.scoring||{};
+    const list=Object.entries(per).map(([pid,x])=>({p:player(pid),x,
+      v:sc.type==='makes'?(x.a>=5?x.m/x.a:null):sc.type==='rating'?(x.r.length?avg(x.r):null):(x.runs.size?x.c/x.runs.size:null)}))
+      .filter(o=>o.p&&o.v!=null).sort((a,b)=>b.v-a.v).slice(0,3);
+    if(!list.length)return '';
+    const show=o=>sc.type==='makes'?`${o.x.m}/${o.x.a} · ${Math.round(100*o.v)}%`:sc.type==='rating'?`${o.v.toFixed(1)} avg`:`${o.v.toFixed(1)} per run`;
+    return `<div class="panel"><b>${esc(d.name)}</b>${list.map((o,i)=>`<div class="ind"><div class="who">${['🥇','🥈','🥉'][i]} ${esc(pname(o.p))}</div><div class="tally" style="font-size:15px">${show(o)}</div></div>`).join('')}</div>`;
+  }).join('');
+  return blocks?`<h2>Drill leaders</h2>${blocks}`:'';
+}
+function weightsSheet(){
+  const W=teamWeights();
+  openSheet(`<h2 style="margin-top:0">What matters most?</h2><p class="small muted">How much each skill counts toward OVR for this team. 0 leaves it out.</p>
+    ${SKILLS.map(s=>`<div class="row" style="margin:8px 0"><div class="grow"><b>${s.l}</b><div class="small muted">${esc(s.d)}</div></div>
+      <input id="w_${s.k}" type="number" min="0" max="50" value="${W[s.k]}" style="width:76px"></div>`).join('')}
+    <div class="row" style="margin-top:14px"><button class="btn ghost" onclick="saveWeights(true)">Reset</button><button class="btn ghost grow" onclick="closeSheet()">Cancel</button>
+      <button class="btn grow" onclick="saveWeights()">Save</button></div>`);
+}
+function saveWeights(reset){
+  const t=team();const w={};SKILLS.forEach(s=>{w[s.k]=reset?DEFAULT_W[s.k]:Math.max(0,Math.min(50,parseInt($('#w_'+s.k).value)||0));});
+  if(!reset&&!Object.values(w).some(v=>v>0))return toast('At least one skill needs a weight',true);
+  put('tm_teams',Object.assign({},t,{settings:Object.assign({},t.settings||{},{weights:w})}));closeSheet();toast('Weights saved');render();
+}
+
+/* ---------- Player page ---------- */
+/* A single-series line chart: one y-scale, 2px line, ≥8px markers, recessive grid, tooltip on every
+   point (hover or tap) — the chart's title names the series, so there is no legend box. */
+function lineChart(id,title,pts,fmt){
+  if(pts.length<2)return `<div class="panel"><b>${esc(title)}</b><div class="small muted" style="margin-top:6px">Needs two or more practices.</div></div>`;
+  const W=320,Hh=130,pl=34,pr=20,pt=12,pb=22;
+  const ys=pts.map(p=>p.y);let lo=Math.min(...ys),hi=Math.max(...ys);if(hi-lo<1){hi+=1;lo-=1;}
+  const pad=(hi-lo)*.12;lo-=pad;hi+=pad;
+  const X=i=>pl+(W-pl-pr)*(pts.length===1?.5:i/(pts.length-1)),Y=v=>pt+(Hh-pt-pb)*(1-(v-lo)/(hi-lo));
+  const ticks=[lo+pad,(lo+hi)/2,hi-pad].map(v=>Math.round(v));
+  return `<div class="panel" style="position:relative"><b>${esc(title)}</b>
+    <svg viewBox="0 0 ${W} ${Hh}" style="width:100%;max-width:460px;height:auto;display:block;margin-top:6px" role="img" aria-label="${esc(title)}">
+      ${ticks.map(v=>`<line x1="${pl}" x2="${W-pr}" y1="${Y(v)}" y2="${Y(v)}" stroke="#dde9cf" stroke-width="1"/><text x="${pl-6}" y="${Y(v)+4}" text-anchor="end" font-size="10" fill="#6b7a63">${v}</text>`).join('')}
+      <polyline fill="none" stroke="#4d8000" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="${pts.map((p,i)=>X(i)+','+Y(p.y)).join(' ')}"/>
+      ${pts.map((p,i)=>`<circle cx="${X(i)}" cy="${Y(p.y)}" r="4" fill="#4d8000" stroke="#fff" stroke-width="2"/>`).join('')}
+      ${pts.map((p,i)=>`<text x="${X(i)}" y="${Hh-6}" text-anchor="middle" font-size="9" fill="#6b7a63">${esc(p.x)}</text>`).join('')}
+      ${pts.map((p,i)=>`<rect x="${X(i)-14}" y="0" width="28" height="${Hh}" fill="transparent" style="cursor:pointer"
+         onmouseenter="chartTip('${id}',${i})" onclick="chartTip('${id}',${i})" onmouseleave="chartTip('${id}',-1)"/>`).join('')}
+    </svg><div id="tip_${id}" class="small" style="min-height:18px;font-weight:700;margin-top:4px;color:var(--muted)">Tap a point for details</div></div>`;
+}
+const CHARTS={};
+function chartTip(id,i){const el=$('#tip_'+id);if(!el)return;const c=CHARTS[id];
+  el.innerHTML=i<0||!c?'Tap a point for details':esc(c[i].tip);el.style.color=i<0?'var(--muted)':'var(--txt)';}
+function vPlayer(){
+  const p=player(V.playerId);if(!p)return vTeam();
+  const wait=needHistory();
+  const head=`<div class="small muted"><a href="#" onclick="go('team',{tab:'ratings'});return false">${esc(team().name)} › Ratings</a></div>
+    <div class="row"><div style="font-size:40px;font-weight:900;min-width:56px">${esc(p.jersey||'–')}</div>
+      <div class="grow"><h1 style="margin:0">${esc(p.name)}</h1><div class="small muted">${esc(p.position||'')}</div></div></div>`;
+  if(wait)return head+wait;
+  const R=computeRatings()[p.id]||{skills:{}};const hist=playerHistory(p.id);
+  const skillBars=SKILLS.map(s=>{const v=R.skills[s.k];
+    return `<div style="margin:9px 0"><div class="row small"><b class="grow">${s.l}</b><b>${v==null?'–':v}</b></div>
+      <div style="position:relative;height:10px;background:var(--panel2);border-radius:5px;margin-top:4px">
+        ${v==null?'':`<div style="position:absolute;left:0;top:0;bottom:0;width:${v}%;background:var(--accent);border-radius:5px"></div>`}
+        <div style="position:absolute;left:50%;top:-3px;bottom:-3px;width:2px;background:var(--txt);opacity:.35" title="Team average"></div></div></div>`;}).join('');
+  const lab=s=>{try{return new Date(s.date+'T12:00:00').toLocaleDateString(undefined,{month:'numeric',day:'numeric'});}catch(e){return s.date;}};
+  CHARTS.pts=hist.map(h=>({x:lab(h.s),y:h.pts,tip:fmtDate(h.s.date)+': '+h.pts+' pts, '+h.fgm+'-'+h.fga+' FG, '+h.reb+' reb, '+h.ast+' ast'}));
+  CHARTS.elo=hist.map(h=>({x:lab(h.s),y:h.elo,tip:fmtDate(h.s.date)+': win rating '+h.elo+' (team drills '+h.w+'-'+h.l+')'}));
+  const tot=hist.reduce((a,h)=>{['pts','fgm','fga','reb','ast','stl','blk','tov','w','l'].forEach(k=>a[k]=(a[k]||0)+h[k]);return a;},{});
+  return head+`
+    <div class="panel"><div class="row"><div class="grow"><div class="small muted">Overall</div>
+      <div style="font-size:44px;font-weight:900;color:var(--accent);line-height:1">${R.overall==null?'–':R.overall}</div>
+      <div class="small muted">${R.apps||0} team drills · win rating ${R.elo||1500}${R.low?' · rating still settling':''}</div></div></div>
+      ${skillBars}<div class="small muted">The thin line marks the team average (50).</div></div>
+    ${lineChart('pts','Points per practice',CHARTS.pts)}
+    ${lineChart('elo','Win rating after each practice',CHARTS.elo)}
+    <h2>Season</h2><div class="panel scroll" style="padding:6px"><table class="box"><tr><th>Practices</th><th>PTS</th><th>FG</th><th>REB</th><th>AST</th><th>STL</th><th>BLK</th><th>TO</th><th>Drills W-L</th></tr>
+      <tr><td>${hist.length}</td><td>${tot.pts||0}</td><td>${tot.fgm||0}-${tot.fga||0}</td><td>${tot.reb||0}</td><td>${tot.ast||0}</td><td>${tot.stl||0}</td><td>${tot.blk||0}</td><td>${tot.tov||0}</td><td>${tot.w||0}-${tot.l||0}</td></tr></table></div>
+    <h2>Practice by practice</h2><div class="panel scroll" style="padding:6px"><table class="box"><tr><th>Date</th><th>PTS</th><th>FG</th><th>REB</th><th>AST</th><th>STL</th><th>TO</th><th>W-L</th></tr>
+      ${hist.slice().reverse().map(h=>`<tr style="cursor:pointer" onclick="openSession('${h.s.id}')"><td>${fmtDate(h.s.date)}</td><td><b>${h.pts}</b></td><td>${h.fgm}-${h.fga}</td><td>${h.reb}</td><td>${h.ast}</td><td>${h.stl}</td><td>${h.tov}</td><td>${h.w}-${h.l}</td></tr>`).join('')}</table></div>
+    <button class="btn ghost wide" onclick="playerForm('${p.id}')">Edit player</button>`;
+}
+
 function tRoster(){
   const ps=S.players.filter(p=>p.team_id===V.teamId).sort((a,b)=>(a.active===false)-(b.active===false)||(parseInt(a.jersey)||999)-(parseInt(b.jersey)||999));
   return `<div class="row"><button class="btn grow" onclick="playerForm()">+ Add player</button><button class="btn ghost" onclick="bulkForm()">Paste a list</button></div>
@@ -523,7 +853,8 @@ function newSession(){
   const ps=roster();
   // two squads by default, players dealt alternately so the split is roughly even from the start
   const sq=SQUAD_COLORS.slice(0,2).map(c=>({id:uid(),name:c.name,color:c.color,players:[]}));
-  dealSquads(sq,ps.map(p=>p.id));
+  // balanced by rating when this team has been rated this visit; otherwise dealt by position
+  if(RCACHE&&RCACHE.teamId===V.teamId)balanceSquads(sq,ps.map(p=>p.id),ratingMap());else dealSquads(sq,ps.map(p=>p.id));
   const s=put('tm_sessions',{id:uid(),team_id:V.teamId,kind:'practice',date:today(),title:'Practice',opponent:'',location:'',notes:'',status:'open',
     attendance:ps.map(p=>p.id),squads:sq});
   S.segments=[];S.events=[];V.sessionId=s.id;go('session');
@@ -592,13 +923,24 @@ function toggleAtt(pid){
   else{a.add(pid);const sq=s.squads||[];if(sq.length){const small=sq.slice().sort((x,y)=>(x.players||[]).length-(y.players||[]).length)[0];small.players=(small.players||[]).concat(pid);}}
   put('tm_sessions',Object.assign({},s,{attendance:[...a],squads:s.squads}));attendanceSheet();
 }
+const ratingMap=()=>{const o={};if(RCACHE&&RCACHE.teamId===V.teamId)Object.values(RCACHE.r).forEach(r=>o[r.pid]=r.overall);return o;};
+function squadAvg(q){const m=ratingMap();const v=(q.players||[]).map(id=>m[id]).filter(x=>x!=null);return v.length?Math.round(avg(v)):null;}
+async function balanceByRating(){
+  toast('Rating players…');
+  if(H.key!==V.teamId)await loadHistory(true);
+  computeRatings();const s=sess();
+  const avgs=balanceSquads(s.squads,s.attendance||[],ratingMap());
+  saveSquads(s.squads);toast('Balanced: '+s.squads.map((q,i)=>q.name+' '+avgs[i]).join(' · '));
+}
 function squadSheet(){
-  const s=sess();const sq=s.squads||[];
+  const s=sess();const sq=s.squads||[];const rated=RCACHE&&RCACHE.teamId===V.teamId;
   openSheet(`<h2 style="margin-top:0">Squads</h2><p class="small muted">Tap a player to move them to the next squad. New drills use these squads.</p>
     ${sq.map((q,i)=>`<div class="panel" style="border-left:6px solid ${q.color==='#ffffff'?'#c9d4bd':q.color}">
-      <input value="${esc(q.name)}" onchange="renameSquad(${i},this.value)" style="font-weight:800;margin-bottom:8px">
+      <div class="row" style="margin-bottom:8px"><input class="grow" value="${esc(q.name)}" onchange="renameSquad(${i},this.value)" style="font-weight:800;width:auto">
+        ${rated&&squadAvg(q)!=null?`<span class="pill" title="Average overall rating">avg ${squadAvg(q)}</span>`:''}</div>
       <div class="chips">${(q.players||[]).map(pid=>{const p=player(pid);return p?`<div class="chip" onclick="moveSquad('${pid}')"><div class="n">${esc(p.jersey||'–')}</div><div class="nm">${esc(p.name)}</div></div>`:'';}).join('')||'<span class="small muted">empty</span>'}</div></div>`).join('')}
-    <div class="row"><button class="btn ghost grow" onclick="reshuffle()">🔀 Shuffle evenly</button>
+    <button class="btn wide" style="margin-bottom:8px" onclick="balanceByRating()">⚖ Balance by rating</button>
+    <div class="row"><button class="btn ghost grow" onclick="reshuffle()">🔀 Shuffle by position</button>
       ${sq.length<4?`<button class="btn ghost" onclick="addSquad()">+ Squad</button>`:''}${sq.length>2?`<button class="btn ghost" onclick="removeSquad()">− Squad</button>`:''}</div>
     <button class="btn wide" style="margin-top:12px" onclick="closeSheet();render()">Done</button>`);
 }
@@ -722,7 +1064,7 @@ function vSummary(){
     ${indSegs.length?`<h2>Individual drills</h2>${indSegs.map(g=>indSummary(g)).join('')}`:''}
     <h2>Player box score</h2>
     ${box.length?`<div class="panel scroll" style="padding:6px"><table class="box"><tr><th>Player</th><th>PTS</th><th>FG</th><th>FG%</th><th>3P</th><th>FT</th><th>REB</th><th>AST</th><th>STL</th><th>BLK</th><th>TO</th><th>PF</th><th>Drills W-L</th></tr>
-      ${box.map(r=>`<tr><td><b>${esc(pname(r.p))}</b></td><td><b>${r.pts}</b></td><td>${r.fgm}-${r.fga}</td><td>${pct(r.fgm,r.fga)}</td><td>${r.tpm}-${r.tpa}</td><td>${r.ftm}-${r.fta}</td>
+      ${box.map(r=>`<tr style="cursor:pointer" onclick="H.key=null;go('player',{playerId:'${r.p.id}'})"><td><b>${esc(pname(r.p))}</b></td><td><b>${r.pts}</b></td><td>${r.fgm}-${r.fga}</td><td>${pct(r.fgm,r.fga)}</td><td>${r.tpm}-${r.tpa}</td><td>${r.ftm}-${r.fta}</td>
         <td>${r.oreb+r.dreb}</td><td>${r.ast}</td><td>${r.stl}</td><td>${r.blk}</td><td>${r.tov}</td><td>${r.foul}</td><td>${r.dp?r.dw+'-'+(r.dp-r.dw):'–'}</td></tr>`).join('')}</table></div>`
       :'<div class="empty">No player stats recorded.</div>'}
     <p class="small muted">Drills W-L: team drills each player's squad won or lost (ties count as played, not won). Everything here is calculated from the recorded entries — undoing an entry updates it.</p>

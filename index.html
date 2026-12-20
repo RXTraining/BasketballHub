@@ -6539,8 +6539,15 @@ $('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal();}
    does, and several entries below exist because a bug was found in production. When you ship a
    change, add an entry here rather than relying on memory.
    ============================================================================ */
-const BUILD='2026-12-21 01:00 UTC';
+const BUILD='2026-12-21 03:00 UTC';
 const CHANGELOG=[
+ {v:'6.20', d:'2026-12-21', t:'Team Master — ratings, player pages, balanced squads (phase 2)', items:[
+   '<b>New Ratings tab</b> in Team Master: every player scored on seven skills — shooting, scoring, rebounding, playmaking, defense, winning and coach rating — plus an overall (OVR). <b>50 is the team average</b>; tap any column to sort, any player for their page, and switch between the whole season and the last 30 days.',
+   '<b>How the numbers are made</b>: rates rather than totals (per team drill played, or makes out of attempts); recent practices count more, halving every four weeks; small samples are pulled toward the team average so one lucky drill does not crown a shooter; and team drills feed an Elo-style <b>win rating</b> — beating a stronger squad counts more, so players who help their squad win get credit even when it never reaches the box score.',
+   '<b>⚙ Weights</b>: the coach decides how much each skill counts toward OVR for that team (default shooting 20, scoring/rebounding/playmaking/defense/winning 15, coach rating 5).',
+   '<b>Player page</b>: overall and skill bars against the team average, points and win rating over time (tap a point for that practice), season totals and practice-by-practice lines. Box-score names in a practice summary open it.',
+   '<b>⚖ Balance by rating</b> in Squads splits the players present into even squads — strongest first within each position, then swaps until the squad averages are as close as they get — and shows each squad’s average. A new practice starts balanced once the team has been rated.',
+   '<b>Drill leaders</b>: the top three in every individual drill (best percentage, count per run or average rating).']},
  {v:'6.19', d:'2026-12-21', t:'Team Master — practice recorder (phase 1)', items:[
    '<b>New: Team Master</b> at <b>rxtraining.org/team</b> (🏀 button in the owner bar). Record a school or club team’s practice from a phone at courtside: who is present, squads, every drill run, squad scores and each player’s shots, rebounds, assists, steals, blocks, turnovers and fouls.',
    '<b>Teams are set up as School / club → League → Team</b> (level, season, sport), each with its own roster and drill library. A new basketball team starts with eight standard drills — scrimmages, 3-on-3 to 11, shell stops, rebounding war, spot shooting, free throws, layups, defensive effort — and any of them can be edited or added to.',
