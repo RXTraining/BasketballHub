@@ -6539,8 +6539,12 @@ $('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal();}
    does, and several entries below exist because a bug was found in production. When you ship a
    change, add an entry here rather than relying on memory.
    ============================================================================ */
-const BUILD='2026-12-21 10:00 UTC';
+const BUILD='2026-12-21 11:30 UTC';
 const CHANGELOG=[
+ {v:'6.24', d:'2026-12-21', t:'Team Master on an iPad', items:[
+   '<b>The live drill and game screens fit one iPad screen too</b> (checked on the iPad Pro 11", with Safari’s bars showing). Upright, the phone layout is shown 1.6× larger so every button is easy to hit. Sideways, the screen splits in two: scoreboard, suggestions and players on the left, the stat buttons and the last few entries on the right, with taller stat buttons and three suggestions.',
+   '<b>Individual drills use the full width sideways</b>: makes-and-misses in four columns and 1–5 ratings in two, so a whole roster is on screen at once.',
+   'Phones keep the 6.23 layout; desktop screens wider than an iPad keep the full layout.']},
  {v:'6.23', d:'2026-12-21', t:'Team Master on a phone — one screen while recording', items:[
    '<b>Fix: the header ran off the side of an iPhone</b> — "Sign out" wrapped onto two lines and was cut off. The header now fits one line; the save badge shows just ✓ (or ⏳ and a count) on a phone.',
    '<b>Fix: tabs were hidden off-screen</b> — Drills, Camera and People sat to the right of a row that gave no hint it scrolled. Tabs now wrap onto a second line so every one is visible, and the role badge and Edit move under the team name.',

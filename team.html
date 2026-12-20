@@ -119,8 +119,9 @@ a{color:var(--accent);font-weight:700;text-decoration:none}
   .tabs button{padding:7px 11px;font-size:14px}
   .teamhead h1{flex-basis:100%}
   h1{font-size:21px}
-
-  /* LIVE SCREENS (drill, game) fit one phone screen — no scrolling while recording.
+}
+@media (max-width:1366px){
+  /* LIVE SCREENS (drill, game) fit one screen on phones AND tablets — no scrolling while recording.
      Explanations hide, the scoreboard and chips shrink, actions go 5 across,
      only the newest log entry and the top two suggestions show. */
   body.live main{padding:8px 10px 68px}
@@ -188,6 +189,27 @@ a{color:var(--accent);font-weight:700;text-decoration:none}
   body.live .indgrid.two .ind .tally .small{display:none}
   body.live .benchchip{min-width:40px}
   body.live .benchchip .n{font-size:14px}
+}
+/* Tablets (iPad Pro 11": 834 × 1194). The phone-compact live layout, scaled up so buttons stay
+   big enough for a thumb. Upright: one column at 1.6×. Sideways (and small laptops): two
+   columns at 1.25× — scoreboard, suggestions and players left; stat buttons and log right. */
+@media (min-width:521px) and (max-width:899px){
+  body.live main, body.live .sticky-bottom .in{zoom:1.6}
+}
+@media (min-width:900px) and (max-width:1366px){
+  body.live main{zoom:1.25;max-width:1180px}
+  body.live .sticky-bottom .in{zoom:1.25;max-width:1180px}
+  body.live .lv-b .pad button{min-height:48px;font-size:12px}
+  /* individual drills use the whole width sideways: 4 columns of make/miss rows, 2 of rating rows */
+  body.live .lv:has(.indgrid){grid-template-columns:1fr}
+  body.live .lv .indgrid.two{grid-template-columns:repeat(4,1fr);column-gap:14px}
+  body.live .lv .indgrid:not(.two){display:grid;grid-template-columns:1fr 1fr;column-gap:24px}
+  body.live .lv{display:grid;grid-template-columns:1.15fr 1fr;gap:14px;align-items:start}
+  body.live .lv-b .pad{margin-top:0!important}
+  body.live .lv .feed .ev ~ .ev{display:flex}
+  body.live .lv .feed .ev:nth-child(n+6){display:none}
+  body.live .lv .suggs .sug ~ .sug ~ .sug{display:flex}
+  body.live .lv .suggs .sug ~ .sug ~ .sug ~ .sug{display:none}
 }
 /* read-only (viewer) on practice / drill / game screens: no recording controls */
 body.ro .pad, body.ro .sticky-bottom, body.ro .sq button, body.ro .ind button, body.ro [data-mgr]{display:none!important}
@@ -971,7 +993,8 @@ function gameLive(s,st){
   const sugg=s.status==='open'?gameSuggestions(st):[];
   const lvl={must:'red',warn:'',info:'gray'};
   const periodMs=g?(st.periodMs[g.id]||0):0;
-  return gameHead(s,true)+`
+  // .lv / .lv-a / .lv-b: one column on phones, two columns on a sideways tablet (see the CSS)
+  return `<div class="lv"><div class="lv-a">`+gameHead(s,true)+`
     <div class="panel gboard" style="padding:12px">
       <div class="row" style="justify-content:space-between;text-align:center;align-items:flex-start;flex-wrap:nowrap">
         <div class="grow"><div class="small muted tname">${esc(team()?team().name:'Us')}</div><div class="gsc" style="color:var(--accent)">${st.score.us}</div>${mini('us')}</div>
@@ -993,9 +1016,10 @@ function gameLive(s,st){
     <div class="chips">${floor.map(p=>chip(p,true)).join('')}</div>
     <h2 class="lbl-h">Bench <span class="small muted">minutes played</span></h2>
     <div class="chips">${bench.map(p=>chip(p,false)).join('')||'<span class="small muted">nobody</span>'}</div>
-    <div class="small sel-line" style="margin-top:10px;font-weight:800">${GSEL?(st.floor.has(GSEL)?esc(pname(player(GSEL)))+' — tap a play, or a bench player to sub':esc(pname(player(GSEL)))+' — tap who comes off'):'<span class="muted">Tap a player, then the play. To sub: floor player, then bench.</span>'}</div>
+    </div><div class="lv-b"><div class="small sel-line" style="margin-top:10px;font-weight:800">${GSEL?(st.floor.has(GSEL)?esc(pname(player(GSEL)))+' — tap a play, or a bench player to sub':esc(pname(player(GSEL)))+' — tap who comes off'):'<span class="muted">Tap a player, then the play. To sub: floor player, then bench.</span>'}</div>
     ${s.status==='open'&&!ended?`<div class="pad ${GSEL&&st.floor.has(GSEL)?'':'disabled'}" style="margin-top:10px">${sport().actions.map(a=>`<button class="${a.c||''}" onclick="gAct('${a.k}')">${esc(a.l)}</button>`).join('')}</div>`:''}
     ${cameraQueueHtml()}<div class="row m-hide" style="margin-top:14px"><button class="btn ghost grow" onclick="go('gsummary')">📊 Box score</button><button class="btn ghost" data-mgr onclick="sessionForm()">✎ Details</button></div>
+    </div></div>
     ${s.status==='open'?`<div class="sticky-bottom"><div class="in"><button class="btn ghost grow" onclick="gUndo()">↶ Undo last</button>
       <button class="btn grow" onclick="go('gsummary')">Box score</button></div></div>`:`<button class="btn ghost wide" data-mgr style="margin-top:10px" onclick="reopenSession()">Reopen game</button>`}`;
 }
@@ -1678,9 +1702,9 @@ function vDrill(){
   const bottom=`<div class="sticky-bottom"><div class="in">
       ${g.ended?`<button class="btn ghost grow" onclick="reopenDrill()">Reopen drill</button><button class="btn grow" onclick="go('session')">Back</button>`
       :`<button class="btn ghost grow" onclick="undoLast()">↶ Undo last</button><button class="btn grow" onclick="endDrill()">✓ End drill</button>`}</div></div>`;
-  return head+(g.kind==='team'?teamDrillBody(g,d):indDrillBody(g,d))+feedHtml+bottom;
+  return head+(g.kind==='team'?teamDrillBody(g,d,feedHtml):indDrillBody(g,d,feedHtml))+bottom;
 }
-function teamDrillBody(g,d){
+function teamDrillBody(g,d,feed){
   const w=g.ended?segWinner(g):null;const t=d.scoring&&d.scoring.target;
   const board=`<div class="board" style="margin-top:12px">${(g.squads||[]).map(q=>{
     const light=q.color==='#ffffff';const sc=squadScore(g.id,q.id);const won=(w===q.id)||(t&&sc>=t);
@@ -1691,11 +1715,11 @@ function teamDrillBody(g,d){
     <div class="chips">${(q.players||[]).map(pid=>{const p=player(pid);if(!p)return '';
       return `<div class="chip ${SEL===pid?'sel':''}" style="border-color:${q.color==='#ffffff'?'#c9d4bd':q.color}" onclick="pickPlayer('${pid}')"><div class="n">${esc(p.jersey||'–')}</div><div class="nm">${esc(p.name)}</div></div>`;}).join('')}</div></div>`).join('');
   const pad=`<div class="pad ${SEL?'':'disabled'}" style="margin-top:12px">${sport().actions.map(a=>`<button class="${a.c||''}" onclick="act('${a.k}')">${esc(a.l)}</button>`).join('')}</div>`;
-  return board+`<h2 class="m-hide">Player stats <span class="small muted">— tap a player, then what they did</span></h2>`+chips+
+  return `<div class="lv"><div class="lv-a">`+board+`<h2 class="m-hide">Player stats <span class="small muted">— tap a player, then what they did</span></h2>`+chips+`</div><div class="lv-b">`+
     `<div class="small sel-line" style="margin-top:10px;font-weight:800">${SEL?'Selected: '+esc(pname(player(SEL))):'<span class="muted">Tap a player, then what they did</span>'}</div>`+pad+
-    `<p class="small muted m-hide">Made shots by a player also count for their squad's score.</p>`;
+    `<p class="small muted m-hide">Made shots by a player also count for their squad's score.</p>`+(feed||'')+`</div></div>`;
 }
-function indDrillBody(g,d){
+function indDrillBody(g,d,feed){
   const sc=d.scoring||{};const present=(sess().attendance||[]).map(player).filter(Boolean)
     .sort((a,b)=>(parseInt(a.jersey)||999)-(parseInt(b.jersey)||999));
   const rows=present.map(p=>{const t=indTally(g.id,p.id);let ctl='',tally='';
@@ -1706,7 +1730,7 @@ function indDrillBody(g,d){
     else{tally=t.count;ctl=`<button class="good" onclick="indRecord('${p.id}','drill_count')">+1</button>`;}
     return `<div class="ind"><div class="who">${esc(pname(p))}</div>${g.ended?'':ctl}<div class="tally">${tally}</div></div>`;}).join('');
   // two columns on a phone for makes/count drills so a full roster fits one screen; ratings need the width
-  return `<div class="panel indgrid ${sc.type==='rating'?'':'two'}" style="padding:4px 12px">${rows||'<div class="empty">Nobody marked present.</div>'}</div>`;
+  return `<div class="lv"><div class="lv-a"><div class="panel indgrid ${sc.type==='rating'?'':'two'}" style="padding:4px 12px">${rows||'<div class="empty">Nobody marked present.</div>'}</div></div><div class="lv-b">${feed||''}</div></div>`;
 }
 
 /* ---------- summary ---------- */
