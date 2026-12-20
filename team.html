@@ -82,6 +82,7 @@ label.f{display:block;font-size:13px;font-weight:700;color:var(--muted);margin:1
 .ind .tally{font-weight:900;font-size:18px;min-width:64px;text-align:right}
 .ind button{min-width:52px;min-height:48px;border-radius:10px;border:1px solid var(--line);background:#fff;font-weight:900;font-size:17px}
 .ind button.good{background:#e8f6ee;color:var(--green)} .ind button.on{background:var(--accent);color:#fff}
+.ind .btn{background:var(--accent);color:#fff;border:0;min-width:auto;min-height:40px;font-size:14px;padding:8px 14px}
 table.box{width:100%;border-collapse:collapse;font-size:14px}
 table.box th,table.box td{padding:7px 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
 table.box th:first-child,table.box td:first-child{text-align:left}
@@ -193,6 +194,7 @@ async function boot(){
   if(last&&last.teamId&&S.teams.find(t=>t.id===last.teamId)){
     await openTeam(last.teamId,true);
     if(last.sessionId&&S.sessions.find(s=>s.id===last.sessionId)){await openSession(last.sessionId,true);
+      if(isGame(sess()))return go('game');
       if(last.segmentId&&S.segments.find(g=>g.id===last.segmentId&&!g.ended))return go('drill',{segmentId:last.segmentId});
       return go('session');}
     return go('team',{tab:last.tab||'practices'});
@@ -302,7 +304,7 @@ async function openSession(id,silent){
   if(g)S.segments=overlay('tm_segments',g,r=>r.session_id===id);
   if(e)S.events=overlay('tm_events',e,r=>r.session_id===id);
   S.segments.sort((a,b)=>(a.ord||0)-(b.ord||0));S.events.sort((a,b)=>a.ts<b.ts?-1:1);
-  if(!silent)go('session');
+  if(!silent)go(isGame(sess())?'game':'session');
 }
 
 /* ---------- lookups & calculations (everything derives from events) ---------- */
@@ -413,6 +415,7 @@ function computeRatings(opt){
   const segs=H.segments.filter(g=>inRange(sessById[g.session_id]))
     .sort((a,b)=>{const da=sessById[a.session_id].date,db=sessById[b.session_id].date;return da<db?-1:da>db?1:((a.started||'')<(b.started||'')?-1:1);});
   segs.forEach(g=>{
+    if(g.kind==='game')return;          // ratings stay practice-based; games have their own record
     const s=sessById[g.session_id],w=wOf(s),d=drill(g.drill_id)||{},ev=segEv[g.id]||[];
     if(g.kind==='team'){
       (g.squads||[]).forEach(q=>(q.players||[]).forEach(pid=>{if(P[pid]){P[pid].apps+=w;P[pid].appsN++;}}));
@@ -486,7 +489,7 @@ function computeRatings(opt){
 }
 /* Per-practice history for one player (for the trend charts). Elo is replayed in date order. */
 function playerHistory(pid){
-  const sess=S.sessions.filter(s=>s.team_id===V.teamId).sort((a,b)=>a.date<b.date?-1:1);
+  const sess=S.sessions.filter(s=>s.team_id===V.teamId&&!isGame(s)).sort((a,b)=>a.date<b.date?-1:1);
   const rows=[];
   sess.forEach(s=>{
     const segs=H.segments.filter(g=>g.session_id===s.id);
@@ -556,14 +559,313 @@ function balanceSquads(sq,ids,ovr){
   return sq.map(q=>Math.round(av(q)));
 }
 
+/* =============================================================================================
+   PHASE 3 — GAMES. A game is a session (kind 'game') with one segment per period. Everything is
+   still events: 'lineup' (who starts a period), 'sub_out'/'sub_in', 'clock_start'/'clock_stop',
+   the usual player actions (squad 'us'), and team_pts for 'us' (scorer unknown) or 'opp'.
+   Minutes, plus/minus, lineups, fouls and suggestions are all replayed from those events.
+   Time counts only while the game clock is running.
+   ============================================================================================= */
+const GAME_DEFAULTS={periods:4,periodMin:8,foulOut:5,bonusAt:5};   // NFHS-style high school defaults
+const PERIOD_NAME=(i,n)=>n===2?(i===0?'1st half':'2nd half'):(i<n?'Q'+(i+1):'OT'+(i-n+1));
+const gameMeta=s=>Object.assign({},GAME_DEFAULTS,(s&&s.meta)||{});
+const isGame=s=>s&&s.kind==='game';
+function fmtClock(ms){ms=Math.max(0,Math.round(ms/1000));return Math.floor(ms/60)+':'+String(ms%60).padStart(2,'0');}
+/* Replay a game up to `now`. */
+function gameState(now){
+  const s=sess();now=now||Date.now();
+  const segs=S.segments.filter(g=>g.session_id===s.id).sort((a,b)=>(a.ord||0)-(b.ord||0));
+  const evs=liveEv(S.events.filter(e=>e.session_id===s.id)).slice().sort((a,b)=>a.ts<b.ts?-1:a.ts>b.ts?1:0);
+  const st={segs,floor:new Set(),onSince:{},min:{},stint:{},pm:{},fouls:{},shots:{},lineups:{},
+    score:{us:0,opp:0},byPeriod:{},teamFouls:{},running:false,runFrom:null,periodMs:{},lastScores:[],box:{}};
+  const cur=segs[segs.length-1]||null;st.cur=cur;
+  let lastT=null;const key=()=>[...st.floor].sort().join('|');
+  const advance=t=>{
+    if(st.running&&lastT!=null&&t>lastT){const dt=t-lastT;
+      st.floor.forEach(pid=>{st.min[pid]=(st.min[pid]||0)+dt;st.stint[pid]=(st.stint[pid]||0)+dt;});
+      if(st.floor.size===5){const k=key();const L=(st.lineups[k]=st.lineups[k]||{ms:0,pf:0,pa:0});L.ms+=dt;}
+      if(st.segNow)st.periodMs[st.segNow]=(st.periodMs[st.segNow]||0)+dt;}
+    lastT=t;};
+  evs.forEach(e=>{
+    const t=new Date(e.ts).getTime();advance(t);st.segNow=e.segment_id;
+    switch(e.type){
+      case 'lineup':st.floor=new Set((e.meta&&e.meta.players)||[]);st.floor.forEach(pid=>{st.stint[pid]=0;});break;
+      case 'sub_out':st.floor.delete(e.player_id);break;
+      case 'sub_in':st.floor.add(e.player_id);st.stint[e.player_id]=0;break;
+      case 'clock_start':st.running=true;break;
+      case 'clock_stop':st.running=false;break;
+      case 'foul':st.fouls[e.player_id]=(st.fouls[e.player_id]||0)+1;st.teamFouls[e.segment_id]=(st.teamFouls[e.segment_id]||0)+1;break;
+    }
+    if(/^(fg2|fg3|ft)_/.test(e.type)&&e.player_id){(st.shots[e.player_id]=st.shots[e.player_id]||[]).push(/_make$/.test(e.type));}
+    if(e.player_id){const b=(st.box[e.player_id]=st.box[e.player_id]||{});b[e.type]=(b[e.type]||0)+1;}
+    const p=evPts(e);
+    if(p){const side=e.squad==='opp'?'opp':'us';st.score[side]+=p;
+      const bp=(st.byPeriod[e.segment_id]=st.byPeriod[e.segment_id]||{us:0,opp:0});bp[side]+=p;
+      const sign=side==='us'?1:-1;st.floor.forEach(pid=>{st.pm[pid]=(st.pm[pid]||0)+sign*p;});
+      if(st.floor.size===5){const L=(st.lineups[key()]=st.lineups[key()]||{ms:0,pf:0,pa:0});if(side==='us')L.pf+=p;else L.pa+=p;}
+      st.lastScores.push({side,p,t});
+      if(e.player_id){const b=st.box[e.player_id];b.pts=(b.pts||0)+p;}}
+  });
+  advance(now);st.lineupKey=key();st.now=now;
+  return st;
+}
+/* Rating for decisions: overall from the last ratings run, 50 if unknown. */
+const ovrOf=pid=>{const m=ratingMap();return m[pid]!=null?m[pid]:50;};
+const posOf=pid=>{const p=player(pid);return p&&sport().positions.includes(p.position)?p.position:'';};
+/* Best five by rating with a playable mix: at least one guard, a big (a C or two F), no more than
+   three guards or two centres. 12 players → 792 combinations, so simply try them all. */
+function bestFive(ids){
+  let best=null;const n=ids.length;if(n<=5)return ids.slice();
+  const pick=[];const rec=(start)=>{
+    if(pick.length===5){const pos=pick.map(posOf);const G=pos.filter(x=>x==='G').length,F=pos.filter(x=>x==='F').length,C=pos.filter(x=>x==='C').length;
+      if(G<1||(C<1&&F<2)||G>3||C>2)return;
+      const sc=pick.reduce((a,id)=>a+ovrOf(id),0)+(G>=2?4:0)+(C>=1?3:0);
+      if(!best||sc>best.sc)best={sc,ids:pick.slice()};return;}
+    for(let i=start;i<n;i++){pick.push(ids[i]);rec(i+1);pick.pop();}};
+  rec(0);
+  return best?best.ids:ids.slice().sort((a,b)=>ovrOf(b)-ovrOf(a)).slice(0,5);
+}
+/* Who should come in for `out`: same position first, then rating, rest and foul count. */
+function bestReplacement(out,st,bench){
+  const m=gameMeta(sess());
+  const cands=bench.filter(pid=>(st.fouls[pid]||0)<m.foulOut);
+  if(!cands.length)return null;
+  const score=pid=>ovrOf(pid)+(posOf(pid)===posOf(out)?15:0)-(st.fouls[pid]||0)*4;
+  return cands.sort((a,b)=>score(b)-score(a))[0];
+}
+/* Suggestions — simple, explainable rules; each says why and, where it is a substitution, who. */
+function gameSuggestions(st){
+  const s=sess(),m=gameMeta(s);const out=[];
+  const dressed=(s.attendance||[]);const bench=dressed.filter(pid=>!st.floor.has(pid));
+  const pIdx=st.segs.length-1, n=m.periods, half=n===2?pIdx:(pIdx<n/2?0:1);
+  const used=new Set();
+  const sub=(level,o,why)=>{if(used.has(o))return;const i=bestReplacement(o,st,bench.filter(x=>!used.has(x)));
+    out.push({level,text:(i?`${pname(player(o))} → ${pname(player(i))}`:`Sit ${pname(player(o))}`),why,out:o,in:i});used.add(o);if(i)used.add(i);};
+  // 1 fouled out — must come off
+  st.floor.forEach(pid=>{if((st.fouls[pid]||0)>=m.foulOut)sub('must',pid,`${st.fouls[pid]} fouls — fouled out`);});
+  // 2 foul trouble by stage of the game
+  const limit=pIdx>=n?m.foulOut-1:(half===0?2:(n===4&&pIdx===2?3:m.foulOut-1));
+  st.floor.forEach(pid=>{const f=st.fouls[pid]||0;if(f>=limit&&f<m.foulOut)sub('warn',pid,`${f} fouls in ${PERIOD_NAME(pIdx,n)} — foul trouble, rest now`);});
+  // 3 tiring: long unbroken stint on the game clock
+  const tire=Math.max(4,m.periodMin*.75)*60000;
+  // only the two longest stints — five "rest now" cards at once is noise, not advice
+  [...st.floor].filter(pid=>(st.stint[pid]||0)>=tire).sort((a,b)=>(st.stint[b]||0)-(st.stint[a]||0)).slice(0,2)
+    .forEach(pid=>sub('warn',pid,`${fmtClock(st.stint[pid])} on the floor without a break`));
+  // 4 hot / cold hands
+  st.floor.forEach(pid=>{const sh=(st.shots[pid]||[]).slice(-4);
+    if(sh.length>=4&&sh.filter(Boolean).length>=3)out.push({level:'info',text:`Keep ${pname(player(pid))} in`,why:`hot — ${sh.filter(Boolean).length} of the last 4 shots made`});
+    else if(sh.length>=4&&!sh.some(Boolean)&&!used.has(pid))sub('info',pid,'cold — missed the last 4 shots');});
+  // 5 this lineup is losing
+  const L=st.lineups[st.lineupKey];
+  if(L&&L.ms>=120000&&L.pf-L.pa<=-6){
+    const worst=[...st.floor].filter(x=>!used.has(x)).sort((a,b)=>(st.pm[a]||0)-(st.pm[b]||0)||ovrOf(a)-ovrOf(b))[0];
+    if(worst)sub('warn',worst,`this five is ${L.pf-L.pa} in ${fmtClock(L.ms)}; ${(st.pm[worst]||0)>0?'+':''}${st.pm[worst]||0} for the game`);}
+  // 6 opponent run → timeout
+  let run=0;for(let i=st.lastScores.length-1;i>=0;i--){if(st.lastScores[i].side==='us')break;run+=st.lastScores[i].p;}
+  if(run>=8)out.push({level:'warn',text:'Consider a timeout',why:`opponent on a ${run}-0 run`});
+  // 7 big lead late → bench minutes
+  const lead=st.score.us-st.score.opp;
+  if(lead>=20&&pIdx>=n-1){const fresh=bench.filter(pid=>(st.min[pid]||0)<60000);
+    if(fresh.length)out.push({level:'info',text:'Get the bench in',why:`up ${lead}; ${fresh.length} player(s) have not played`});}
+  // 8 team fouls
+  const tf=st.cur?(st.teamFouls[st.cur.id]||0):0;
+  if(tf>=m.bonusAt-1)out.push({level:tf>=m.bonusAt?'warn':'info',text:tf>=m.bonusAt?'Opponent in the bonus':'One foul from the bonus',why:`${tf} team fouls this ${n===2?'half':'period'}`});
+  const rank={must:0,warn:1,info:2};return out.sort((a,b)=>rank[a.level]-rank[b.level]);
+}
+
+/* ---------- game screens ---------- */
+let GSEL=null;               // selected chip in the live game (on the floor or on the bench)
+function newGame(){
+  openSheet(`<h2 style="margin-top:0">New game</h2>
+    <label class="f">Opponent</label><input id="gO" placeholder="e.g. Arlington">
+    <div class="row"><div class="grow"><label class="f">Date</label><input type="date" id="gD" value="${today()}"></div>
+      <div class="grow"><label class="f">Location</label><input id="gL" placeholder="Home"></div></div>
+    <div class="row"><div class="grow"><label class="f">Periods</label><select id="gP"><option value="4">4 quarters</option><option value="2">2 halves</option></select></div>
+      <div class="grow"><label class="f">Minutes each</label><input id="gM" inputmode="numeric" value="8"></div></div>
+    <div class="row"><div class="grow"><label class="f">Fouls to foul out</label><input id="gF" inputmode="numeric" value="5"></div>
+      <div class="grow"><label class="f">Bonus at team foul</label><input id="gB" inputmode="numeric" value="5"></div></div>
+    <div class="row" style="margin-top:16px"><button class="btn ghost grow" onclick="closeSheet()">Cancel</button><button class="btn grow" onclick="saveNewGame()">Create game</button></div>`);
+}
+function saveNewGame(){
+  const opp=$('#gO').value.trim();if(!opp)return toast('Enter the opponent',true);
+  const meta={periods:parseInt($('#gP').value)||4,periodMin:parseInt($('#gM').value)||8,foulOut:parseInt($('#gF').value)||5,bonusAt:parseInt($('#gB').value)||5,starters:[]};
+  const s=put('tm_sessions',{id:uid(),team_id:V.teamId,kind:'game',date:$('#gD').value||today(),title:'vs '+opp,opponent:opp,location:$('#gL').value.trim(),
+    notes:'',status:'open',attendance:roster().map(p=>p.id),squads:[],meta});
+  S.segments=[];S.events=[];V.sessionId=s.id;closeSheet();go('game');
+}
+function vGame(){
+  const s=sess();if(!s)return vTeam();
+  const st=gameState();
+  return st.segs.length?gameLive(s,st):gameSetup(s);
+}
+function gameHead(s){
+  return `<div class="small muted"><a href="#" onclick="go('team',{tab:'practices'});return false">${esc(team()?team().name:'Team')}</a> › ${fmtDate(s.date)}</div>
+    <div class="row"><h1 class="grow">${esc(team()?team().name:'Us')} vs ${esc(s.opponent||'?')}</h1><span class="pill ${s.status==='open'?'':'gray'}">${s.status==='open'?'● Live':'Final'}</span></div>`;
+}
+function gameSetup(s){
+  const m=gameMeta(s);const dressed=new Set(s.attendance||[]);const starters=new Set(m.starters||[]);
+  return gameHead(s)+`<div class="small muted">${m.periods===2?'2 halves':m.periods+' quarters'} of ${m.periodMin} min · foul out at ${m.foulOut} · bonus at ${m.bonusAt}</div>
+    <h2>Who's dressed? <span class="small muted">tap to toggle</span></h2>
+    <div class="chips">${roster().map(p=>`<div class="chip ${dressed.has(p.id)?'':'off'}" onclick="gToggleDressed('${p.id}')"><div class="n">${esc(p.jersey||'–')}</div><div class="nm">${esc(p.name)}</div></div>`).join('')}</div>
+    <h2>Starting five <span class="small muted">${starters.size}/5</span></h2>
+    <div class="chips">${[...dressed].map(player).filter(Boolean).map(p=>`<div class="chip ${starters.has(p.id)?'sel':''}" onclick="gToggleStarter('${p.id}')">
+      <div class="n">${esc(p.jersey||'–')}</div><div class="nm">${esc(p.name)}${p.position?' · '+esc(p.position):''}</div></div>`).join('')}</div>
+    <div class="row" style="margin-top:12px"><button class="btn ghost grow" onclick="suggestStarters()">✨ Suggest best five</button>
+      <button class="btn grow" onclick="tipOff()" ${starters.size===5?'':'disabled'}>▶ Tip off</button></div>
+    <p class="small muted">Best five uses the players' ratings from practice, with at least one guard and a big. You can change it before tip-off.</p>
+    <button class="btn ghost wide" style="margin-top:10px" onclick="sessionForm()">✎ Game details</button>`;
+}
+function gSave(meta,att){const s=sess();put('tm_sessions',Object.assign({},s,{meta:Object.assign({},s.meta||{},meta||{}),attendance:att||s.attendance}));render();}
+function gToggleDressed(pid){const s=sess();const a=new Set(s.attendance||[]);const st=new Set(gameMeta(s).starters||[]);
+  if(a.has(pid)){a.delete(pid);st.delete(pid);}else a.add(pid);gSave({starters:[...st]},[...a]);}
+function gToggleStarter(pid){const st=new Set(gameMeta(sess()).starters||[]);
+  if(st.has(pid))st.delete(pid);else{if(st.size>=5)return toast('Five starters already — tap one to remove',true);st.add(pid);}gSave({starters:[...st]});}
+async function suggestStarters(){
+  toast('Rating players…');if(H.key!==V.teamId)await loadHistory(true);computeRatings();
+  const five=bestFive(sess().attendance||[]);gSave({starters:five});
+  toast('Suggested: '+five.map(id=>'#'+(player(id).jersey||'?')+' ('+ovrOf(id)+')').join(' '));
+}
+function startPeriod(idx){
+  const s=sess(),m=gameMeta(s);
+  const g=put('tm_segments',{id:uid(),session_id:s.id,drill_id:null,name:PERIOD_NAME(idx,m.periods),kind:'game',
+    squads:[{id:'us',name:team()?team().name:'Us',color:'#4d8000',players:s.attendance||[]},{id:'opp',name:s.opponent||'Opponent',color:'#6b7a63',players:[]}],
+    started:new Date().toISOString(),ended:null,ord:idx});
+  V.segmentId=g.id;return g;
+}
+function tipOff(){
+  const m=gameMeta(sess());if((m.starters||[]).length!==5)return toast('Pick five starters',true);
+  startPeriod(0);record('lineup',{meta:{players:m.starters}});go('game');
+}
+function curPeriod(){const st=S.segments.filter(g=>g.session_id===V.sessionId).sort((a,b)=>(a.ord||0)-(b.ord||0));return st[st.length-1];}
+function gRecord(type,o){const g=curPeriod();if(!g||g.ended)return toast('Start the next period first',true);V.segmentId=g.id;return record(type,o);}
+function gClock(){const st=gameState();gRecord(st.running?'clock_stop':'clock_start');render();}
+function gTeamPts(side,n){gRecord('team_pts',{squad:side,value:n});render();}
+function gTap(pid){
+  const st=gameState();const onFloor=st.floor.has(pid);
+  if(GSEL&&GSEL!==pid){
+    const selOn=st.floor.has(GSEL);
+    if(selOn!==onFloor){const out=selOn?GSEL:pid,inn=selOn?pid:GSEL;return gSub(out,inn);}
+  }
+  GSEL=GSEL===pid?null:pid;render();
+}
+function gSub(out,inn){
+  const st=gameState(),m=gameMeta(sess());
+  if(!st.floor.has(out)||st.floor.has(inn))return toast('That substitution does not fit who is on the floor',true);
+  if((st.fouls[inn]||0)>=m.foulOut)return toast(pname(player(inn))+' has fouled out',true);
+  const t=Date.now();
+  gRecord('sub_out',{player_id:out,ts:new Date(t).toISOString(),meta:{pair:inn}});
+  gRecord('sub_in',{player_id:inn,ts:new Date(t+1).toISOString(),meta:{pair:out}});
+  GSEL=null;toast('⇄ '+pname(player(inn))+' in for '+pname(player(out)));render();
+}
+function gAct(k){
+  const st=gameState();
+  if(!GSEL||!st.floor.has(GSEL))return toast('Tap a player on the floor first',true);
+  gRecord(k,{player_id:GSEL,squad:'us'});const a=actOf(k);toast(pname(player(GSEL))+' · '+(a?a.l:k));GSEL=null;render();
+}
+function gUndo(){
+  const g=curPeriod();const ev=liveEv(S.events.filter(e=>e.session_id===V.sessionId&&e.type!=='lineup')).sort((a,b)=>a.ts<b.ts?-1:1);
+  const e=ev[ev.length-1];if(!e)return toast('Nothing to undo');
+  const both=[e];if(e.type==='sub_in'){const o=ev[ev.length-2];if(o&&o.type==='sub_out')both.push(o);}
+  both.forEach(x=>put('tm_events',Object.assign({},x,{void:true})));toast('Undone: '+(e.type==='sub_in'?'substitution':evLabel(e)));render();
+}
+function gEndPeriod(){
+  const g=curPeriod();const st=gameState();if(st.running)gRecord('clock_stop');
+  put('tm_segments',Object.assign({},g,{ended:new Date().toISOString()}));GSEL=null;render();
+}
+function gNextPeriod(){
+  const st=gameState();const idx=st.segs.length;startPeriod(idx);
+  record('lineup',{meta:{players:[...st.floor]}});render();
+}
+function gFinish(){
+  const g=curPeriod();if(g&&!g.ended)gEndPeriod();
+  put('tm_sessions',Object.assign({},sess(),{status:'closed'}));go('gsummary');toast('Final saved');
+}
+function gameLive(s,st){
+  const m=gameMeta(s);const g=st.cur;const idx=st.segs.length-1;const ended=!!(g&&g.ended);
+  const dressed=s.attendance||[];const bench=dressed.filter(pid=>!st.floor.has(pid)).map(player).filter(Boolean)
+    .sort((a,b)=>(parseInt(a.jersey)||999)-(parseInt(b.jersey)||999));
+  const floor=[...st.floor].map(player).filter(Boolean).sort((a,b)=>(parseInt(a.jersey)||999)-(parseInt(b.jersey)||999));
+  const tf=g?(st.teamFouls[g.id]||0):0;
+  const chip=(p,on)=>{const f=st.fouls[p.id]||0,pm=st.pm[p.id]||0,out=f>=m.foulOut;
+    return `<div class="chip ${GSEL===p.id?'sel':''} ${out?'off':''}" style="${on?'border-color:var(--accent)':''};min-width:72px" onclick="gTap('${p.id}')">
+      <div class="n">${esc(p.jersey||'–')}</div><div class="nm">${esc(p.name)}</div>
+      <div class="small" style="margin-top:3px;font-weight:800;color:${f>=m.foulOut-1?'var(--red)':'var(--muted)'}">${f} PF · <span style="color:var(--txt)">${pm>0?'+':''}${pm}</span></div>
+      <div class="small muted" data-stint="${p.id}">${on?fmtClock(st.stint[p.id]||0):fmtClock(st.min[p.id]||0)}</div></div>`;};
+  const sugg=s.status==='open'?gameSuggestions(st):[];
+  const lvl={must:'red',warn:'',info:'gray'};
+  const periodMs=g?(st.periodMs[g.id]||0):0;
+  return gameHead(s)+`
+    <div class="panel" style="padding:12px">
+      <div class="row" style="justify-content:space-between;text-align:center">
+        <div class="grow"><div class="small muted">${esc(team()?team().name:'Us')}</div><div style="font-size:44px;font-weight:900;color:var(--accent);line-height:1">${st.score.us}</div></div>
+        <div style="min-width:110px"><div style="font-weight:900">${g?esc(g.name):''}${ended?' · end':''}</div>
+          <div style="font-size:26px;font-weight:900" id="gclock">${fmtClock(periodMs)}</div>
+          <div class="small muted">of ${m.periodMin}:00 · fouls ${tf}${tf>=m.bonusAt?' · BONUS':''}</div></div>
+        <div class="grow"><div class="small muted">${esc(s.opponent||'Opp')}</div><div style="font-size:44px;font-weight:900;line-height:1">${st.score.opp}</div></div>
+      </div>
+      ${s.status==='open'?`<div class="row" style="margin-top:10px">
+        ${ended?(idx+1<m.periods?`<button class="btn grow" onclick="gNextPeriod()">▶ Start ${PERIOD_NAME(idx+1,m.periods)}</button>`
+            :`<button class="btn ghost grow" onclick="gNextPeriod()">+ Overtime</button><button class="btn grow" onclick="gFinish()">✓ Final</button>`)
+          :`<button class="btn grow" style="${st.running?'background:var(--red)':''}" onclick="gClock()">${st.running?'⏸ Stop clock':'▶ Start clock'}</button>
+            <button class="btn ghost" onclick="gEndPeriod()">End ${esc(g?g.name:'')}</button>`}</div>`:''}
+    </div>
+    ${sugg.length?`<div class="panel" style="border-left:5px solid var(--accent2)"><b>Suggestions</b>${sugg.slice(0,4).map(x=>`<div class="ind" style="padding:8px 0">
+      <div class="who"><span class="pill ${lvl[x.level]}">${x.level==='must'?'Must':x.level==='warn'?'Now':'Idea'}</span> ${esc(x.text)}<div class="small muted" style="font-weight:600">${esc(x.why)}</div></div>
+      ${x.out&&x.in&&!ended?`<button class="btn sm" onclick="gSub('${x.out}','${x.in}')">Do it</button>`:''}</div>`).join('')}</div>`:''}
+    ${s.status==='open'&&!ended?`<div class="row" style="margin:8px 0"><span class="small muted grow">${esc(s.opponent||'Opponent')} scores:</span>
+      ${[1,2,3].map(n=>`<button class="btn ghost sm" onclick="gTeamPts('opp',${n})">+${n}</button>`).join('')}</div>`:''}
+    <h2>On the floor <span class="small muted">fouls · +/− · time this stint</span></h2>
+    <div class="chips">${floor.map(p=>chip(p,true)).join('')}</div>
+    <h2>Bench <span class="small muted">minutes played</span></h2>
+    <div class="chips">${bench.map(p=>chip(p,false)).join('')||'<span class="small muted">nobody</span>'}</div>
+    <div class="small" style="margin-top:10px;font-weight:800">${GSEL?(st.floor.has(GSEL)?'Selected '+esc(pname(player(GSEL)))+' — tap an action, or a bench player to sub':'Selected '+esc(pname(player(GSEL)))+' — tap who comes off'):'<span class="muted">Tap a player on the floor, then what they did. To sub: tap one on the floor and one on the bench.</span>'}</div>
+    ${s.status==='open'&&!ended?`<div class="pad ${GSEL&&st.floor.has(GSEL)?'':'disabled'}" style="margin-top:10px">${sport().actions.map(a=>`<button class="${a.c||''}" onclick="gAct('${a.k}')">${esc(a.l)}</button>`).join('')}</div>
+      <div class="row" style="margin-top:8px"><span class="small muted grow">Our basket, scorer missed:</span>${[1,2,3].map(n=>`<button class="btn ghost sm" onclick="gTeamPts('us',${n})">+${n}</button>`).join('')}</div>`:''}
+    <div class="row" style="margin-top:14px"><button class="btn ghost grow" onclick="go('gsummary')">📊 Box score</button><button class="btn ghost" onclick="sessionForm()">✎ Details</button></div>
+    ${s.status==='open'?`<div class="sticky-bottom"><div class="in"><button class="btn ghost grow" onclick="gUndo()">↶ Undo last</button>
+      <button class="btn grow" onclick="go('gsummary')">Box score</button></div></div>`:`<button class="btn ghost wide" style="margin-top:10px" onclick="reopenSession()">Reopen game</button>`}`;
+}
+/* keep the clock and stint timers moving without re-rendering the page */
+setInterval(()=>{
+  if(V.name!=='game'||!sess()||!isGame(sess()))return;
+  const st=gameState();if(!st.running)return;
+  const c=$('#gclock');if(c&&st.cur)c.textContent=fmtClock(st.periodMs[st.cur.id]||0);
+  document.querySelectorAll('[data-stint]').forEach(el=>{const pid=el.getAttribute('data-stint');
+    el.textContent=fmtClock(st.floor.has(pid)?(st.stint[pid]||0):(st.min[pid]||0));});
+},1000);
+function vGameSummary(){
+  const s=sess();if(!s)return vTeam();const st=gameState();const m=gameMeta(s);
+  const dressed=(s.attendance||[]).map(player).filter(Boolean);
+  const rows=dressed.map(p=>{const b=st.box[p.id]||{};const c=k=>b[k]||0;
+    return {p,min:st.min[p.id]||0,pts:b.pts||0,fgm:c('fg2_make')+c('fg3_make'),fga:c('fg2_make')+c('fg3_make')+c('fg2_miss')+c('fg3_miss'),
+      tpm:c('fg3_make'),tpa:c('fg3_make')+c('fg3_miss'),ftm:c('ft_make'),fta:c('ft_make')+c('ft_miss'),reb:c('oreb')+c('dreb'),
+      ast:c('ast'),stl:c('stl'),blk:c('blk'),tov:c('tov'),pf:c('foul'),pm:st.pm[p.id]||0};})
+    .sort((a,b)=>b.min-a.min||b.pts-a.pts);
+  const lu=Object.entries(st.lineups).filter(([k,L])=>k&&L.ms>=30000).sort((a,b)=>b[1].ms-a[1].ms).slice(0,8);
+  return gameHead(s)+`
+    <div class="panel"><table class="box"><tr><th>Team</th>${st.segs.map(g=>`<th>${esc(g.name)}</th>`).join('')}<th>Final</th></tr>
+      <tr><td><b>${esc(team()?team().name:'Us')}</b></td>${st.segs.map(g=>`<td>${(st.byPeriod[g.id]||{}).us||0}</td>`).join('')}<td><b>${st.score.us}</b></td></tr>
+      <tr><td>${esc(s.opponent||'Opponent')}</td>${st.segs.map(g=>`<td>${(st.byPeriod[g.id]||{}).opp||0}</td>`).join('')}<td><b>${st.score.opp}</b></td></tr></table></div>
+    <h2>Box score</h2>
+    <div class="panel scroll" style="padding:6px"><table class="box"><tr><th>Player</th><th>MIN</th><th>PTS</th><th>FG</th><th>3P</th><th>FT</th><th>REB</th><th>AST</th><th>STL</th><th>BLK</th><th>TO</th><th>PF</th><th>+/−</th></tr>
+      ${rows.map(r=>`<tr style="cursor:pointer" onclick="H.key=null;go('player',{playerId:'${r.p.id}'})"><td><b>${esc(pname(r.p))}</b></td><td>${fmtClock(r.min)}</td><td><b>${r.pts}</b></td><td>${r.fgm}-${r.fga}</td><td>${r.tpm}-${r.tpa}</td><td>${r.ftm}-${r.fta}</td>
+        <td>${r.reb}</td><td>${r.ast}</td><td>${r.stl}</td><td>${r.blk}</td><td>${r.tov}</td><td style="${r.pf>=m.foulOut?'color:var(--red);font-weight:900':''}">${r.pf}</td><td><b>${r.pm>0?'+':''}${r.pm}</b></td></tr>`).join('')}</table></div>
+    <p class="small muted">MIN counts only while the game clock was running. +/− is the score difference while the player was on the floor.</p>
+    <h2>Lineups</h2>
+    ${lu.length?`<div class="panel scroll" style="padding:6px"><table class="box"><tr><th>Five on the floor</th><th>Time</th><th>Pts for</th><th>Pts against</th><th>Net</th></tr>
+      ${lu.map(([k,L])=>`<tr><td style="white-space:normal">${k.split('|').map(id=>(player(id)||{}).jersey||'?').sort((a,b)=>(parseInt(a)||999)-(parseInt(b)||999)).map(j=>'#'+esc(j)).join(' ')}</td><td>${fmtClock(L.ms)}</td><td>${L.pf}</td><td>${L.pa}</td><td><b>${L.pf-L.pa>0?'+':''}${L.pf-L.pa}</b></td></tr>`).join('')}</table></div>`
+      :'<div class="empty">Lineups appear once the clock has run.</div>'}
+    <button class="btn ghost wide" onclick="go('game')">← Back to the game</button>`;
+}
+
 /* ---------- navigation ---------- */
 function go(name,extra){
   V=Object.assign({},V,{name},extra||{});SEL=null;
-  try{localStorage.setItem('tm_view',JSON.stringify({teamId:V.teamId,sessionId:['session','drill','summary'].includes(name)?V.sessionId:null,segmentId:name==='drill'?V.segmentId:null,tab:V.tab}));}catch(e){}
+  try{localStorage.setItem('tm_view',JSON.stringify({teamId:V.teamId,sessionId:['session','drill','summary','game','gsummary'].includes(name)?V.sessionId:null,segmentId:name==='drill'?V.segmentId:null,tab:V.tab}));}catch(e){}
   render();window.scrollTo(0,0);
 }
 function render(){
-  const f={login:vLogin,teams:vTeams,team:vTeam,session:vSession,drill:vDrill,summary:vSummary,player:vPlayer}[V.name]||vTeams;
+  const f={login:vLogin,teams:vTeams,team:vTeam,session:vSession,drill:vDrill,summary:vSummary,player:vPlayer,game:vGame,gsummary:vGameSummary}[V.name]||vTeams;
   $('#app').innerHTML=f();renderSync();
 }
 
@@ -631,11 +933,13 @@ function vTeam(){
 }
 function tPractices(){
   const list=S.sessions.filter(s=>s.team_id===V.teamId).sort((a,b)=>a.date<b.date?1:a.date>b.date?-1:(a.created<b.created?1:-1));
-  return `<button class="btn wide" onclick="newSession()" ${roster().length?'':'disabled'}>▶ Start a practice</button>
+  return `<div class="row"><button class="btn grow" onclick="newSession()" ${roster().length?'':'disabled'}>▶ Start a practice</button>
+      <button class="btn ghost grow" onclick="newGame()" ${roster().length>=5?'':'disabled'}>🏀 Start a game</button></div>
     ${roster().length?'':'<p class="small muted">Add players to the roster first.</p>'}
     <div class="list" style="margin-top:10px">${list.map(s=>`<div class="item" onclick="openSession('${s.id}')">
-      <div class="grow"><b>${esc(s.title||'Practice')}</b><div class="small muted">${fmtDate(s.date)}${s.location?' · '+esc(s.location):''} · ${(s.attendance||[]).length} present</div></div>
-      <span class="pill ${s.status==='open'?'':'gray'}">${s.status==='open'?'● Live':'Done'}</span></div>`).join('')||'<div class="empty">No practices recorded yet.</div>'}</div>`;
+      <div style="font-size:20px">${isGame(s)?'🏀':'🏋'}</div>
+      <div class="grow"><b>${esc(s.title||'Practice')}</b><div class="small muted">${fmtDate(s.date)}${s.location?' · '+esc(s.location):''} · ${(s.attendance||[]).length} ${isGame(s)?'dressed':'present'}</div></div>
+      <span class="pill ${s.status==='open'?'':'gray'}">${s.status==='open'?'● Live':(isGame(s)?'Final':'Done')}</span></div>`).join('')||'<div class="empty">No practices or games recorded yet.</div>'}</div>`;
 }
 /* ---------- Ratings tab: leaderboard, coach weights, drill records ---------- */
 function needHistory(){             // returns loading html while the event history is fetched
@@ -759,7 +1063,24 @@ function vPlayer(){
       <tr><td>${hist.length}</td><td>${tot.pts||0}</td><td>${tot.fgm||0}-${tot.fga||0}</td><td>${tot.reb||0}</td><td>${tot.ast||0}</td><td>${tot.stl||0}</td><td>${tot.blk||0}</td><td>${tot.tov||0}</td><td>${tot.w||0}-${tot.l||0}</td></tr></table></div>
     <h2>Practice by practice</h2><div class="panel scroll" style="padding:6px"><table class="box"><tr><th>Date</th><th>PTS</th><th>FG</th><th>REB</th><th>AST</th><th>STL</th><th>TO</th><th>W-L</th></tr>
       ${hist.slice().reverse().map(h=>`<tr style="cursor:pointer" onclick="openSession('${h.s.id}')"><td>${fmtDate(h.s.date)}</td><td><b>${h.pts}</b></td><td>${h.fgm}-${h.fga}</td><td>${h.reb}</td><td>${h.ast}</td><td>${h.stl}</td><td>${h.tov}</td><td>${h.w}-${h.l}</td></tr>`).join('')}</table></div>
+    ${playerGamesHtml(p.id)}
     <button class="btn ghost wide" onclick="playerForm('${p.id}')">Edit player</button>`;
+}
+/* Games for the player page — each game replayed with the same engine as the live screen. */
+function playerGamesHtml(pid){
+  const games=S.sessions.filter(s=>s.team_id===V.teamId&&isGame(s)).sort((a,b)=>a.date<b.date?1:-1);
+  if(!games.length)return '';
+  const keep={sid:V.sessionId,segs:S.segments,evs:S.events};const rows=[];
+  games.forEach(s=>{
+    V.sessionId=s.id;S.segments=H.segments.filter(g=>g.session_id===s.id);S.events=H.events.filter(e=>e.session_id===s.id);
+    if(!S.segments.length||!(s.attendance||[]).includes(pid))return;
+    const st=gameState(new Date((S.segments[S.segments.length-1].ended)||Date.now()).getTime());
+    const b=st.box[pid]||{};rows.push({s,min:st.min[pid]||0,pts:b.pts||0,pm:st.pm[pid]||0,pf:b.foul||0,res:st.score.us+'-'+st.score.opp+(st.score.us>st.score.opp?' W':st.score.us<st.score.opp?' L':'')});
+  });
+  V.sessionId=keep.sid;S.segments=keep.segs;S.events=keep.evs;
+  if(!rows.length)return '';
+  return `<h2>Games</h2><div class="panel scroll" style="padding:6px"><table class="box"><tr><th>Game</th><th>Result</th><th>MIN</th><th>PTS</th><th>PF</th><th>+/−</th></tr>
+    ${rows.map(r=>`<tr style="cursor:pointer" onclick="openSession('${r.s.id}')"><td>${fmtDate(r.s.date)} vs ${esc(r.s.opponent||'')}</td><td>${r.res}</td><td>${fmtClock(r.min)}</td><td><b>${r.pts}</b></td><td>${r.pf}</td><td><b>${r.pm>0?'+':''}${r.pm}</b></td></tr>`).join('')}</table></div>`;
 }
 
 function tRoster(){
@@ -867,7 +1188,7 @@ function dealSquads(sq,ids){
   let k=0;groups.forEach(g=>{g.sort(()=>Math.random()-.5).forEach(id=>{sq[k%sq.length].players.push(id);k++;});});
 }
 function vSession(){
-  const s=sess();if(!s)return vTeam();
+  const s=sess();if(!s)return vTeam();if(isGame(s))return vGame();
   const segs=S.segments.filter(g=>g.session_id===s.id);
   const present=(s.attendance||[]).length;
   return `<div class="small muted"><a href="#" onclick="go('team',{tab:'practices'});return false">${esc(team()?team().name:'Team')}</a> › ${fmtDate(s.date)}</div>
