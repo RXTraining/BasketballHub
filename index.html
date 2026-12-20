@@ -2534,7 +2534,9 @@ function normalize(d){
         if(extra>0)after[k]=extra; });
       c.creditsTotal=after;
     }
-    if(!c.pwd)c.pwd=d.settings.defaultClientPwd;
+    // No password fill-in here any more: a blank must stay blank, or syncOwnerPwds would read a
+    // placeholder as an edit and write it over the real password on the server.
+    if(c.pwd===undefined)c.pwd='';
     if(c.approved===undefined)c.approved=true;
     if(c.suspended===undefined)c.suspended=false;
   });
@@ -2542,7 +2544,7 @@ function normalize(d){
   // ----- multi-coach: seed a coach + stamp coach_id on every record -----
   if(!d.coaches||!d.coaches.length)d.coaches=[{id:'rx1',name:'Raymond Xu',tagline:'Lexington, MA · AAU Level Training',bio:"Training isn't just about drills. It's about teaching you the love of the game — the dedication, the grind, the mindset that you never give up. That's what every session is built on.",affiliation:'AAU',affiliationSub:'Middlesex Magic',photo:'',pwd:'coach',active:true}];
   const gR1=(d.settings&&d.settings.rate1on1)||30, gRG=(d.settings&&d.settings.rateGroup)||20;
-  d.coaches.forEach(c=>{if(c.active===undefined)c.active=true;if(!c.pwd)c.pwd='coach';if(c.tagline===undefined)c.tagline='';if(c.bio===undefined)c.bio='';if(c.affiliation===undefined)c.affiliation='';if(c.affiliationSub===undefined)c.affiliationSub='';if(c.photo===undefined)c.photo='';if(c.email===undefined)c.email='';
+  d.coaches.forEach(c=>{if(c.active===undefined)c.active=true;if(c.pwd===undefined)c.pwd='';if(c.tagline===undefined)c.tagline='';if(c.bio===undefined)c.bio='';if(c.affiliation===undefined)c.affiliation='';if(c.affiliationSub===undefined)c.affiliationSub='';if(c.photo===undefined)c.photo='';if(c.email===undefined)c.email='';
     // In-house (family) coach: the business keeps 100% of the session and carries its real costs
     // (gas etc.). Partner coaches: the business takes only a cut and carries no session costs.
     if(!c.sport)c.sport='Basketball';   // multi-sport ready: soccer, golf, tennis, track…
@@ -2599,15 +2601,15 @@ function localData(){let d;try{const r=localStorage.getItem(DB_KEY);if(r)d=JSON.
 /* ----- relational mapping (separate tables in Supabase) ----- */
 function assemble(st,loc,cus,pkg,ses,exp,cash,avail,coa,evs,regs,msgs,acts,sk,sl,hl,cbs,cbl){
   const d={};
-  d.settings={rate1on1:st?Number(st.rate1on1):30,rateGroup:st?Number(st.rate_group):20,rateCond:(st&&st.rate_cond!=null)?Number(st.rate_cond):'',defaultClientPwd:st?(st.default_client_pwd||'rxtraining'):'rxtraining',ownerPwd:st?(st.owner_pwd||''):'',notifyEmails:st?(st.notify_emails||''):'',ejService:st?(st.ej_service||''):'',ejTemplate:st?(st.ej_template||''):'',ejKey:st?(st.ej_key||''):'',zellePhone:st?(st.zelle_phone||''):'',activityPush:(st&&st.activity_push)||'important',activitySeenAt:(st&&st.activity_seen_at)||'',sports:(st&&st.sports)||'Basketball, Soccer, Tennis, Golf, Track',slogan:(st&&st.slogan)||'',highlightVideo:(st&&st.highlight_video)||'',highlightTitle:(st&&st.highlight_title)||'',aboutText:(st&&st.about_text)||'',aboutCards:(st&&st.about_cards)||'',quoteText:(st&&st.quote_text)||'',quoteBy:(st&&st.quote_by)||'',groupMinPlayers:(st&&st.group_min_players)||2,groupFormHours:(st&&st.group_form_hours)||48,homeAddress:st?(st.home_address||'1 Granger Pond Way'):'1 Granger Pond Way',mileageRate:st&&st.mileage_rate!=null?Number(st.mileage_rate):0.70,payRates:((st&&st.pay_rates&&typeof st.pay_rates==='object')?st.pay_rates:{}),waiverText:((st&&st.waiver_text)||''),waiverVersion:((st&&st.waiver_version)||1),payoutsSettled:(Array.isArray(st&&st.payouts_settled)?st.payouts_settled:[])};
-  d.coaches=(coa||[]).map(c=>({id:c.id,name:c.name,tagline:c.tagline||'',bio:c.bio||'',affiliation:c.affiliation||'',affiliationSub:c.affiliation_sub||'',photo:c.photo||'',pwd:c.pwd||'',active:c.active!==false,phone:c.phone||'',carrier:c.carrier||'',email:c.email||'',
+  d.settings={rate1on1:st?Number(st.rate1on1):30,rateGroup:st?Number(st.rate_group):20,rateCond:(st&&st.rate_cond!=null)?Number(st.rate_cond):'',defaultClientPwd:'',ownerPwd:'',   /* passwords live in rx_credentials now — see applyPwds */notifyEmails:st?(st.notify_emails||''):'',ejService:st?(st.ej_service||''):'',ejTemplate:st?(st.ej_template||''):'',ejKey:st?(st.ej_key||''):'',zellePhone:st?(st.zelle_phone||''):'',activityPush:(st&&st.activity_push)||'important',activitySeenAt:(st&&st.activity_seen_at)||'',sports:(st&&st.sports)||'Basketball, Soccer, Tennis, Golf, Track',slogan:(st&&st.slogan)||'',highlightVideo:(st&&st.highlight_video)||'',highlightTitle:(st&&st.highlight_title)||'',aboutText:(st&&st.about_text)||'',aboutCards:(st&&st.about_cards)||'',quoteText:(st&&st.quote_text)||'',quoteBy:(st&&st.quote_by)||'',groupMinPlayers:(st&&st.group_min_players)||2,groupFormHours:(st&&st.group_form_hours)||48,homeAddress:st?(st.home_address||'1 Granger Pond Way'):'1 Granger Pond Way',mileageRate:st&&st.mileage_rate!=null?Number(st.mileage_rate):0.70,payRates:((st&&st.pay_rates&&typeof st.pay_rates==='object')?st.pay_rates:{}),waiverText:((st&&st.waiver_text)||''),waiverVersion:((st&&st.waiver_version)||1),payoutsSettled:(Array.isArray(st&&st.payouts_settled)?st.payouts_settled:[])};
+  d.coaches=(coa||[]).map(c=>({id:c.id,name:c.name,tagline:c.tagline||'',bio:c.bio||'',affiliation:c.affiliation||'',affiliationSub:c.affiliation_sub||'',photo:c.photo||'',pwd:'',active:c.active!==false,phone:c.phone||'',carrier:c.carrier||'',email:c.email||'',
     sport:(c.sport||'Basketball'),family:(c.family==null?undefined:c.family===true),shareType:(c.share_type||'pct'),shareVal:(c.share_val!=null?Number(c.share_val):0),payRates:(c.pay_rates&&typeof c.pay_rates==='object'?c.pay_rates:{}),
     rate1on1:(c.rate_1on1!=null?Number(c.rate_1on1):undefined),rateGroup:(c.rate_group!=null?Number(c.rate_group):undefined),rateCond:(c.rate_cond!=null?Number(c.rate_cond):undefined),rateTbc:(c.rate_tbc||''),
     pending:(c.pending||null),created:c.created||''}));
   d.locations=(loc||[]).map(l=>({id:l.id,name:l.name,address:l.address||'',miles:Number(l.miles)||0}));
   d.availability=(avail||[]).map(a=>({id:a.id,coachId:a.coach_id||'',date:a.date,start:a.start_t,end:a.end_t,slotMin:a.slot_min||60,location:a.location||'',sessionType:a.session_type||'',approved:a.approved!==false}));
   if(cus&&cus.length)CU_GUARD_COL=Object.prototype.hasOwnProperty.call(cus[0],'guardians');
-  d.customers=(cus||[]).map(c=>({id:c.id,guardians:(Array.isArray(c.guardians)?c.guardians:[]),name:c.name,phone:c.phone||'',carrier:c.carrier||'',email:c.email||'',parent:c.parent||'',level:c.level||'',age:(c.age!=null&&c.age!==''?Number(c.age):null),waiver:(c.waiver&&typeof c.waiver==='object'?c.waiver:null),town:c.town||'',notes:c.notes||'',created:c.created||'',wechat:c.wechat||'',inGroup:!!c.in_group,approved:c.approved!==false,suspended:c.suspended===true,creditsTotal:c.credits_total||{'1on1':0,'group':0},pwd:c.pwd||'',token:c.token||'',
+  d.customers=(cus||[]).map(c=>({id:c.id,guardians:(Array.isArray(c.guardians)?c.guardians:[]),name:c.name,phone:c.phone||'',carrier:c.carrier||'',email:c.email||'',parent:c.parent||'',level:c.level||'',age:(c.age!=null&&c.age!==''?Number(c.age):null),waiver:(c.waiver&&typeof c.waiver==='object'?c.waiver:null),town:c.town||'',notes:c.notes||'',created:c.created||'',wechat:c.wechat||'',inGroup:!!c.in_group,approved:c.approved!==false,suspended:c.suspended===true,creditsTotal:c.credits_total||{'1on1':0,'group':0},pwd:'',token:c.token||'',
     packages:(pkg||[]).filter(p=>p.customer_id===c.id).map(p=>({id:p.id,coachId:p.coach_id||'',type:p.type,qty:p.qty,amount:Number(p.amount),date:p.date}))}));
   d.sessions=(ses||[]).map(s=>({id:s.id,coachId:s.coach_id||'',customerIds:s.customer_ids||[],type:s.type,cap:(s.cap!=null?Number(s.cap):null),sport:(s.sport||''),date:s.date,time:s.time,dur:s.dur,price:(s.price==null?null:Number(s.price)),status:s.status,paid:!!s.paid,paidVia:s.paid_via||'',checkedIn:!!s.checked_in,location:s.location||'',notes:s.notes||'',feedback:s.feedback||'',media:s.media||[],cancelledBy:s.cancelled_by||'',cancelledAt:s.cancelled_at||'',paidWas:(s.paid_was!=null?Number(s.paid_was):null),payouts:(Array.isArray(s.payouts)?s.payouts:[]),paymentRequested:!!s.payment_requested,pay:(s.pay&&typeof s.pay==='object')?s.pay:{},joinReq:Array.isArray(s.join_req)?s.join_req:[],formAlerted:!!s.form_alerted}));
   d.expenses=(exp||[]).map(e=>({id:e.id,coachId:e.coach_id||'',date:e.date,cat:e.cat,amount:Number(e.amount),note:e.note||'',freq:e.freq||'once'}));
@@ -2633,7 +2635,7 @@ function assemble(st,loc,cus,pkg,ses,exp,cash,avail,coa,evs,regs,msgs,acts,sk,sl
   d.activity=(acts||[]).map(a=>({id:a.id,ts:a.ts||'',role:a.role||'',actorId:a.actor_id||'',actorName:a.actor_name||'',action:a.action||'',detail:a.detail||'',refId:a.ref_id||'',notify:a.notify===true}));
   return normalize(d);
 }
-const coachRow=c=>({id:c.id,name:c.name,tagline:c.tagline||'',bio:c.bio||'',affiliation:c.affiliation||'',affiliation_sub:c.affiliationSub||'',photo:c.photo||'',pwd:c.pwd||'',active:c.active!==false,phone:c.phone||'',carrier:c.carrier||'',email:c.email||'',rate_1on1:(c.rate1on1!=null?c.rate1on1:null),rate_group:(c.rateGroup!=null?c.rateGroup:null),rate_cond:(c.rateCond!=null?c.rateCond:null),rate_tbc:(c.rateTbc||''),sport:c.sport||'Basketball',family:c.family===true,share_type:c.shareType||'pct',share_val:(c.shareVal!=null?c.shareVal:0),pay_rates:(c.payRates||{}),pending:(c.pending||null),created:c.created||null,last_login:lastLoginOf(c)||null,login_count:loginCountOf(c)});
+const coachRow=c=>({id:c.id,name:c.name,tagline:c.tagline||'',bio:c.bio||'',affiliation:c.affiliation||'',affiliation_sub:c.affiliationSub||'',photo:c.photo||'',active:c.active!==false,phone:c.phone||'',carrier:c.carrier||'',email:c.email||'',rate_1on1:(c.rate1on1!=null?c.rate1on1:null),rate_group:(c.rateGroup!=null?c.rateGroup:null),rate_cond:(c.rateCond!=null?c.rateCond:null),rate_tbc:(c.rateTbc||''),sport:c.sport||'Basketball',family:c.family===true,share_type:c.shareType||'pct',share_val:(c.shareVal!=null?c.shareVal:0),pay_rates:(c.payRates||{}),pending:(c.pending||null),created:c.created||null,last_login:lastLoginOf(c)||null,login_count:loginCountOf(c)});
 const highlightRow=h=>({id:h.id,url:h.url||'',title:h.title||'',date:h.date||'',sport:h.sport||'',active:h.active!==false,type:h.type||'video',ord:h.ord||0});
 const skillRow=k=>({id:k.id,sport:k.sport||'Basketball',name:k.name||'',ord:k.ord||0,active:k.active!==false});
 const skillLogRow=e=>({id:e.id,customer_id:e.customerId||'',skill_id:e.skillId||'',ts:e.ts||'',
@@ -2662,7 +2664,7 @@ function loginCountOf(c){
 }
 let CU_GUARD_COL=null;      // null = not looked yet; see the note on EV_END_COL
 const custRow=c=>Object.assign(CU_GUARD_COL===false?{}:{guardians:(c.guardians||null)},
- {id:c.id,name:c.name,phone:c.phone||'',carrier:c.carrier||'',email:c.email||'',parent:c.parent||'',level:c.level||'',age:(c.age!=null&&c.age!==''?Number(c.age):null),waiver:(c.waiver||null),town:c.town||'',notes:c.notes||'',created:c.created||'',wechat:c.wechat||'',in_group:!!c.inGroup,approved:c.approved!==false,suspended:c.suspended===true,credits_total:c.creditsTotal||{'1on1':0,'group':0},pwd:c.pwd||'',token:c.token||'',last_login:lastLoginOf(c)||null,login_count:loginCountOf(c)});
+ {id:c.id,name:c.name,phone:c.phone||'',carrier:c.carrier||'',email:c.email||'',parent:c.parent||'',level:c.level||'',age:(c.age!=null&&c.age!==''?Number(c.age):null),waiver:(c.waiver||null),town:c.town||'',notes:c.notes||'',created:c.created||'',wechat:c.wechat||'',in_group:!!c.inGroup,approved:c.approved!==false,suspended:c.suspended===true,credits_total:c.creditsTotal||{'1on1':0,'group':0},token:c.token||'',last_login:lastLoginOf(c)||null,login_count:loginCountOf(c)});
 const sessRow=s=>({id:s.id,coach_id:s.coachId||null,customer_ids:s.customerIds||[],type:s.type,cap:(s.cap!=null?s.cap:null),sport:(s.sport||null),date:s.date,time:s.time,dur:s.dur,price:s.price,status:s.status,paid:!!s.paid,paid_via:s.paidVia||'',checked_in:!!s.checkedIn,location:s.location||'',notes:s.notes||'',feedback:s.feedback||'',media:s.media||[],cancelled_by:s.cancelledBy||null,cancelled_at:s.cancelledAt||null,paid_was:(s.paidWas!=null?s.paidWas:null),payouts:(s.payouts||[]),payment_requested:!!s.paymentRequested,pay:s.pay||{},join_req:s.joinReq||[],form_alerted:!!s.formAlerted});
 const expRow=e=>({id:e.id,coach_id:e.coachId||null,date:e.date,cat:e.cat,amount:e.amount,note:e.note||'',freq:e.freq||'once'});
 let EV_END_COL=null;        // null = not looked yet, true/false once a fetch has told us
@@ -2720,6 +2722,94 @@ function installMailSignature(){
     supa.functions.__rxSigned=true;
   }catch(e){ console.warn('mail signature install:',e&&e.message); }
 }
+/* ---- Passwords live server-side -------------------------------------------------------------
+   They used to sit in the customers / coaches / settings tables, which the public key can read —
+   so every password (the owner's included) was one API call away for anyone who viewed the page
+   source. They now live in rx_credentials, which the public key cannot touch, and every check
+   happens in a database function (stopgap-passwords-A.sql):
+     rx_login            sign-in for all three roles (owner gets a 30-day session token)
+     rx_owner_passwords  owner token → every password, so the owner screens keep working
+     rx_set_password     owner token → set any password
+     rx_change_password  client/coach changing their own, proving the current one
+     rx_claim_password   a brand-new public sign-up's starting password
+   Only the owner's browser ever holds anyone's password (PWDS), and it is never written to the
+   local cache (cacheJSON). */
+let OWNER_TOK='', PWDS=null;
+try{ OWNER_TOK=sessionStorage.getItem('rx_otok')||localStorage.getItem('rx_otok')||''; }catch(e){}
+function storeOwnerTok(tok,keep){
+  OWNER_TOK=tok||'';
+  try{
+    sessionStorage.removeItem('rx_otok'); localStorage.removeItem('rx_otok');
+    if(OWNER_TOK)(keep?localStorage:sessionStorage).setItem('rx_otok',OWNER_TOK);
+  }catch(e){}
+}
+/* The local cache must never carry a password: strip them on the way in to storage. */
+function cacheJSON(d){
+  return JSON.stringify(d||DB,(k,v)=>(k==='pwd'||k==='ownerPwd'||k==='defaultClientPwd')?undefined:v);
+}
+async function fetchOwnerPwds(){
+  if(!OWNER_TOK||!supa)return null;
+  const {data,error}=await supa.rpc('rx_owner_passwords',{p_token:OWNER_TOK});
+  if(error)throw error;
+  PWDS=data||null;               // null = token expired or revoked
+  return PWDS;
+}
+function pwdOfCustomer(id){ return (PWDS&&PWDS.customers&&PWDS.customers[id])||(PWDS&&PWDS.default)||''; }
+function pwdOfCoach(id){ return (PWDS&&PWDS.coaches&&PWDS.coaches[id])||'coach'; }
+function applyPwds(d){
+  if(!PWDS||!d)return d;
+  (d.customers||[]).forEach(c=>{c.pwd=pwdOfCustomer(c.id);});
+  (d.coaches||[]).forEach(c=>{c.pwd=pwdOfCoach(c.id);});
+  if(d.settings){d.settings.ownerPwd=PWDS.owner||'';d.settings.defaultClientPwd=PWDS.default||'';}
+  return d;
+}
+/* Owner edits passwords the way they always did — on the local record — and this sends whatever
+   differs from what the server holds. One place, so every editor (customer, coach, reset, owner,
+   default) is covered without each having to remember to call the server. */
+async function syncOwnerPwds(){
+  if(AUTH!=='owner'||!OWNER_TOK||!PWDS||!supa)return;
+  const jobs=[];
+  const want=(kind,id,val,have)=>{ val=String(val||''); if(val&&val!==String(have||''))jobs.push([kind,id,val]); };
+  (DB.coaches||[]).forEach(c=>want('coach',c.id,c.pwd,pwdOfCoach(c.id)));
+  (DB.customers||[]).forEach(c=>want('customer',c.id,c.pwd,pwdOfCustomer(c.id)));
+  want('owner','main',DB.settings.ownerPwd,PWDS.owner);
+  want('default','main',DB.settings.defaultClientPwd,PWDS.default);
+  for(const [kind,id,val] of jobs){
+    const {data,error}=await supa.rpc('rx_set_password',{p_token:OWNER_TOK,p_kind:kind,p_id:id,p_pwd:val});
+    if(error)throw error;
+    if(data!==true){ ownerSessionExpired(); throw new Error('owner session expired — password changes not saved'); }
+    if(kind==='customer')PWDS.customers[id]=val;
+    else if(kind==='coach')PWDS.coaches[id]=val;
+    else PWDS[kind]=val;
+  }
+}
+function ownerSessionExpired(){
+  storeOwnerTok('',false); PWDS=null;
+  if(AUTH==='owner'){ flash('Your owner sign-in has expired — please sign in again.',true); signOut(); }
+}
+/* A remembered owner session reopens the app without a password prompt, so it must still prove
+   itself to the server before the owner screens get anyone's password. */
+async function ownerResume(){
+  try{
+    if(!OWNER_TOK||!(await fetchOwnerPwds()))return ownerSessionExpired();
+    applyPwds(DB); refreshOwner();
+  }catch(e){ console.warn('owner passwords:',e&&e.message); }
+}
+/* A starting password for a public sign-up, reserved on the server before the customer row is
+   written. The server refuses one the same name already uses, so try a few. */
+async function claimClientPwd(id,name){
+  if(!supa||!SUPA_OK)return '';
+  for(let i=0;i<8;i++){
+    const p=newClientPwd(name);
+    try{
+      const {data,error}=await supa.rpc('rx_claim_password',{p_id:id,p_name:name,p_pwd:p});
+      if(error)throw error;
+      if(data==='ok')return p;
+      if(data!=='clash')return '';
+    }catch(e){ console.warn('claim password:',e&&e.message); return ''; }
+  }
+  return '';
+}
 async function fetchCloud(){
   const [st,loc,cus,pkg,ses,exp,cash,avail,coa]=await Promise.all([
     supa.from('settings').select('*').eq('id','main').maybeSingle(),
@@ -2755,7 +2845,12 @@ async function fetchCloud(){
   seenRegFP(regs.data);                    // and WHAT each registration said, not just that it exists
   seenIds('highlights',hl.data); seenIds('skills',sk.data); seenIds('skill_log',sl.data);
   seenIds('contributors',cbs.data); seenIds('contributions',cbl.data);
-  return assemble(st.data,loc.data,cus.data,pkg.data,ses.data,exp.data,cash.data,avail.data,coa.data,evs.data,regs.data,msgs.data,acts.data,sk.data,sl.data,hl.data,cbs.data,cbl.data);
+  const d=assemble(st.data,loc.data,cus.data,pkg.data,ses.data,exp.data,cash.data,avail.data,coa.data,evs.data,regs.data,msgs.data,acts.data,sk.data,sl.data,hl.data,cbs.data,cbl.data);
+  if(AUTH==='owner'&&OWNER_TOK){
+    try{ if(!(await fetchOwnerPwds())){ setTimeout(ownerSessionExpired,0); } }catch(e){}
+    applyPwds(d);
+  }
+  return d;
 }
 async function bootLoad(){
   const cfg=getSupaCfg();
@@ -2765,6 +2860,8 @@ async function bootLoad(){
       installMailSignature();
       const fresh=await fetchCloud();
       SUPA_OK=true;
+      // scrub any older cache on this device that still holds everyone's passwords
+      try{localStorage.setItem(DB_KEY,cacheJSON(fresh));}catch(e){}
       const empty=!fresh.customers.length && !fresh.sessions.length;
       if(empty){ DB=await migrateSource(); await cloudPush(); return DB; }
       return fresh;
@@ -3067,7 +3164,7 @@ function save(){
     try{resyncAutoExpenses();}catch(e){console.warn('auto-expense resync failed',e);}
     finally{_autoExpBusy=false;}
   }
-  try{localStorage.setItem(DB_KEY,JSON.stringify(DB));}catch(e){}
+  try{localStorage.setItem(DB_KEY,cacheJSON(DB));}catch(e){}
   if(supa&&SUPA_OK){clearTimeout(cloudTimer);cloudTimer=setTimeout(()=>{cloudTimer=null;cloudPush();},500);} // reset the flag so polling resumes after the push
   return true;
 }
@@ -3121,7 +3218,7 @@ function logAct(action,detail,refId,who){
     if(!DB.activity)DB.activity=[];
     DB.activity.push(a);
     if(DB.activity.length>ACT_FETCH_LIMIT*2)DB.activity=DB.activity.slice(-ACT_FETCH_LIMIT*2);
-    try{localStorage.setItem(DB_KEY,JSON.stringify(DB));}catch(e){}
+    try{localStorage.setItem(DB_KEY,cacheJSON(DB));}catch(e){}
     pushRows('activity',[actRow(a)]);
   }catch(e){console.warn('logAct failed',e&&e.message);}
 }
@@ -3139,7 +3236,7 @@ function stampLogin(role,id){
   if(!rec)return;
   rec.lastLogin=new Date().toISOString();
   rec.loginCount=(rec.loginCount||0)+1;
-  try{localStorage.setItem(DB_KEY,JSON.stringify(DB));}catch(e){}
+  try{localStorage.setItem(DB_KEY,cacheJSON(DB));}catch(e){}
   pushRows(role==='client'?'customers':'coaches',[role==='client'?custRow(rec):coachRow(rec)]);
   logAct('login','',id,{role,id,name:rec.name});
 }
@@ -3264,7 +3361,7 @@ async function reconcileEventRegs(localRows){
   });
   if(theirs.length){
     theirs.forEach(a=>{ const i=(DB.eventRegs||[]).findIndex(x=>String(x.id)===String(a.id)); if(i>=0)DB.eventRegs[i]=a; });
-    try{localStorage.setItem(DB_KEY,JSON.stringify(DB));}catch(e){}
+    try{localStorage.setItem(DB_KEY,cacheJSON(DB));}catch(e){}
     console.warn('kept '+theirs.length+' registration(s) written on another device');
     try{ flash(theirs.length+' registration'+(theirs.length>1?'s':'')+' answered on another device \u2014 kept \ud83d\udd04'); }catch(e){}
     setTimeout(()=>{ try{refreshOwner();}catch(e){} },0);
@@ -3329,10 +3426,12 @@ async function cloudPush(){
       syncFails[name]=(e&&e.message)||'unknown error';
       console.warn('sync failed:',name,e&&e.message);
     }};
-    await push('settings',async()=>{const {error}=await supa.from('settings').upsert({id:'main',rate1on1:DB.settings.rate1on1,rate_group:DB.settings.rateGroup,rate_cond:(DB.settings.rateCond!==''&&DB.settings.rateCond!=null)?DB.settings.rateCond:null,default_client_pwd:DB.settings.defaultClientPwd,owner_pwd:DB.settings.ownerPwd||null,notify_emails:DB.settings.notifyEmails||null,ej_service:DB.settings.ejService||null,ej_template:DB.settings.ejTemplate||null,ej_key:DB.settings.ejKey||null,zelle_phone:DB.settings.zellePhone||null,activity_push:DB.settings.activityPush||'important',activity_seen_at:DB.settings.activitySeenAt||null,sports:DB.settings.sports||null,slogan:DB.settings.slogan||null,highlight_video:DB.settings.highlightVideo||null,highlight_title:DB.settings.highlightTitle||null,about_text:DB.settings.aboutText||null,about_cards:DB.settings.aboutCards||null,quote_text:DB.settings.quoteText||null,quote_by:DB.settings.quoteBy||null,group_min_players:DB.settings.groupMinPlayers||2,group_form_hours:DB.settings.groupFormHours||48,home_address:DB.settings.homeAddress||null,mileage_rate:DB.settings.mileageRate!=null?DB.settings.mileageRate:null,pay_rates:(DB.settings.payRates||{}),payouts_settled:(DB.settings.payoutsSettled||[]),waiver_text:(DB.settings.waiverText||null),waiver_version:(DB.settings.waiverVersion||1)});if(error)throw error;});
+    await push('settings',async()=>{const {error}=await supa.from('settings').upsert({id:'main',rate1on1:DB.settings.rate1on1,rate_group:DB.settings.rateGroup,rate_cond:(DB.settings.rateCond!==''&&DB.settings.rateCond!=null)?DB.settings.rateCond:null,notify_emails:DB.settings.notifyEmails||null,ej_service:DB.settings.ejService||null,ej_template:DB.settings.ejTemplate||null,ej_key:DB.settings.ejKey||null,zelle_phone:DB.settings.zellePhone||null,activity_push:DB.settings.activityPush||'important',activity_seen_at:DB.settings.activitySeenAt||null,sports:DB.settings.sports||null,slogan:DB.settings.slogan||null,highlight_video:DB.settings.highlightVideo||null,highlight_title:DB.settings.highlightTitle||null,about_text:DB.settings.aboutText||null,about_cards:DB.settings.aboutCards||null,quote_text:DB.settings.quoteText||null,quote_by:DB.settings.quoteBy||null,group_min_players:DB.settings.groupMinPlayers||2,group_form_hours:DB.settings.groupFormHours||48,home_address:DB.settings.homeAddress||null,mileage_rate:DB.settings.mileageRate!=null?DB.settings.mileageRate:null,pay_rates:(DB.settings.payRates||{}),payouts_settled:(DB.settings.payoutsSettled||[]),waiver_text:(DB.settings.waiverText||null),waiver_version:(DB.settings.waiverVersion||1)});if(error)throw error;});
     await push('coaches',()=>syncTable('coaches',(DB.coaches||[]).map(coachRow)));
     await push('locations',()=>syncTable('locations',DB.locations.map(l=>({id:l.id,name:l.name,address:l.address||'',miles:l.miles||0}))));
     await push('customers',()=>syncTable('customers',DB.customers.map(custRow)));
+    // after customers/coaches, so a brand-new account's row exists before its password
+    await push('passwords',()=>syncOwnerPwds());
     await push('packages',()=>syncTable('packages',DB.customers.flatMap(c=>c.packages.map(p=>({id:p.id,customer_id:c.id,coach_id:p.coachId||null,type:p.type,qty:p.qty,amount:p.amount,date:p.date})))));
     await push('sessions',()=>syncTable('sessions',DB.sessions.map(sessRow)));
     await push('expenses',()=>syncTable('expenses',DB.expenses.map(expRow)));
@@ -4691,7 +4790,10 @@ async function submitPublicReg(eid,opts){
        notes:(kin?'Registered via public link (same household as '+kin.name+') — ':'Registered via public link — ')+mlText(ev.title),
        created:todayISO(),wechat:'',carrier:(kin?kin.carrier:'')||'',
        inGroup:false,approved:false,waiver:wv,creditsTotal:{_v:2},packages:[],
-       token:uid()+uid(),pwd:newClientPwd(name)};
+       token:uid()+uid(),pwd:''};
+    // reserve the starting password on the server BEFORE the row exists (see rx_claim_password)
+    c.pwd=await claimClientPwd(c.id,name);
+    if(!c.pwd)return flash(t('Sorry — we could not save your registration. Please send your coach a message.'),true);
   }
   const reg=opts.joinOnly?null:{id:uid(),eventId:eid,customerId:c.id,status:'registered',paid:false,paidVia:'',
              checkedIn:false,created:todayISO(),waiver:wv};
@@ -4819,7 +4921,8 @@ function initAuth(){
   const m=location.hash.match(/[#&]c=([a-z0-9]+)/i);
   if(m){const c=DB.customers.find(x=>x.token===m[1]);if(c)pendingClient=c.id;}
   const ss=readSess();
-  if(ss&&ss.auth==='owner'){AUTH='owner';ROLE='owner';mgCoach=ss.mgCoach||'all';TAB=ss.tab||'booking';$('#login').classList.remove('show');closeAuth();renderWhoami();switchTab();startPolling();enterApp();return;}
+  if(ss&&ss.auth==='owner'&&!OWNER_TOK){ forgetDevice(); try{sessionStorage.removeItem('rx_sess');}catch(e){} showLogin(); toggleOwnerLogin(true); return; }
+  if(ss&&ss.auth==='owner'){AUTH='owner';ROLE='owner';mgCoach=ss.mgCoach||'all';TAB=ss.tab||'booking';$('#login').classList.remove('show');closeAuth();renderWhoami();switchTab();startPolling();enterApp();ownerResume();return;}
   if(ss&&ss.auth==='coach'&&coachById(ss.coachAs)){AUTH='coach';ROLE='coach';coachAs=ss.coachAs;TAB=ss.tab||'booking';$('#login').classList.remove('show');closeAuth();renderWhoami();switchTab();startPolling();enterApp();return;}
   if(ss&&ss.auth==='client'&&custById(ss.clientAs)){AUTH='client';ROLE='client';clientAs=ss.clientAs;pickCoach=ss.pickCoach||defaultCoachId();pickSport=ss.pickSport||null;syncSportCoach();TAB=ss.tab||'booking';$('#login').classList.remove('show');closeAuth();renderWhoami();switchTab();startPolling();enterApp();
     // ...unless they arrived on an event link, which is handled above and must not be talked over
@@ -5897,7 +6000,7 @@ function showLogin(){
   AUTH=null;renderWhoami();
   if(pendingClient){const pc=custById(pendingClient);if(pc){$('#loginClient').value=pc.name;$('#clientHint').textContent=(LANG==='zh'?('欢迎回来，'+firstName(pc.name)+' — 请输入密码。'):('Welcome back, '+firstName(pc.name)+' — enter your password.'));}}
   else{$('#loginClient').value='';$('#clientHint').textContent=t('Players: enter your name and password (or open your personal link).');}
-  $('#ownerHint').textContent=DB.settings.ownerPwd?'Enter your owner password.':'First time here — create an owner password (4+ characters).';
+  $('#ownerHint').textContent='Enter your owner password.';
   $('#loginPwd').value='';if($('#loginClientPwd'))$('#loginClientPwd').value='';
   if($('#loginCoach'))$('#loginCoach').value='';if($('#loginCoachPwd'))$('#loginCoachPwd').value='';
   if($('#signupPanel'))$('#signupPanel').classList.add('hidden');
@@ -5963,7 +6066,13 @@ function signupDuplicateHtml(m){
     <p class="clienttag" style="margin-top:10px">${t('SIGNUP_WHAT_TO_DO')}</p>`;
 }
 let signupForce=false;
-function saveSignup(){
+let signupBusy=false;
+async function saveSignup(){
+  if(signupBusy)return;
+  signupBusy=true;
+  try{ await saveSignupInner(); }finally{ signupBusy=false; }
+}
+async function saveSignupInner(){
   const name=($('#suName').value||'').trim();if(!name)return flash(t('Full name'),true);
   // same reason as the public event form: the account's password has to be able to reach them
   if(!looksLikeEmail($('#suEmail')?$('#suEmail').value:''))
@@ -5983,10 +6092,14 @@ function saveSignup(){
   }
   signupForce=false;
   const c={id:uid(),name,phone:_ph,waiver:waiverRecord(wvName,'Parent/guardian',$('#suWvPhoto')&&$('#suWvPhoto').checked),email:($('#suEmail').value||'').trim(),town:($('#suTown').value||'').trim(),parent:($('#suParent').value||'').trim(),
-    age:(()=>{const v=($('#suAge')?$('#suAge').value:'').trim();return v===''?null:(Math.max(0,Math.round(+v||0))||null);})(),level:'',notes:'Self sign-up',created:todayISO(),wechat:'',carrier:'',inGroup:false,approved:false,creditsTotal:{'1on1':0,'group':0},packages:[],token:uid()+uid(),pwd:newClientPwd(name)};
+    age:(()=>{const v=($('#suAge')?$('#suAge').value:'').trim();return v===''?null:(Math.max(0,Math.round(+v||0))||null);})(),level:'',notes:'Self sign-up',created:todayISO(),wechat:'',carrier:'',inGroup:false,approved:false,creditsTotal:{'1on1':0,'group':0},packages:[],token:uid()+uid(),pwd:''};
+  // reserve the starting password on the server BEFORE the row exists (see rx_claim_password)
+  c.pwd=await claimClientPwd(c.id,name);
+  if(!c.pwd)return flash(t('Sorry — we could not save your registration. Please send your coach a message.'),true);
   DB.customers.push(c);save();pushRows('customers',[custRow(c)]);
   notifySignup(c);
-  try{localStorage.setItem('rx_signup',JSON.stringify({id:c.id,name:c.name}));}catch(e){}
+  // this device keeps its own new password so the status screen can still show it after a reload
+  try{localStorage.setItem('rx_signup',JSON.stringify({id:c.id,name:c.name,pwd:c.pwd}));}catch(e){}
   showSignupStatus();
 }
 let signupTimer=null;
@@ -6004,7 +6117,7 @@ function renderSignupStatus(){
   let sg;try{sg=JSON.parse(localStorage.getItem('rx_signup'));}catch(e){}
   const p=$('#signupPanel');if(!p||!sg)return;
   const c=custById(sg.id);
-  const cred=(cc)=>`<div class="panel" style="background:var(--panel2);margin:12px 0"><div class="small">${t('Once approved, sign in with:')}</div><div style="margin-top:8px"><b>${t('Name')}:</b> ${cc.name}</div><div style="margin-top:4px"><b>${t('Password')}:</b> <span style="font-family:monospace">${cc.pwd||DB.settings.defaultClientPwd}</span></div><div class="clienttag" style="margin-top:8px">${t('Please change your password after your first sign-in.')}</div></div>`;
+  const cred=(cc)=>`<div class="panel" style="background:var(--panel2);margin:12px 0"><div class="small">${t('Once approved, sign in with:')}</div><div style="margin-top:8px"><b>${t('Name')}:</b> ${cc.name}</div><div style="margin-top:4px"><b>${t('Password')}:</b> <span style="font-family:monospace">${escapeHtml(cc.pwd||sg.pwd||DB.settings.defaultClientPwd||'')}</span></div><div class="clienttag" style="margin-top:8px">${t('Please change your password after your first sign-in.')}</div></div>`;
   if(c&&c.approved){
     p.innerHTML=`<div style="text-align:center;margin-bottom:4px"><div style="font-size:40px">🎉</div><div style="font-weight:800;font-size:16px;margin-top:6px">${t('Approved! You can sign in now.')}</div></div>${cred(c)}<button class="btn" style="width:100%" onclick="signupSignIn()">${t('Sign in as player')}</button>`;
   } else {
@@ -6015,9 +6128,9 @@ async function signupPoll(){
   let sg;try{sg=JSON.parse(localStorage.getItem('rx_signup'));}catch(e){}
   if(!sg){clearInterval(signupTimer);signupTimer=null;return;}
   if(supa&&SUPA_OK){try{
-    const {data}=await supa.from('customers').select('id,name,pwd,approved').eq('id',sg.id).maybeSingle();
+    const {data}=await supa.from('customers').select('id,name,approved').eq('id',sg.id).maybeSingle();
     let c=custById(sg.id);
-    if(data){ if(!c){c={id:data.id,name:data.name,pwd:data.pwd,approved:data.approved!==false,packages:[],creditsTotal:{'1on1':0,'group':0}};DB.customers.push(c);} else {c.approved=data.approved!==false;c.pwd=data.pwd||c.pwd;} }
+    if(data){ if(!c){c={id:data.id,name:data.name,pwd:sg.pwd||'',approved:data.approved!==false,packages:[],creditsTotal:{'1on1':0,'group':0}};DB.customers.push(c);} else {c.approved=data.approved!==false;c.pwd=c.pwd||sg.pwd||'';} }
   }catch(e){}}
   renderSignupStatus();
   const cc=custById(sg.id); if(cc&&cc.approved){clearInterval(signupTimer);signupTimer=null;}
@@ -6026,7 +6139,7 @@ function signupSignIn(){
   let sg;try{sg=JSON.parse(localStorage.getItem('rx_signup'));}catch(e){}
   const c=sg?custById(sg.id):null;
   showLogin();
-  if(c){$('#loginClient').value=c.name;if($('#loginClientPwd'))$('#loginClientPwd').value=c.pwd||DB.settings.defaultClientPwd;}
+  if(c){$('#loginClient').value=c.name;if($('#loginClientPwd'))$('#loginClientPwd').value=c.pwd||(sg&&sg.pwd)||DB.settings.defaultClientPwd||'';}
 }
 function clearSignup(){try{localStorage.removeItem('rx_signup');}catch(e){}clearInterval(signupTimer);signupTimer=null;showLogin();}
 function notifySignup(c){
@@ -6047,26 +6160,45 @@ function toggleOwnerLogin(showOwner){
   $('#ownerPanel').classList.toggle('hidden',!showOwner);
   $('#clientPanel').classList.toggle('hidden',!!showOwner);
 }
-function ownerLogin(){
+/* All three sign-ins ask the server (rx_login); the browser no longer holds anyone's password. */
+async function rxLogin(role,name,pwd){
+  if(!supa||!SUPA_OK){flash('Cannot reach the server — check your connection and try again.',true);return null;}
+  try{
+    const {data,error}=await supa.rpc('rx_login',{p_role:role,p_name:name||'',p_pwd:pwd||''});
+    if(error)throw error;
+    return data||null;
+  }catch(e){ console.warn('sign-in:',e&&e.message); flash('Sign-in failed — please try again.',true); return null; }
+}
+let loginBusy=false;
+async function ownerLogin(){
+  if(loginBusy)return;
   const v=$('#loginPwd').value;
-  if(!DB.settings.ownerPwd){if((v||'').length<4)return flash('Choose a password with 4+ characters',true);DB.settings.ownerPwd=v;save();flash('Owner password set 🔑');}
-  else if(v!==DB.settings.ownerPwd)return flash('Incorrect password',true);
+  loginBusy=true; let r; try{ r=await rxLogin('owner','',v); }finally{ loginBusy=false; }
+  if(!r)return;
+  if(!r.ok)return flash(r.error==='short'?'Choose a password with 4+ characters':'Incorrect password',true);
+  let keep=false; try{keep=localStorage.getItem('rx_keep')==='1';}catch(e){}
+  storeOwnerTok(r.token,keep);
+  try{ await fetchOwnerPwds(); applyPwds(DB); }catch(e){ console.warn('owner passwords:',e&&e.message); }
   AUTH='owner';ROLE='owner';mgCoach='all';TAB='booking';
   $('#login').classList.remove('show');closeAuth();renderWhoami();switchTab();startPolling();enterApp();
 }
-function clientLoginPick(){
+async function clientLoginPick(){
+  if(loginBusy)return;
   const name=($('#loginClient').value||'').trim().toLowerCase();
   if(!name)return flash('Enter your name',true);
   const pwd=$('#loginClientPwd').value;
-  const matches=DB.customers.filter(x=>(x.name||'').trim().toLowerCase()===name);
-  if(!matches.length)return flash('No player found with that name',true);
+  loginBusy=true; let r; try{ r=await rxLogin('client',name,pwd); }finally{ loginBusy=false; }
+  if(!r)return;
+  if(!r.found)return flash('No player found with that name',true);
   /* Several people can share a name, and the password is meant to tell them apart — but a family
      who signed up through a public link starts on the DEFAULT password, so two namesakes can hold
      the same one. Picking the first was wrong twice over: it could drop somebody into a stranger's
      account, and an unapproved duplicate sitting earlier in the list could block the real owner of
      the name with "awaiting approval". So: consider only accounts that could actually sign in,
      and if that still leaves more than one, refuse rather than guess. */
-  const bypwd=matches.filter(x=>(x.pwd||'')===pwd);
+  // the server returns only the namesakes whose password matched; use the live record where
+  // this device has it, so approval/suspension reflect the latest sync
+  const bypwd=(r.matches||[]).map(m=>Object.assign({},m,custById(m.id)||{},{approved:m.approved!==false,suspended:m.suspended===true}));
   if(!bypwd.length)return flash('Incorrect password',true);
   const usable=bypwd.filter(x=>x.approved!==false&&!x.suspended);
   if(usable.length>1){
@@ -6076,17 +6208,22 @@ function clientLoginPick(){
   if(c.approved===false)return flash(t('Your account is awaiting owner approval.'),true);
   if(c.suspended)return flash(t('Your account is suspended. Please contact your coach.'),true);
   setRemember(!$('#loginRemember')||$('#loginRemember').checked);
+  if(!custById(c.id))return flash('Signed in, but your account has not loaded yet — please refresh and try again.',true);
   loginAsClient(c.id);
-  if(pwd===DB.settings.defaultClientPwd)flash('Tip: set your own password via “Change password”.');
+  if(c.is_default)flash('Tip: set your own password via “Change password”.');
 }
-function coachLoginPick(){
+async function coachLoginPick(){
+  if(loginBusy)return;
   const name=($('#loginCoach').value||'').trim().toLowerCase();
   if(!name)return flash('Enter your name',true);
   const pwd=$('#loginCoachPwd').value;
-  const matches=(DB.coaches||[]).filter(x=>x.active!==false&&(x.name||'').trim().toLowerCase()===name);
-  if(!matches.length)return flash('No active coach found with that name',true);
-  const co=matches.find(x=>(x.pwd||'')===pwd);
-  if(!co)return flash('Incorrect password',true);
+  loginBusy=true; let r; try{ r=await rxLogin('coach',name,pwd); }finally{ loginBusy=false; }
+  if(!r)return;
+  if(!r.found)return flash('No active coach found with that name',true);
+  const m=(r.matches||[])[0];
+  if(!m)return flash('Incorrect password',true);
+  const co=coachById(m.id);
+  if(!co)return flash('Signed in, but your account has not loaded yet — please refresh and try again.',true);
   setRemember(!$('#loginRememberCoach')||$('#loginRememberCoach').checked);
   loginAsCoach(co.id);
 }
@@ -6134,6 +6271,12 @@ function loginAsCoach(id){
   flash('Signed in as coach 🏀');
 }
 function signOut(){
+  if(AUTH==='owner'||OWNER_TOK){
+    // drop everyone's passwords from this browser along with the owner session
+    storeOwnerTok('',false); PWDS=null;
+    (DB.customers||[]).forEach(c=>{c.pwd='';}); (DB.coaches||[]).forEach(c=>{c.pwd='';});
+    if(DB.settings){DB.settings.ownerPwd='';DB.settings.defaultClientPwd='';}
+  }
   AUTH=null;ROLE='owner';pendingClient=null;coachAs=null;pickCoach=null;stopPolling();
   try{sessionStorage.removeItem('rx_sess');}catch(e){}
   forgetDevice();                         // signing out is how you un-remember a shared device
@@ -6174,13 +6317,18 @@ function openChangePwd(){
     <div class="field"><label class="f">Confirm new password</label><input type="password" id="cpNew2"></div>
   `,`<button class="btn ghost" onclick="closeModal()">Cancel</button><button class="btn" onclick="saveClientPwd()">Update</button>`);
 }
-function saveClientPwd(){
+async function saveClientPwd(){
   const c=custById(clientAs);if(!c)return;
-  if(($('#cpOld').value||'')!==(c.pwd||''))return flash('Current password is incorrect',true);
   const n=$('#cpNew').value||'';if(n.length<4)return flash('New password must be 4+ characters',true);
   if(n!==$('#cpNew2').value)return flash('Passwords do not match',true);
-  c.pwd=n;save();
-  if(supa&&SUPA_OK){supa.from('customers').update({pwd:n}).eq('id',clientAs).then(()=>{},()=>{});} // targeted, doesn't touch other fields
+  if(!supa||!SUPA_OK)return flash('Cannot reach the server — check your connection and try again.',true);
+  // the server checks the current password; this browser never knows it
+  let ok=false;
+  try{
+    const {data,error}=await supa.rpc('rx_change_password',{p_role:'client',p_id:clientAs,p_old:$('#cpOld').value||'',p_new:n});
+    if(error)throw error; ok=data===true;
+  }catch(e){ console.warn('change password:',e&&e.message); return flash('Could not update your password — please try again.',true); }
+  if(!ok)return flash('Current password is incorrect',true);
   closeModal();flash('Password updated 🔑');
 }
 
@@ -6391,8 +6539,14 @@ $('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal();}
    does, and several entries below exist because a bug was found in production. When you ship a
    change, add an entry here rather than relying on memory.
    ============================================================================ */
-const BUILD='2026-11-08 02:15 UTC';
+const BUILD='2026-12-20 23:00 UTC';
 const CHANGELOG=[
+ {v:'6.18', d:'2026-12-20', t:'Passwords no longer readable from the page', items:[
+   '<b>Fix: every password could be read by anyone who looked at the page source.</b> The customers, coaches and settings tables held every client, coach and owner password in plain text, and the key that reads those tables is public — it has to be, the page uses it. Passwords now live in a separate table the public key cannot reach at all, and signing in is checked by the database rather than by the browser comparing passwords it had downloaded.',
+   '<b>Sign-in looks the same for everyone.</b> Name and password for players and coaches, the owner password for the owner. Two namesakes are still told apart by password, and an unapproved or suspended account is still turned away with the same message.',
+   '<b>The owner still sees and sets passwords</b> — sign-in cards, 🔗 Link, the approval email, Excel export, the client and coach editors, Admin → owner and default password. Only the owner’s signed-in browser receives them, and never keeps them in the device’s saved copy of the data. An owner who was kept signed in is asked for the password once after this update.',
+   '<b>New families still get their own starting password</b> from self sign-up and event links; the database now checks it does not collide with a namesake’s before the account is saved.',
+   'Needs <b>stopgap-passwords-A.sql</b> run before this version goes live, and <b>stopgap-passwords-B.sql</b> after, which removes the old password columns. Anyone who may have seen a password before this release — the owner’s especially — should change it.']},
  {v:'6.17', d:'2026-10-18', t:'Past events, paying for a friend, two parents, the right ball', items:[
    '<b>Fix: a client could still take a place at an event that had already happened.</b> A place was taken on a 19 September session on 17 October. The lists were filtered by date, but filtering a list is not the same as refusing the action, and a screen can be minutes or days old — a tab left open, a phone waking up, a link kept in a message. Registering, answering yes in the app, and the one-tap link in an email are all refused now, at the one gate underneath all three.',
    '<b>One player’s balance can pay for another’s place.</b> A parent brings a friend along and settles for them on the spot — the friend has no credits, no balance and may not be on the books at all. <b>🤝 Another account</b> on the unpaid player’s row takes it out of whoever is paying, <b>at an amount you set</b>, so covering half of a place works too. Both sides read the same story: the friend’s row says <i>Paid by Yanyan Li · $20</i> rather than claiming the money was theirs.',
