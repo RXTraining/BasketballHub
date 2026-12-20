@@ -6539,8 +6539,14 @@ $('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal();}
    does, and several entries below exist because a bug was found in production. When you ship a
    change, add an entry here rather than relying on memory.
    ============================================================================ */
-const BUILD='2026-12-21 05:00 UTC';
+const BUILD='2026-12-21 08:00 UTC';
 const CHANGELOG=[
+ {v:'6.22', d:'2026-12-21', t:'Team Master — coaches, managers, leagues and cameras (phase 4)', items:[
+   '<b>Coaches, team managers and viewers get their own sign-in</b> to Team Master (email + password) and see only the teams they were invited to. <b>Viewer</b> reads; <b>Manager</b> also records practices and games; <b>Coach</b> also edits the roster, drills, rating weights and cameras. The owner password still opens everything.',
+   '<b>👥 People</b> (owner): invite someone to a team with a one-time code or link, pick their role, change it later or remove them — access ends at once. The database enforces every role, not just the screen.',
+   '<b>📷 Camera</b> (coach): add a camera system and get its own key. It sends shots, rebounds, steals and so on into the open practice or game, matched to players by jersey number. <b>Everything a camera sends waits in a review queue</b> on that practice or game until someone confirms (✓) or rejects (✗) it, so a camera mistake never reaches the stats. A built-in test sends six sample events through the real path.',
+   '<b>Leagues</b>: the team list is grouped by league, then school or club, with a filter once there is more than one league.',
+   'Needs <b>team-master-phase4.sql</b>.']},
  {v:'6.21', d:'2026-12-21', t:'Team Master — game mode and substitution suggestions (phase 3)', items:[
    '<b>New: 🏀 Start a game</b> in Team Master. Set the opponent, quarters or halves and their length, foul-out and bonus counts; mark who is dressed; pick the starting five or tap <b>✨ Suggest best five</b> — the highest-rated five from practice that still has a guard and a big.',
    '<b>Live game screen</b> for the bench: score against the opponent, a game clock to start and stop at whistles, the five on the floor with each player’s fouls, plus/minus and time since they last sat, and the bench with minutes played. Sub by tapping the player coming off and the one going on. The same stat buttons as practice, the opponent’s +1/+2/+3, a "scorer missed" basket for us, team fouls with the bonus, and undo (a substitution undoes as a pair).',

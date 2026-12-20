@@ -101,6 +101,8 @@ a{color:var(--accent);font-weight:700;text-decoration:none}
 .empty{text-align:center;padding:26px 10px;color:var(--muted)}
 .hero{background:linear-gradient(135deg,var(--accent),#2d5000);color:#fff;border-radius:16px;padding:18px;margin:6px 0 12px}
 .hero b{color:var(--accent2)}
+/* read-only (viewer) on practice / drill / game screens: no recording controls */
+body.ro .pad, body.ro .sticky-bottom, body.ro .sq button, body.ro .ind button, body.ro [data-mgr]{display:none!important}
 </style>
 </head>
 <body>
@@ -176,8 +178,31 @@ function closeSheet(){$('#sheet').classList.add('hidden');$('#sheetBody').innerH
 function buzz(){try{navigator.vibrate&&navigator.vibrate(12);}catch(e){}}
 
 /* ---------- connection & sign-in (the owner session from the main app is shared) ---------- */
+/* Two ways in:
+   • owner   — the owner password (same as the main app); sends the x-rx-owner token; sees every team.
+   • member  — a coach / manager / viewer with their own Supabase account (email + password),
+               joined to teams with invite codes; the database limits them to those teams and roles. */
+let MODE='', ME=null, ROLES={};
+const RANK={viewer:1,manager:2,coach:3,owner:4};
+const ROLE_LABEL={viewer:'Viewer',manager:'Manager',coach:'Coach',owner:'Owner'};
+function roleOf(teamId){return MODE==='owner'?'owner':(ROLES[teamId||V.teamId]||null);}
+function can(need,teamId){return (RANK[roleOf(teamId)]||0)>=RANK[need];}
 function readTok(){try{return sessionStorage.getItem('rx_otok')||localStorage.getItem('rx_otok')||'';}catch(e){return '';}}
-function makeClient(){supa=window.supabase.createClient(SUPA_URL,SUPA_KEY,{global:{headers:TOK?{'x-rx-owner':TOK}:{}},auth:{persistSession:false}});}
+function makeClient(){supa=window.supabase.createClient(SUPA_URL,SUPA_KEY,{global:{headers:TOK?{'x-rx-owner':TOK}:{}},
+  auth:{persistSession:true,autoRefreshToken:true,storageKey:'tm-auth'}});}
+async function loadRoles(){
+  ROLES={};if(MODE!=='member'||!ME)return;
+  const {data}=await supa.from('tm_members').select('team_id,role').eq('user_id',ME.id);
+  (data||[]).forEach(m=>ROLES[m.team_id]=m.role);
+}
+function inviteFromHash(){const m=(location.hash||'').match(/invite=([A-Za-z0-9]+)/);return m?m[1].toUpperCase():'';}
+async function acceptInvite(code,name){
+  const {data,error}=await supa.rpc('tm_accept_invite',{p_code:code,p_name:name||''});
+  if(error||!data||!data.ok){toast(({unknown:'That invite code was not found',used:'That invite code was already used',expired:'That invite code has expired',signin:'Sign in first'})[(data&&data.error)]||('Invite failed: '+((error&&error.message)||'')),true);return null;}
+  try{localStorage.removeItem('tm_pending_invite');}catch(e){}
+  if(location.hash.includes('invite='))history.replaceState(null,'',location.pathname);
+  toast('Joined as '+ROLE_LABEL[data.role]+' ✓');return data;
+}
 async function checkTok(){
   if(!TOK)return false;
   try{const {data,error}=await supa.rpc('tm_allowed');if(error)throw error;return data===true;}
@@ -186,9 +211,16 @@ async function checkTok(){
 async function boot(){
   TOK=readTok(); makeClient();
   const ok=await checkTok();
-  if(ok===false){TOK='';makeClient();return go('login');}
-  if(ok===null&&!TOK)return go('login');
+  if(ok===true||(ok===null&&TOK))MODE='owner';
+  else{
+    if(ok===false){TOK='';makeClient();}
+    try{const {data}=await supa.auth.getSession();if(data&&data.session){ME=data.session.user;MODE='member';}}catch(e){}
+  }
+  const code=inviteFromHash()||(()=>{try{return localStorage.getItem('tm_pending_invite')||'';}catch(e){return '';}})();
+  if(!MODE)return go('login',{ltab:code?'join':'member',invite:code});
   $('#signout').style.display='';
+  if(MODE==='member'&&code)await acceptInvite(code);
+  await loadRoles();
   await loadTeams();
   let last=null;try{last=JSON.parse(localStorage.getItem('tm_view')||'null');}catch(e){}
   if(last&&last.teamId&&S.teams.find(t=>t.id===last.teamId)){
@@ -212,14 +244,58 @@ async function doLogin(){
     TOK=data.token;
     const keep=$('#keep').checked;
     try{sessionStorage.removeItem('rx_otok');localStorage.removeItem('rx_otok');(keep?localStorage:sessionStorage).setItem('rx_otok',TOK);if(keep)localStorage.setItem('rx_keep','1');}catch(e){}
-    makeClient();$('#signout').style.display='';
+    makeClient();MODE='owner';$('#signout').style.display='';
     await loadTeams();go('teams');flush();
   }catch(e){$('#loginBtn').disabled=false;toast('Sign-in failed — check your connection',true);}
 }
-function signOut(){
+async function memberLogin(){
+  const email=$('#mE').value.trim(),password=$('#mP').value;
+  if(!email||!password)return toast('Enter your email and password',true);
+  $('#mBtn').disabled=true;
+  const {data,error}=await supa.auth.signInWithPassword({email,password});
+  if(error){$('#mBtn').disabled=false;return toast(/confirm/i.test(error.message)?'Confirm your email first — check your inbox':'Wrong email or password',true);}
+  ME=data.user;MODE='member';$('#signout').style.display='';
+  const code=(()=>{try{return localStorage.getItem('tm_pending_invite')||'';}catch(e){return '';}})();
+  if(code)await acceptInvite(code);
+  await afterMemberIn();
+}
+async function memberJoin(){
+  const name=$('#jN').value.trim(),email=$('#jE').value.trim(),password=$('#jP').value,code=$('#jC').value.trim().toUpperCase();
+  if(!name||!email||!code)return toast('Fill in your name, email and the invite code',true);
+  if(password.length<8)return toast('Choose a password of at least 8 characters',true);
+  $('#jBtn').disabled=true;
+  try{localStorage.setItem('tm_pending_invite',code);}catch(e){}
+  const {data,error}=await supa.auth.signUp({email,password,options:{data:{name}}});
+  if(error){$('#jBtn').disabled=false;
+    return toast(/registered|exists/i.test(error.message)?'You already have an account — sign in instead; the code will be applied':error.message,true);}
+  if(!data.session){        // the project asks new accounts to confirm their email first
+    $('#app').innerHTML=`<div class="panel"><h2 style="margin-top:0">Check your email</h2><p>We sent a confirmation link to <b>${esc(email)}</b>.
+      Open it, then come back here and sign in — your invite code is remembered on this device.</p>
+      <button class="btn wide" onclick="go('login',{ltab:'member'})">Go to sign in</button></div>`;return;}
+  ME=data.user;MODE='member';$('#signout').style.display='';
+  await acceptInvite(code,name);await afterMemberIn();
+}
+async function afterMemberIn(){
+  await loadRoles();await loadTeams();
+  const ids=Object.keys(ROLES);
+  if(ids.length===1)return openTeam(ids[0]);
+  go('teams');
+}
+function joinSheet(){
+  openSheet(`<h2 style="margin-top:0">Join a team</h2><label class="f">Invite code</label>
+    <input id="codeIn" style="text-transform:uppercase;letter-spacing:2px;font-weight:800" onkeydown="if(event.key==='Enter')joinWithCode()">
+    <div class="row" style="margin-top:12px"><button class="btn ghost grow" onclick="closeSheet()">Cancel</button><button class="btn grow" onclick="joinWithCode()">Join</button></div>`);
+}
+async function joinWithCode(){
+  const code=($('#codeIn')&&$('#codeIn').value||'').trim().toUpperCase();if(!code)return toast('Enter the invite code',true);
+  if(await acceptInvite(code)){closeSheet();await afterMemberIn();}
+}
+async function signOut(){
   if(QUEUE.length&&!confirm(QUEUE.length+' change(s) have not reached the server yet. Sign out anyway? They stay on this device.'))return;
   try{sessionStorage.removeItem('rx_otok');localStorage.removeItem('rx_otok');localStorage.removeItem('tm_view');}catch(e){}
-  TOK='';makeClient();$('#signout').style.display='none';go('login');
+  if(MODE==='member'){try{await supa.auth.signOut();}catch(e){}}
+  TOK='';MODE='';ME=null;ROLES={};Object.keys(S).forEach(k=>S[k]=[]);H.key=null;RCACHE=null;
+  makeClient();$('#signout').style.display='none';go('login');
 }
 
 /* ---------- write queue: local first, then the server, strictly in order ---------- */
@@ -250,7 +326,14 @@ async function flush(manual){
         const m=new Map();QUEUE.slice(0,n).forEach(q=>m.set(q.row.id,q.row));
         res=await supa.from(head.table).upsert([...m.values()]);
       }
-      if(res.error){lastErr=res.error.message;break;}
+      if(res.error){
+        lastErr=res.error.message;
+        // A member's write the database refuses (wrong role) will never succeed — drop it rather than
+        // let it block everything queued behind it. The owner's case is different: that means the
+        // owner session expired, so it is kept until they sign in again.
+        if(MODE==='member'&&/row-level security|permission denied|violates/i.test(lastErr)){
+          QUEUE.splice(0,n);persistQ();toast('Not saved — your role cannot change that',true);lastErr='';continue;}
+        break;}
       QUEUE.splice(0,n);persistQ();lastErr='';
     }
   }catch(e){lastErr=(e&&e.message)||'offline';}
@@ -710,12 +793,12 @@ function gameSetup(s){
     <h2>Starting five <span class="small muted">${starters.size}/5</span></h2>
     <div class="chips">${[...dressed].map(player).filter(Boolean).map(p=>`<div class="chip ${starters.has(p.id)?'sel':''}" onclick="gToggleStarter('${p.id}')">
       <div class="n">${esc(p.jersey||'–')}</div><div class="nm">${esc(p.name)}${p.position?' · '+esc(p.position):''}</div></div>`).join('')}</div>
-    <div class="row" style="margin-top:12px"><button class="btn ghost grow" onclick="suggestStarters()">✨ Suggest best five</button>
+    <div class="row" data-mgr style="margin-top:12px"><button class="btn ghost grow" onclick="suggestStarters()">✨ Suggest best five</button>
       <button class="btn grow" onclick="tipOff()" ${starters.size===5?'':'disabled'}>▶ Tip off</button></div>
     <p class="small muted">Best five uses the players' ratings from practice, with at least one guard and a big. You can change it before tip-off.</p>
     <button class="btn ghost wide" style="margin-top:10px" onclick="sessionForm()">✎ Game details</button>`;
 }
-function gSave(meta,att){const s=sess();put('tm_sessions',Object.assign({},s,{meta:Object.assign({},s.meta||{},meta||{}),attendance:att||s.attendance}));render();}
+function gSave(meta,att){if(!can('manager'))return toast('Your role is view-only',true);const s=sess();put('tm_sessions',Object.assign({},s,{meta:Object.assign({},s.meta||{},meta||{}),attendance:att||s.attendance}));render();}
 function gToggleDressed(pid){const s=sess();const a=new Set(s.attendance||[]);const st=new Set(gameMeta(s).starters||[]);
   if(a.has(pid)){a.delete(pid);st.delete(pid);}else a.add(pid);gSave({starters:[...st]},[...a]);}
 function gToggleStarter(pid){const st=new Set(gameMeta(sess()).starters||[]);
@@ -803,7 +886,7 @@ function gameLive(s,st){
           <div class="small muted">of ${m.periodMin}:00 · fouls ${tf}${tf>=m.bonusAt?' · BONUS':''}</div></div>
         <div class="grow"><div class="small muted">${esc(s.opponent||'Opp')}</div><div style="font-size:44px;font-weight:900;line-height:1">${st.score.opp}</div></div>
       </div>
-      ${s.status==='open'?`<div class="row" style="margin-top:10px">
+      ${s.status==='open'?`<div class="row" data-mgr style="margin-top:10px">
         ${ended?(idx+1<m.periods?`<button class="btn grow" onclick="gNextPeriod()">▶ Start ${PERIOD_NAME(idx+1,m.periods)}</button>`
             :`<button class="btn ghost grow" onclick="gNextPeriod()">+ Overtime</button><button class="btn grow" onclick="gFinish()">✓ Final</button>`)
           :`<button class="btn grow" style="${st.running?'background:var(--red)':''}" onclick="gClock()">${st.running?'⏸ Stop clock':'▶ Start clock'}</button>
@@ -811,8 +894,8 @@ function gameLive(s,st){
     </div>
     ${sugg.length?`<div class="panel" style="border-left:5px solid var(--accent2)"><b>Suggestions</b>${sugg.slice(0,4).map(x=>`<div class="ind" style="padding:8px 0">
       <div class="who"><span class="pill ${lvl[x.level]}">${x.level==='must'?'Must':x.level==='warn'?'Now':'Idea'}</span> ${esc(x.text)}<div class="small muted" style="font-weight:600">${esc(x.why)}</div></div>
-      ${x.out&&x.in&&!ended?`<button class="btn sm" onclick="gSub('${x.out}','${x.in}')">Do it</button>`:''}</div>`).join('')}</div>`:''}
-    ${s.status==='open'&&!ended?`<div class="row" style="margin:8px 0"><span class="small muted grow">${esc(s.opponent||'Opponent')} scores:</span>
+      ${x.out&&x.in&&!ended?`<button class="btn sm" data-mgr onclick="gSub('${x.out}','${x.in}')">Do it</button>`:''}</div>`).join('')}</div>`:''}
+    ${s.status==='open'&&!ended?`<div class="row" data-mgr style="margin:8px 0"><span class="small muted grow">${esc(s.opponent||'Opponent')} scores:</span>
       ${[1,2,3].map(n=>`<button class="btn ghost sm" onclick="gTeamPts('opp',${n})">+${n}</button>`).join('')}</div>`:''}
     <h2>On the floor <span class="small muted">fouls · +/− · time this stint</span></h2>
     <div class="chips">${floor.map(p=>chip(p,true)).join('')}</div>
@@ -820,10 +903,10 @@ function gameLive(s,st){
     <div class="chips">${bench.map(p=>chip(p,false)).join('')||'<span class="small muted">nobody</span>'}</div>
     <div class="small" style="margin-top:10px;font-weight:800">${GSEL?(st.floor.has(GSEL)?'Selected '+esc(pname(player(GSEL)))+' — tap an action, or a bench player to sub':'Selected '+esc(pname(player(GSEL)))+' — tap who comes off'):'<span class="muted">Tap a player on the floor, then what they did. To sub: tap one on the floor and one on the bench.</span>'}</div>
     ${s.status==='open'&&!ended?`<div class="pad ${GSEL&&st.floor.has(GSEL)?'':'disabled'}" style="margin-top:10px">${sport().actions.map(a=>`<button class="${a.c||''}" onclick="gAct('${a.k}')">${esc(a.l)}</button>`).join('')}</div>
-      <div class="row" style="margin-top:8px"><span class="small muted grow">Our basket, scorer missed:</span>${[1,2,3].map(n=>`<button class="btn ghost sm" onclick="gTeamPts('us',${n})">+${n}</button>`).join('')}</div>`:''}
-    <div class="row" style="margin-top:14px"><button class="btn ghost grow" onclick="go('gsummary')">📊 Box score</button><button class="btn ghost" onclick="sessionForm()">✎ Details</button></div>
+      <div class="row" data-mgr style="margin-top:8px"><span class="small muted grow">Our basket, scorer missed:</span>${[1,2,3].map(n=>`<button class="btn ghost sm" onclick="gTeamPts('us',${n})">+${n}</button>`).join('')}</div>`:''}
+    ${cameraQueueHtml()}<div class="row" style="margin-top:14px"><button class="btn ghost grow" onclick="go('gsummary')">📊 Box score</button><button class="btn ghost" data-mgr onclick="sessionForm()">✎ Details</button></div>
     ${s.status==='open'?`<div class="sticky-bottom"><div class="in"><button class="btn ghost grow" onclick="gUndo()">↶ Undo last</button>
-      <button class="btn grow" onclick="go('gsummary')">Box score</button></div></div>`:`<button class="btn ghost wide" style="margin-top:10px" onclick="reopenSession()">Reopen game</button>`}`;
+      <button class="btn grow" onclick="go('gsummary')">Box score</button></div></div>`:`<button class="btn ghost wide" data-mgr style="margin-top:10px" onclick="reopenSession()">Reopen game</button>`}`;
 }
 /* keep the clock and stint timers moving without re-rendering the page */
 setInterval(()=>{
@@ -858,6 +941,132 @@ function vGameSummary(){
     <button class="btn ghost wide" onclick="go('game')">← Back to the game</button>`;
 }
 
+/* =============================================================================================
+   PHASE 4 — PEOPLE AND CAMERAS
+   ============================================================================================= */
+/* People (owner): members of this team, open invites, new invite codes. */
+let PEOPLE={teamId:null,members:[],invites:[]};
+async function loadPeople(){
+  const [m,i]=await Promise.all([supa.from('tm_members').select('*').eq('team_id',V.teamId).order('created'),
+    supa.from('tm_invites').select('*').eq('team_id',V.teamId).order('created',{ascending:false})]);
+  PEOPLE={teamId:V.teamId,members:m.data||[],invites:i.data||[]};render();
+}
+function tPeople(){
+  if(PEOPLE.teamId!==V.teamId){loadPeople();return '<div class="empty">Loading…</div>';}
+  const open=PEOPLE.invites.filter(x=>!x.used_by&&new Date(x.expires)>new Date());
+  return `<p class="small muted" style="margin-top:0"><b>Viewer</b> reads everything · <b>Manager</b> also records practices and games ·
+      <b>Coach</b> also edits the roster, drills, rating weights and cameras.</p>
+    <button class="btn wide" onclick="inviteSheet()">+ Invite someone</button>
+    <h2>On this team</h2>
+    <div class="list">${PEOPLE.members.map(m=>`<div class="item" style="cursor:default"><div class="grow"><b>${esc(m.name||m.email)}</b><div class="small muted">${esc(m.email)}</div></div>
+      <select style="width:auto" onchange="setRole('${m.user_id}',this.value)">${['viewer','manager','coach'].map(r=>`<option value="${r}" ${m.role===r?'selected':''}>${ROLE_LABEL[r]}</option>`).join('')}</select>
+      <button class="btn ghost sm" onclick="removeMember('${m.user_id}')">Remove</button></div>`).join('')||'<div class="empty">Nobody yet — only you (the owner) can see this team.</div>'}</div>
+    ${open.length?`<h2>Open invites</h2><div class="list">${open.map(x=>`<div class="item" style="cursor:default"><div class="grow">
+      <b style="letter-spacing:2px">${esc(x.code)}</b> <span class="pill blue">${ROLE_LABEL[x.role]}</span><div class="small muted">${esc(x.note||'')} · expires ${fmtDate(x.expires.slice(0,10))}</div></div>
+      <button class="btn ghost sm" onclick="cancelInvite('${x.code}')">Cancel</button></div>`).join('')}</div>`:''}`;
+}
+function inviteSheet(){
+  openSheet(`<h2 style="margin-top:0">Invite to ${esc(team().name)}</h2>
+    <label class="f">Role</label><select id="iR"><option value="manager">Manager — records practices and games</option>
+      <option value="coach">Coach — also roster, drills, weights, cameras</option><option value="viewer">Viewer — read only</option></select>
+    <label class="f">Who is it for? (optional, just for you)</label><input id="iN" placeholder="e.g. team manager">
+    <div class="row" style="margin-top:14px"><button class="btn ghost grow" onclick="closeSheet()">Cancel</button><button class="btn grow" onclick="createInvite()">Create code</button></div>`);
+}
+async function createInvite(){
+  const role=$('#iR').value,note=$('#iN').value.trim();
+  const {data,error}=await supa.rpc('tm_create_invite',{p_team:V.teamId,p_role:role,p_note:note});
+  if(error)return toast('Could not create the invite: '+error.message,true);
+  const link=location.origin+'/team#invite='+data;
+  const msg=`You're invited to ${team().name} on RX.TRAINING Team Master as ${ROLE_LABEL[role]}.\n\nOpen: ${link}\nInvite code: ${data}\n\nCreate your account with your email and a password; the code works once and expires in 14 days.`;
+  openSheet(`<h2 style="margin-top:0">Invite code</h2>
+    <div style="font-size:34px;font-weight:900;letter-spacing:4px;text-align:center;margin:10px 0">${esc(data)}</div>
+    <textarea id="iMsg" rows="7" readonly>${esc(msg)}</textarea>
+    <div class="row" style="margin-top:12px"><button class="btn grow" onclick="navigator.clipboard&&navigator.clipboard.writeText($('#iMsg').value).then(()=>toast('Copied'))">Copy message</button>
+      <button class="btn ghost grow" onclick="closeSheet();loadPeople()">Done</button></div>`);
+}
+async function setRole(uid_,role){const {error}=await supa.from('tm_members').update({role}).eq('team_id',V.teamId).eq('user_id',uid_);toast(error?error.message:'Role updated',!!error);loadPeople();}
+async function removeMember(uid_){if(!confirm('Remove this person from the team? They lose access straight away.'))return;
+  const {error}=await supa.from('tm_members').delete().eq('team_id',V.teamId).eq('user_id',uid_);toast(error?error.message:'Removed',!!error);loadPeople();}
+async function cancelInvite(code){const {error}=await supa.from('tm_invites').delete().eq('code',code);toast(error?error.message:'Invite cancelled',!!error);loadPeople();}
+
+/* Cameras (coach+): each device has its own key; events arrive pending until someone confirms them. */
+let DEVICES={teamId:null,list:[]};
+async function loadDevices(){const {data}=await supa.from('tm_devices').select('*').eq('team_id',V.teamId).order('created');DEVICES={teamId:V.teamId,list:data||[]};render();}
+function tCamera(){
+  if(DEVICES.teamId!==V.teamId){loadDevices();return '<div class="empty">Loading…</div>';}
+  return `<p class="small muted" style="margin-top:0">A sports-camera system can send what it sees — shots, rebounds, steals — straight into the open practice or game.
+      Each event is matched to a player by jersey number and waits in a <b>review queue</b> until a person confirms it, so nothing a camera gets wrong reaches the stats.</p>
+    <button class="btn wide" onclick="deviceSheet()">+ Add a camera</button>
+    <div class="list" style="margin-top:10px">${DEVICES.list.map(d=>`<div class="item" style="cursor:default"><div class="grow"><b>📷 ${esc(d.name)}</b>
+      <div class="small muted">added ${fmtDate(d.created.slice(0,10))} · ${d.last_seen?'last sent '+new Date(d.last_seen).toLocaleString():'never sent anything'}</div></div>
+      <button class="btn ghost sm" onclick="toggleDevice('${d.id}',${!d.active})">${d.active?'Turn off':'Turn on'}</button></div>`).join('')||'<div class="empty">No cameras yet.</div>'}</div>`;
+}
+function deviceSheet(){
+  openSheet(`<h2 style="margin-top:0">Add a camera</h2><label class="f">Name</label><input id="dvN" placeholder="e.g. Baseline camera">
+    <div class="row" style="margin-top:14px"><button class="btn ghost grow" onclick="closeSheet()">Cancel</button><button class="btn grow" onclick="createDevice()">Create key</button></div>`);
+}
+let LAST_KEY='';
+async function createDevice(){
+  const {data,error}=await supa.rpc('tm_create_device',{p_team:V.teamId,p_name:$('#dvN').value.trim()});
+  if(error)return toast('Could not add the camera: '+error.message,true);
+  LAST_KEY=data;
+  const example=`POST ${SUPA_URL}/rest/v1/rpc/tm_ingest
+apikey: <public key from the page>
+Content-Type: application/json
+
+{"p_key":"${data}",
+ "p_events":[{"type":"fg3_make","jersey":"24","confidence":0.93},
+             {"type":"dreb","jersey":"10"},
+             {"type":"opp_pts","value":2}]}`;
+  openSheet(`<h2 style="margin-top:0">Camera key</h2>
+    <p class="small"><b>Copy it now — it is shown only once.</b> Give it to the camera vendor or integration; it can only add pending events to this team.</p>
+    <textarea id="dvK" rows="2" readonly style="font-family:monospace">${esc(data)}</textarea>
+    <p class="small muted">How the camera sends events (types: fg2/fg3/ft _make/_miss, oreb, dreb, ast, stl, blk, defl, tov, foul, charge, team_pts, opp_pts):</p>
+    <textarea rows="9" readonly style="font-family:monospace;font-size:12px">${esc(example)}</textarea>
+    <button class="btn wide" style="margin-top:10px" onclick="simulateCamera()">🧪 Send 6 test events to the open practice / game</button>
+    <button class="btn ghost wide" style="margin-top:8px" onclick="closeSheet();loadDevices()">Done</button>`);
+}
+async function toggleDevice(id,on){const {error}=await supa.from('tm_devices').update({active:on}).eq('id',id);toast(error?error.message:(on?'Camera on':'Camera off'),!!error);loadDevices();}
+/* The simulator posts through the real ingest function with the real key, so it tests the whole path. */
+async function simulateCamera(){
+  if(!LAST_KEY)return toast('Create a camera first',true);
+  const open=S.sessions.filter(s=>s.team_id===V.teamId&&s.status==='open').sort((a,b)=>a.date<b.date?1:-1)[0];
+  if(!open)return toast('Start a practice or game first — camera events go into the open one',true);
+  const js=roster().map(p=>p.jersey).filter(Boolean);const j=()=>js[Math.floor(Math.random()*js.length)];
+  const types=['fg2_make','fg3_miss','dreb','ast','stl','fg2_miss'];
+  const events=types.map(t=>({type:t,jersey:j(),confidence:+(0.7+Math.random()*.29).toFixed(2),ts:new Date().toISOString()}));
+  const {data,error}=await supa.rpc('tm_ingest',{p_key:LAST_KEY,p_events:events});
+  if(error)return toast('Camera test failed: '+error.message,true);
+  toast(`Camera test: ${data.accepted} sent for review${data.skipped?', '+data.skipped+' skipped':''}`);
+}
+/* Review queue, shown on the open practice / game */
+const pendingCam=()=>S.events.filter(e=>e.session_id===V.sessionId&&e.source==='camera'&&e.meta&&e.meta.pending);
+function cameraQueueHtml(){
+  const q=pendingCam();if(!q.length)return '';
+  return `<div class="panel" style="border-left:5px solid var(--blue)"><div class="row"><b class="grow">📷 Camera — ${q.length} to review</b>
+      ${can('manager')?`<button class="btn sm" onclick="reviewAll(true)">Confirm all</button>`:''}</div>
+    ${q.slice(0,8).map(e=>`<div class="ind" style="padding:7px 0"><div class="who" style="font-weight:700">${esc(evLabel(e))}
+      <div class="small muted">${e.confidence!=null?Math.round(e.confidence*100)+'% sure · ':''}${new Date(e.ts).toLocaleTimeString([],{hour:'numeric',minute:'2-digit',second:'2-digit'})}</div></div>
+      ${can('manager')?`<button class="btn sm" onclick="reviewCam('${e.id}',true)">✓</button><button class="btn ghost sm" style="background:#fff;color:var(--red)" onclick="reviewCam('${e.id}',false)">✗</button>`:''}</div>`).join('')}
+    ${q.length>8?`<div class="small muted">+${q.length-8} more</div>`:''}</div>`;
+}
+function reviewCam(id,ok){
+  const e=S.events.find(x=>x.id===id);if(!e)return;
+  const meta=Object.assign({},e.meta,{pending:false,reviewed_by:ME?ME.email:'owner'},ok?{}:{rejected:true});
+  put('tm_events',Object.assign({},e,{void:!ok,meta}));render();
+}
+function reviewAll(ok){pendingCam().forEach(e=>reviewCam(e.id,ok));toast(ok?'Camera events confirmed':'Camera events rejected');}
+/* Pick up new camera events while a practice or game is on screen. */
+setInterval(async()=>{
+  if(!['session','drill','game'].includes(V.name)||!V.sessionId||document.hidden||!supa||!(MODE))return;
+  if(pickerOpen())return;
+  const before=pendingCam().length;
+  const {data}=await supa.from('tm_events').select('*').eq('session_id',V.sessionId).eq('source','camera');
+  (data||[]).forEach(r=>{if(!S.events.find(e=>e.id===r.id))S.events.push(r);});
+  if(pendingCam().length!==before&&!pickerOpen())render();
+},15000);
+function pickerOpen(){return !$('#sheet').classList.contains('hidden');}
+
 /* ---------- navigation ---------- */
 function go(name,extra){
   V=Object.assign({},V,{name},extra||{});SEL=null;
@@ -866,29 +1075,57 @@ function go(name,extra){
 }
 function render(){
   const f={login:vLogin,teams:vTeams,team:vTeam,session:vSession,drill:vDrill,summary:vSummary,player:vPlayer,game:vGame,gsummary:vGameSummary}[V.name]||vTeams;
+  document.body.classList.toggle('ro',['session','drill','game'].includes(V.name)&&!!V.teamId&&!can('manager'));
   $('#app').innerHTML=f();renderSync();
 }
 
 /* =========================== VIEWS =========================== */
 function vLogin(){
+  const tab=V.ltab||'member';
+  const body={
+    owner:`<label class="f">Owner password</label>
+      <input type="password" id="pw" autocomplete="current-password" onkeydown="if(event.key==='Enter')doLogin()">
+      <label class="row small muted" style="margin-top:10px"><input type="checkbox" id="keep" checked style="width:auto"> Keep me signed in on this device</label>
+      <button class="btn wide" id="loginBtn" style="margin-top:12px" onclick="doLogin()">Sign in as owner</button>
+      <p class="small muted">Same owner password as the main RX.TRAINING app.</p>`,
+    member:`<label class="f">Email</label><input id="mE" type="email" autocomplete="email">
+      <label class="f">Password</label><input id="mP" type="password" autocomplete="current-password" onkeydown="if(event.key==='Enter')memberLogin()">
+      <button class="btn wide" id="mBtn" style="margin-top:12px" onclick="memberLogin()">Sign in</button>
+      <p class="small muted">For coaches, team managers and viewers. New here? Use <b>Join with a code</b>.</p>`,
+    join:`<p class="small muted" style="margin-top:0">Your coach or the RX.TRAINING owner gives you a one-time invite code.</p>
+      <label class="f">Invite code</label><input id="jC" value="${esc(V.invite||'')}" placeholder="e.g. K7M2QX9P" style="text-transform:uppercase;letter-spacing:2px;font-weight:800">
+      <label class="f">Your name</label><input id="jN" autocomplete="name">
+      <label class="f">Email</label><input id="jE" type="email" autocomplete="email">
+      <label class="f">Choose a password (8+ characters)</label><input id="jP" type="password" autocomplete="new-password">
+      <button class="btn wide" id="jBtn" style="margin-top:12px" onclick="memberJoin()">Create account and join</button>
+      <p class="small muted">Already have an account? Sign in under <b>Coach / manager</b> — the code is applied automatically.</p>`}[tab];
+  if(V.invite)try{localStorage.setItem('tm_pending_invite',V.invite);}catch(e){}
   return `<div class="hero"><div style="font-size:22px;font-weight:900">Team Master</div>
-    <div style="margin-top:6px;opacity:.95">Record drills, scores and player stats during practice. <b>Owner access only.</b></div></div>
-    <div class="panel"><label class="f">Owner password</label>
-    <input type="password" id="pw" autocomplete="current-password" onkeydown="if(event.key==='Enter')doLogin()">
-    <label class="row small muted" style="margin-top:10px"><input type="checkbox" id="keep" checked style="width:auto"> Keep me signed in on this device</label>
-    <button class="btn wide" id="loginBtn" style="margin-top:12px" onclick="doLogin()">Sign in</button></div>
-    <p class="small muted">Same owner password as the main RX.TRAINING app. <a href="/">← Back to RX.TRAINING</a></p>`;
+    <div style="margin-top:6px;opacity:.95">Record practices and games, rate players, build lineups. <b>Each person sees only their own teams.</b></div></div>
+    <div class="tabs">${[['member','Coach / manager'],['join','Join with a code'],['owner','Owner']].map(([k,l])=>`<button class="${tab===k?'on':''}" onclick="go('login',{ltab:'${k}'})">${l}</button>`).join('')}</div>
+    <div class="panel">${body}</div><p class="small muted"><a href="/">← Back to RX.TRAINING</a></p>`;
 }
 
 function vTeams(){
-  const byOrg=S.orgs.map(o=>({o,teams:S.teams.filter(t=>t.org_id===o.id)})).filter(x=>x.teams.length);
-  return `<h1>Teams</h1><p class="muted small">Schools, clubs and leagues you track. Pick a team to record a practice.</p>
-    ${byOrg.length?byOrg.map(x=>`<h2>${esc(x.o.name)} ${x.o.league?`<span class="pill gray">${esc(x.o.league)}</span>`:''}</h2>
-      <div class="list">${x.teams.map(t=>`<div class="item" onclick="openTeam('${t.id}')">
+  // League → school / club → team. A filter appears once there is more than one league.
+  const leagues=[...new Set(S.orgs.map(o=>o.league||''))].sort((a,b)=>(a===''?1:0)-(b===''?1:0)||a.localeCompare(b));
+  const lf=V.league==null?'*':V.league;
+  const shown=lf==='*'?leagues:leagues.filter(l=>l===lf);
+  const block=l=>{
+    const orgs=S.orgs.filter(o=>(o.league||'')===l).map(o=>({o,teams:S.teams.filter(t=>t.org_id===o.id)})).filter(x=>x.teams.length);
+    if(!orgs.length)return '';
+    return `${leagues.length>1||l?`<div class="small" style="margin-top:18px;font-weight:900;letter-spacing:.5px;color:var(--accent);text-transform:uppercase">${esc(l||'No league')}</div>`:''}
+      ${orgs.map(x=>`<h2 style="margin-top:8px">${esc(x.o.name)}</h2><div class="list">${x.teams.map(t=>`<div class="item" onclick="openTeam('${t.id}')">
         <div class="grow"><b>${esc(t.name)}</b><div class="small muted">${esc([SPORTS[t.sport]?SPORTS[t.sport].label:t.sport,t.level,t.season].filter(Boolean).join(' · '))}</div></div>
-        <span class="pill">Open ›</span></div>`).join('')}</div>`).join('')
-      :`<div class="empty">No teams yet.<br>Add the first one — for example <b>Lexington High School · Boys Varsity</b>.</div>`}
-    <button class="btn wide" style="margin-top:14px" onclick="teamForm()">+ New team</button>
+        <span class="pill ${roleOf(t.id)==='owner'?'':'blue'}">${ROLE_LABEL[roleOf(t.id)]||''}</span></div>`).join('')}</div>`).join('')}`;
+  };
+  const html=shown.map(block).join('');
+  return `<h1>Teams</h1><p class="muted small">${MODE==='owner'?'Every league, school and team you run.':'Teams you have been invited to'+(ME?' · signed in as '+esc(ME.email):'')+'.'}</p>
+    ${leagues.length>1?`<div class="tabs">${[['*','All']].concat(leagues.map(l=>[l,l||'No league'])).map(([k,l])=>`<button class="${lf===k?'on':''}" onclick="V.league=${JSON.stringify(k).replace(/"/g,'&quot;')};render()">${esc(l)}</button>`).join('')}</div>`:''}
+    ${html||(MODE==='owner'?`<div class="empty">No teams yet.<br>Add the first one — for example <b>Lexington High School · Boys Varsity</b>.</div>`
+      :`<div class="empty">You are not on a team yet.<br>Ask your coach for an invite code.</div>`)}
+    ${MODE==='owner'?`<button class="btn wide" style="margin-top:14px" onclick="teamForm()">+ New team</button>`
+      :`<button class="btn ghost wide" style="margin-top:14px" onclick="joinSheet()">+ Join another team with a code</button>`}
     <p class="small muted" style="margin-top:18px"><a href="/">← Back to RX.TRAINING</a></p>`;
 }
 function teamForm(id){
@@ -924,17 +1161,22 @@ function vTeam(){
   const t=team();if(!t)return vTeams();
   const o=S.orgs.find(x=>x.id===t.org_id);
   const tab=V.tab||'practices';
-  const body={practices:tPractices,ratings:tRatings,roster:tRoster,drills:tDrills}[tab]();
+  const tabs=[['practices','Practices'],['ratings','Ratings'],['roster','Roster ('+roster().length+')'],['drills','Drills']];
+  if(can('coach'))tabs.push(['camera','📷 Camera']);
+  if(MODE==='owner')tabs.push(['people','👥 People']);
+  const okTab=tabs.some(x=>x[0]===tab)?tab:'practices';
+  const body={practices:tPractices,ratings:tRatings,roster:tRoster,drills:tDrills,camera:tCamera,people:tPeople}[okTab]();
   return `<div class="small muted"><a href="#" onclick="go('teams');return false">Teams</a> › ${esc(o?o.name:'')}</div>
-    <div class="row"><h1 class="grow">${esc(t.name)}</h1><button class="btn ghost sm" onclick="teamForm('${t.id}')">Edit</button></div>
+    <div class="row"><h1 class="grow">${esc(t.name)}</h1><span class="pill ${MODE==='owner'?'':'blue'}">${ROLE_LABEL[roleOf()]||''}</span>
+      ${MODE==='owner'?`<button class="btn ghost sm" onclick="teamForm('${t.id}')">Edit</button>`:''}</div>
     <div class="small muted">${esc([o&&o.league,t.level,t.season].filter(Boolean).join(' · '))}</div>
-    <div class="tabs">${[['practices','Practices'],['ratings','Ratings'],['roster','Roster ('+roster().length+')'],['drills','Drills']].map(([k,l])=>`<button class="${tab===k?'on':''}" onclick="${k==='ratings'?'H.key=null;':''}go('team',{tab:'${k}'})">${l}</button>`).join('')}</div>
+    <div class="tabs">${tabs.map(([k,l])=>`<button class="${okTab===k?'on':''}" onclick="${k==='ratings'?'H.key=null;':''}go('team',{tab:'${k}'})">${l}</button>`).join('')}</div>
     ${body}`;
 }
 function tPractices(){
   const list=S.sessions.filter(s=>s.team_id===V.teamId).sort((a,b)=>a.date<b.date?1:a.date>b.date?-1:(a.created<b.created?1:-1));
-  return `<div class="row"><button class="btn grow" onclick="newSession()" ${roster().length?'':'disabled'}>▶ Start a practice</button>
-      <button class="btn ghost grow" onclick="newGame()" ${roster().length>=5?'':'disabled'}>🏀 Start a game</button></div>
+  return `${can('manager')?`<div class="row"><button class="btn grow" onclick="newSession()" ${roster().length?'':'disabled'}>▶ Start a practice</button>
+      <button class="btn ghost grow" onclick="newGame()" ${roster().length>=5?'':'disabled'}>🏀 Start a game</button></div>`:'<p class="small muted">View only — your role can read practices and games.</p>'}
     ${roster().length?'':'<p class="small muted">Add players to the roster first.</p>'}
     <div class="list" style="margin-top:10px">${list.map(s=>`<div class="item" onclick="openSession('${s.id}')">
       <div style="font-size:20px">${isGame(s)?'🏀':'🏋'}</div>
@@ -962,7 +1204,7 @@ function tRatings(){
   const hdr=k=>`<th style="cursor:pointer;${sk===k?'color:var(--accent)':''}" onclick="V.sortKey='${k}';render()">`;
   const anyData=rows.some(x=>x.r.overall!=null);
   return `<div class="row"><div class="tabs" style="margin:0">${[['season','Whole season'],['30','Last 30 days']].map(([k,l])=>`<button class="${period===k?'on':''}" onclick="V.period='${k}';render()">${l}</button>`).join('')}</div>
-      <div class="grow"></div><button class="btn ghost sm" onclick="weightsSheet()">⚙ Weights</button></div>
+      <div class="grow"></div>${can('coach')?`<button class="btn ghost sm" onclick="weightsSheet()">⚙ Weights</button>`:''}</div>
     ${anyData?`<div class="panel scroll" style="padding:6px;margin-top:10px"><table class="box"><tr><th>#</th><th style="text-align:left">Player</th>${hdr('overall')}OVR</th>
       ${SKILLS.map(s=>hdr(s.k)+s.s+'</th>').join('')}</tr>
       ${rows.map((x,i)=>`<tr style="cursor:pointer" onclick="go('player',{playerId:'${x.p.id}'})"><td>${val(x)==null?'':i+1}</td>
@@ -1064,7 +1306,7 @@ function vPlayer(){
     <h2>Practice by practice</h2><div class="panel scroll" style="padding:6px"><table class="box"><tr><th>Date</th><th>PTS</th><th>FG</th><th>REB</th><th>AST</th><th>STL</th><th>TO</th><th>W-L</th></tr>
       ${hist.slice().reverse().map(h=>`<tr style="cursor:pointer" onclick="openSession('${h.s.id}')"><td>${fmtDate(h.s.date)}</td><td><b>${h.pts}</b></td><td>${h.fgm}-${h.fga}</td><td>${h.reb}</td><td>${h.ast}</td><td>${h.stl}</td><td>${h.tov}</td><td>${h.w}-${h.l}</td></tr>`).join('')}</table></div>
     ${playerGamesHtml(p.id)}
-    <button class="btn ghost wide" onclick="playerForm('${p.id}')">Edit player</button>`;
+    ${can('coach')?`<button class="btn ghost wide" onclick="playerForm('${p.id}')">Edit player</button>`:''}`;
 }
 /* Games for the player page — each game replayed with the same engine as the live screen. */
 function playerGamesHtml(pid){
@@ -1085,8 +1327,9 @@ function playerGamesHtml(pid){
 
 function tRoster(){
   const ps=S.players.filter(p=>p.team_id===V.teamId).sort((a,b)=>(a.active===false)-(b.active===false)||(parseInt(a.jersey)||999)-(parseInt(b.jersey)||999));
-  return `<div class="row"><button class="btn grow" onclick="playerForm()">+ Add player</button><button class="btn ghost" onclick="bulkForm()">Paste a list</button></div>
-    <div class="list" style="margin-top:10px">${ps.map(p=>`<div class="item" onclick="playerForm('${p.id}')" style="${p.active===false?'opacity:.5':''}">
+  const ed=can('coach');
+  return `${ed?`<div class="row"><button class="btn grow" onclick="playerForm()">+ Add player</button><button class="btn ghost" onclick="bulkForm()">Paste a list</button></div>`:''}
+    <div class="list" style="margin-top:10px">${ps.map(p=>`<div class="item" onclick="${ed?`playerForm('${p.id}')`:`H.key=null;go('player',{playerId:'${p.id}'})`}" style="${p.active===false?'opacity:.5':''}">
       <div style="font-size:22px;font-weight:900;min-width:44px;text-align:center">${esc(p.jersey||'–')}</div>
       <div class="grow"><b>${esc(p.name)}</b><div class="small muted">${esc(p.position||'')}${p.active===false?' · inactive':''}</div></div></div>`).join('')
       ||'<div class="empty">No players yet. Tip: "Paste a list" takes one player per line, like <b>12 Alex Chen G</b>.</div>'}</div>
@@ -1126,8 +1369,9 @@ function saveBulk(){
 }
 function tDrills(){
   const ds=S.drills.filter(d=>d.active!==false).sort((a,b)=>(a.ord||0)-(b.ord||0));
-  return `<button class="btn wide" onclick="drillForm()">+ New drill</button>
-    <div class="list" style="margin-top:10px">${ds.map(d=>`<div class="item" onclick="drillForm('${d.id}')">
+  const ed=can('coach');
+  return `${ed?`<button class="btn wide" onclick="drillForm()">+ New drill</button>`:''}
+    <div class="list" style="margin-top:10px">${ds.map(d=>`<div class="item" ${ed?`onclick="drillForm('${d.id}')"`:''}>
       <div class="grow"><b>${esc(d.name)}</b><div class="small muted">${drillDesc(d)}</div></div>
       <span class="pill ${d.kind==='team'?'blue':''}">${d.kind==='team'?'Team':'Individual'}</span></div>`).join('')||'<div class="empty">No drills.</div>'}</div>`;
 }
@@ -1194,15 +1438,16 @@ function vSession(){
   return `<div class="small muted"><a href="#" onclick="go('team',{tab:'practices'});return false">${esc(team()?team().name:'Team')}</a> › ${fmtDate(s.date)}</div>
     <div class="row"><h1 class="grow">${esc(s.title||'Practice')}</h1><span class="pill ${s.status==='open'?'':'gray'}">${s.status==='open'?'● Live':'Done'}</span></div>
     <div class="row" style="margin:8px 0">
-      <button class="btn ghost sm" onclick="attendanceSheet()">👥 Present: ${present}</button>
-      <button class="btn ghost sm" onclick="squadSheet()">🎽 Squads</button>
-      <button class="btn ghost sm" onclick="sessionForm()">✎ Details</button>
+      <button class="btn ghost sm" data-mgr onclick="attendanceSheet()">👥 Present: ${present}</button>
+      <button class="btn ghost sm" data-mgr onclick="squadSheet()">🎽 Squads</button>
+      <button class="btn ghost sm" data-mgr onclick="sessionForm()">✎ Details</button>
       <button class="btn ghost sm" onclick="go('summary')">📊 Summary</button></div>
-    ${s.status==='open'?`<button class="btn wide" onclick="pickDrill()">▶ Run a drill</button>`:''}
+    ${cameraQueueHtml()}
+    ${s.status==='open'?`<button class="btn wide" data-mgr onclick="pickDrill()">▶ Run a drill</button>`:''}
     <h2>Drills run</h2>
     <div class="list">${segs.map(g=>segLine(g)).join('')||'<div class="empty">Nothing yet — tap <b>Run a drill</b>.</div>'}</div>
-    ${s.status==='open'?`<button class="btn ghost wide" style="margin-top:16px" onclick="closeSession()">✓ Finish practice</button>`
-      :`<button class="btn ghost wide" style="margin-top:16px" onclick="reopenSession()">Reopen practice</button>`}`;
+    ${s.status==='open'?`<button class="btn ghost wide" data-mgr style="margin-top:16px" onclick="closeSession()">✓ Finish practice</button>`
+      :`<button class="btn ghost wide" data-mgr style="margin-top:16px" onclick="reopenSession()">Reopen practice</button>`}`;
 }
 function segLine(g){
   let res='';
@@ -1292,7 +1537,7 @@ function record(type,opts){
   const g=seg(V.segmentId);if(!g)return;
   if(g.ended){toast('This drill has ended — reopen it to add more',true);return;}
   const e=put('tm_events',Object.assign({id:uid(),session_id:g.session_id,segment_id:g.id,team_id:V.teamId,ts:new Date().toISOString(),
-    type,player_id:null,squad:null,value:1,meta:{},source:'manual',recorded_by:'owner',void:false},opts||{}));
+    type,player_id:null,squad:null,value:1,meta:{},source:'manual',recorded_by:MODE==='member'&&ME?ME.email:'owner',void:false},opts||{}));
   buzz();return e;
 }
 function teamPts(sqId,n){record('team_pts',{squad:sqId,value:n});checkTarget();render();}
@@ -1325,7 +1570,7 @@ function evLabel(e){
   if(e.type==='team_pts'){const g=seg(e.segment_id);const q=g&&(g.squads||[]).find(x=>x.id===e.squad);return (q?q.name:'Squad')+' +'+e.value;}
   const p=player(e.player_id);const a=actOf(e.type);
   const what=a?a.l:e.type==='rating'?('rated '+e.value):(IND_TYPES[e.type]||e.type);
-  return pname(p)+' · '+what;
+  return (e.source==='camera'?'📷 ':'')+pname(p)+' · '+what;
 }
 function vDrill(){
   const g=seg(V.segmentId);if(!g)return vSession();
