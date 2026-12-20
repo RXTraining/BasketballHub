@@ -1,0 +1,745 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Team Master · RX.TRAINING</title>
+<link rel="icon" href="/favicon-64.png">
+<meta name="theme-color" content="#f7faf3">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+/* Team Master — same palette as the main RX.TRAINING app, laid out for a phone at courtside:
+   big tap targets, one-handed, nothing that needs a precise finger. */
+:root{
+  --bg:#f7faf3; --panel:#ffffff; --panel2:#edf6e2; --line:#dde9cf;
+  --txt:#131a10; --muted:#6b7a63;
+  --accent:#4d8000; --accent2:#c8ff2e;
+  --green:#0b7a42; --red:#c41f31; --blue:#125bb0; --yellow:#8a5600;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--txt);
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  -webkit-tap-highlight-color:transparent}
+button,input,select,textarea{font-family:inherit;font-size:16px}
+.top{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:10px;
+  padding:10px 14px;background:rgba(247,250,243,.96);border-bottom:1px solid var(--line);backdrop-filter:blur(6px)}
+.logo{font-weight:900;letter-spacing:.5px;font-size:17px;white-space:nowrap}
+.logo .dot{color:var(--accent)}
+.logo .tm{font-size:11px;font-weight:800;color:#fff;background:var(--accent);padding:3px 7px;border-radius:6px;margin-left:6px;vertical-align:2px}
+.top .sp{flex:1}
+.sync{font-size:12px;font-weight:700;padding:4px 9px;border-radius:999px;border:1px solid var(--line);background:var(--panel);white-space:nowrap}
+.sync.ok{color:var(--green)} .sync.wait{color:var(--yellow)} .sync.err{color:var(--red)}
+main{max-width:860px;margin:0 auto;padding:14px 14px 120px}
+h1{font-size:22px;margin:6px 0 4px} h2{font-size:17px;margin:18px 0 8px}
+.muted{color:var(--muted)} .small{font-size:13px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px;margin:10px 0}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.grow{flex:1;min-width:0}
+.btn{background:var(--accent);color:#fff;border:0;font-weight:800;border-radius:12px;padding:12px 16px;min-height:46px;cursor:pointer}
+.btn.ghost{background:var(--panel);color:var(--txt);border:1px solid var(--line)}
+.btn.sm{padding:8px 12px;min-height:38px;font-size:14px;border-radius:10px}
+.btn.danger{background:var(--red)}
+.btn.wide{width:100%}
+.btn:disabled{opacity:.45}
+input,select,textarea{width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--txt)}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent)}
+label.f{display:block;font-size:13px;font-weight:700;color:var(--muted);margin:10px 0 4px}
+.list .item{display:flex;align-items:center;gap:10px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--panel);margin:8px 0;cursor:pointer}
+.list .item:active{background:var(--panel2)}
+.pill{display:inline-block;font-size:12px;font-weight:800;padding:3px 8px;border-radius:999px;background:var(--panel2);color:var(--accent);border:1px solid var(--line)}
+.pill.blue{color:var(--blue);background:#e9f1fb} .pill.red{color:var(--red);background:#fdecee} .pill.gray{color:var(--muted)}
+.tabs{display:flex;gap:6px;margin:10px 0;overflow-x:auto}
+.tabs button{flex:none;border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:9px 14px;font-weight:800;color:var(--muted)}
+.tabs button.on{background:var(--accent);color:#fff;border-color:transparent}
+/* jersey chips */
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{min-width:64px;padding:8px 10px;border-radius:12px;border:2px solid var(--line);background:#fff;text-align:center;cursor:pointer;line-height:1.1}
+.chip .n{font-size:20px;font-weight:900} .chip .nm{font-size:11px;color:var(--muted);max-width:84px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chip.off{opacity:.35}
+.chip.sel{outline:3px solid var(--accent2);outline-offset:1px;border-color:var(--accent)}
+/* scoreboard */
+.board{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.sq{border-radius:14px;padding:12px;color:#fff;text-align:center}
+.sq .nm{font-weight:800;font-size:14px;opacity:.95}
+.sq .sc{font-size:54px;font-weight:900;line-height:1;margin:6px 0}
+.sq .row{justify-content:center;flex-wrap:nowrap;gap:6px}
+.sq button{flex:1;background:rgba(255,255,255,.22);color:#fff;border:1px solid rgba(255,255,255,.5);border-radius:10px;font-weight:900;font-size:18px;min-width:0;min-height:52px;padding:0}
+.sq.light{color:var(--txt);border:2px solid var(--line);background:#fff}
+.sq.light button{background:var(--panel2);color:var(--txt);border-color:var(--line)}
+.sq.win{box-shadow:0 0 0 4px var(--accent2)}
+/* action pad */
+.pad{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.pad button{min-height:54px;border-radius:12px;border:1px solid var(--line);background:#fff;font-weight:800;font-size:15px}
+.pad button.good{background:#e8f6ee;color:var(--green);border-color:rgba(11,122,66,.3)}
+.pad button.miss{color:var(--muted)}
+.pad button.bad{background:#fdecee;color:var(--red);border-color:rgba(196,31,49,.25)}
+.pad.disabled button{opacity:.4}
+.feed .ev{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}
+.feed .ev.void{text-decoration:line-through;opacity:.45}
+.ind{display:flex;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid var(--line)}
+.ind .who{flex:1;min-width:0;font-weight:800}
+.ind .tally{font-weight:900;font-size:18px;min-width:64px;text-align:right}
+.ind button{min-width:52px;min-height:48px;border-radius:10px;border:1px solid var(--line);background:#fff;font-weight:900;font-size:17px}
+.ind button.good{background:#e8f6ee;color:var(--green)} .ind button.on{background:var(--accent);color:#fff}
+table.box{width:100%;border-collapse:collapse;font-size:14px}
+table.box th,table.box td{padding:7px 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+table.box th:first-child,table.box td:first-child{text-align:left}
+table.box th{font-size:12px;color:var(--muted)}
+.scroll{overflow-x:auto}
+.sticky-bottom{position:fixed;left:0;right:0;bottom:0;padding:10px 14px calc(10px + env(safe-area-inset-bottom));
+  background:rgba(247,250,243,.97);border-top:1px solid var(--line);z-index:15}
+.sticky-bottom .in{max-width:860px;margin:0 auto;display:flex;gap:8px}
+.sheet{position:fixed;inset:0;background:rgba(19,26,16,.45);z-index:40;display:flex;align-items:flex-end;justify-content:center}
+.sheet.hidden{display:none}
+.sheet .body{background:var(--bg);width:100%;max-width:620px;max-height:90vh;overflow:auto;border-radius:18px 18px 0 0;padding:16px 16px calc(20px + env(safe-area-inset-bottom))}
+a{color:var(--accent);font-weight:700;text-decoration:none}
+#toast{position:fixed;left:50%;top:64px;transform:translateX(-50%);background:var(--txt);color:#fff;padding:10px 16px;border-radius:12px;
+  font-weight:700;font-size:14px;z-index:60;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw}
+#toast.show{opacity:1} #toast.err{background:var(--red)}
+.empty{text-align:center;padding:26px 10px;color:var(--muted)}
+.hero{background:linear-gradient(135deg,var(--accent),#2d5000);color:#fff;border-radius:16px;padding:18px;margin:6px 0 12px}
+.hero b{color:var(--accent2)}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="logo" onclick="go('teams')" style="cursor:pointer">RX<span class="dot">.</span>TRAINING<span class="tm">TEAM MASTER</span></div>
+  <div class="sp"></div>
+  <span id="sync" class="sync ok" onclick="flush(true)">✓ Saved</span>
+  <button id="signout" class="btn ghost sm" style="display:none" onclick="signOut()">Sign out</button>
+</header>
+<main id="app"></main>
+<div id="sheet" class="sheet hidden" onclick="if(event.target.id==='sheet')closeSheet()"><div class="body" id="sheetBody"></div></div>
+<div id="toast"></div>
+<script>
+/* =============================================================================================
+   TEAM MASTER — phase 1: practice recorder.
+
+   Everything recorded is an EVENT in tm_events (who, what, when, which drill, which squad, source).
+   Scores, box scores and drill results are calculated from the events and never stored by hand,
+   so: undo is a "void" flag, formulas can change later and re-apply to every past practice, and a
+   camera can one day write the very same events with source='camera'.
+
+   Access: owner only. The page signs in with the owner password (rx_login, same as the main app)
+   and sends the owner session token in the x-rx-owner header; every tm_* table is locked to that
+   by row-level security (team-master.sql). Nothing here is readable with the public key alone.
+
+   Bad gym wifi: every write goes into a local queue first (localStorage) and is flushed in order,
+   so a practice can be recorded offline and syncs when the connection comes back.
+   ============================================================================================= */
+const SUPA_URL='https://hlqesgnemuquwxetyhaw.supabase.co';
+const SUPA_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhscWVzZ25lbXVxdXd4ZXR5aGF3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODI2MTM1NDcsImV4cCI6MjA5ODE4OTU0N30.n8xYCIg7eSq-V2dyRPkUDQ8Vdwtgn65LINwZKcV2UjU';
+
+/* ---------- Sport profiles: stats are configuration, not code. Add a sport = add an entry. ---------- */
+const SPORTS={
+  basketball:{
+    label:'Basketball', positions:['G','F','C'],
+    actions:[
+      {k:'fg2_make',l:'2 pt ✓',pts:2,c:'good'},{k:'fg2_miss',l:'2 pt ✗',c:'miss'},
+      {k:'fg3_make',l:'3 pt ✓',pts:3,c:'good'},{k:'fg3_miss',l:'3 pt ✗',c:'miss'},
+      {k:'ft_make', l:'FT ✓',  pts:1,c:'good'},{k:'ft_miss', l:'FT ✗', c:'miss'},
+      {k:'oreb',l:'Off reb'},{k:'dreb',l:'Def reb'},{k:'ast',l:'Assist'},
+      {k:'stl',l:'Steal'},{k:'blk',l:'Block'},{k:'defl',l:'Deflection'},
+      {k:'tov',l:'Turnover',c:'bad'},{k:'foul',l:'Foul',c:'bad'},{k:'charge',l:'Charge taken'}],
+    drills:[
+      {name:'5-on-5 scrimmage',kind:'team',scoring:{type:'points'}},
+      {name:'3-on-3 to 11',kind:'team',scoring:{type:'points',target:11}},
+      {name:'Shell drill — stops',kind:'team',scoring:{type:'points',target:5},notes:'+1 to the defence for every stop'},
+      {name:'Rebounding war',kind:'team',scoring:{type:'points',target:7},notes:'+1 for every board'},
+      {name:'Spot shooting (5 spots × 5)',kind:'individual',scoring:{type:'makes',attempts:25}},
+      {name:'Free throws (10)',kind:'individual',scoring:{type:'makes',attempts:10}},
+      {name:'1-minute layups',kind:'individual',scoring:{type:'count'}},
+      {name:'Defensive slides — effort',kind:'individual',scoring:{type:'rating',max:5}}]
+  }
+};
+const SQUAD_COLORS=[{name:'Blue',color:'#125bb0'},{name:'White',color:'#ffffff'},{name:'Green',color:'#0b7a42'},{name:'Orange',color:'#c45a00'}];
+const IND_TYPES={drill_make:'✓',drill_miss:'✗',drill_count:'+1',rating:'rating'};
+
+/* ---------- state ---------- */
+let TOK='', supa=null;
+const S={orgs:[],teams:[],players:[],drills:[],sessions:[],segments:[],events:[]};
+let V={name:'login'};            // current view
+let SEL=null;                    // selected player in the live drill pad
+let QUEUE=[]; try{QUEUE=JSON.parse(localStorage.getItem('tm_queue')||'[]')||[];}catch(e){QUEUE=[];}
+let lastErr='', flushing=false;
+
+const $=s=>document.querySelector(s);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid=()=>(crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2));
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');};
+const fmtDate=d=>{try{return new Date(d+'T12:00:00').toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'});}catch(e){return d;}};
+function toast(msg,err){const t=$('#toast');t.textContent=msg;t.className=err?'show err':'show';clearTimeout(toast._t);toast._t=setTimeout(()=>t.className='',2200);}
+function openSheet(html){$('#sheetBody').innerHTML=html;$('#sheet').classList.remove('hidden');}
+function closeSheet(){$('#sheet').classList.add('hidden');$('#sheetBody').innerHTML='';}
+function buzz(){try{navigator.vibrate&&navigator.vibrate(12);}catch(e){}}
+
+/* ---------- connection & sign-in (the owner session from the main app is shared) ---------- */
+function readTok(){try{return sessionStorage.getItem('rx_otok')||localStorage.getItem('rx_otok')||'';}catch(e){return '';}}
+function makeClient(){supa=window.supabase.createClient(SUPA_URL,SUPA_KEY,{global:{headers:TOK?{'x-rx-owner':TOK}:{}},auth:{persistSession:false}});}
+async function checkTok(){
+  if(!TOK)return false;
+  try{const {data,error}=await supa.rpc('tm_allowed');if(error)throw error;return data===true;}
+  catch(e){lastErr=e.message;return null;}           // null = could not tell (offline)
+}
+async function boot(){
+  TOK=readTok(); makeClient();
+  const ok=await checkTok();
+  if(ok===false){TOK='';makeClient();return go('login');}
+  if(ok===null&&!TOK)return go('login');
+  $('#signout').style.display='';
+  await loadTeams();
+  let last=null;try{last=JSON.parse(localStorage.getItem('tm_view')||'null');}catch(e){}
+  if(last&&last.teamId&&S.teams.find(t=>t.id===last.teamId)){
+    await openTeam(last.teamId,true);
+    if(last.sessionId&&S.sessions.find(s=>s.id===last.sessionId)){await openSession(last.sessionId,true);
+      if(last.segmentId&&S.segments.find(g=>g.id===last.segmentId&&!g.ended))return go('drill',{segmentId:last.segmentId});
+      return go('session');}
+    return go('team',{tab:last.tab||'practices'});
+  }
+  go('teams');
+}
+async function doLogin(){
+  const pwd=$('#pw').value;if(!pwd)return toast('Enter the owner password',true);
+  $('#loginBtn').disabled=true;
+  try{
+    const {data,error}=await window.supabase.createClient(SUPA_URL,SUPA_KEY,{auth:{persistSession:false}})
+      .rpc('rx_login',{p_role:'owner',p_name:'',p_pwd:pwd});
+    if(error)throw error;
+    if(!data||!data.ok){$('#loginBtn').disabled=false;return toast('Incorrect password',true);}
+    TOK=data.token;
+    const keep=$('#keep').checked;
+    try{sessionStorage.removeItem('rx_otok');localStorage.removeItem('rx_otok');(keep?localStorage:sessionStorage).setItem('rx_otok',TOK);if(keep)localStorage.setItem('rx_keep','1');}catch(e){}
+    makeClient();$('#signout').style.display='';
+    await loadTeams();go('teams');flush();
+  }catch(e){$('#loginBtn').disabled=false;toast('Sign-in failed — check your connection',true);}
+}
+function signOut(){
+  if(QUEUE.length&&!confirm(QUEUE.length+' change(s) have not reached the server yet. Sign out anyway? They stay on this device.'))return;
+  try{sessionStorage.removeItem('rx_otok');localStorage.removeItem('rx_otok');localStorage.removeItem('tm_view');}catch(e){}
+  TOK='';makeClient();$('#signout').style.display='none';go('login');
+}
+
+/* ---------- write queue: local first, then the server, strictly in order ---------- */
+function persistQ(){try{localStorage.setItem('tm_queue',JSON.stringify(QUEUE));}catch(e){}}
+function put(table,row){                       // upsert into memory + queue
+  const arr=S[tableKey(table)];const i=arr.findIndex(r=>r.id===row.id);
+  if(i>=0)arr[i]=Object.assign({},arr[i],row);else arr.push(row);
+  QUEUE.push({table,op:'upsert',row:i>=0?arr[i]:row});persistQ();renderSync();flushSoon();
+  return i>=0?arr[i]:row;
+}
+function del(table,id){
+  const arr=S[tableKey(table)];const i=arr.findIndex(r=>r.id===id);if(i>=0)arr.splice(i,1);
+  QUEUE.push({table,op:'delete',row:{id}});persistQ();renderSync();flushSoon();
+}
+function tableKey(t){return {tm_orgs:'orgs',tm_teams:'teams',tm_players:'players',tm_drills:'drills',tm_sessions:'sessions',tm_segments:'segments',tm_events:'events'}[t];}
+let flushT=null;function flushSoon(){clearTimeout(flushT);flushT=setTimeout(flush,250);}
+async function flush(manual){
+  if(flushing||!QUEUE.length||!supa||!TOK){renderSync();return;}
+  flushing=true;renderSync();
+  try{
+    while(QUEUE.length){
+      const head=QUEUE[0];let n=1;
+      if(head.op==='upsert'){while(n<QUEUE.length&&n<100&&QUEUE[n].op==='upsert'&&QUEUE[n].table===head.table)n++;}
+      let res;
+      if(head.op==='delete')res=await supa.from(head.table).delete().eq('id',head.row.id);
+      else{
+        // last write per id wins within the batch
+        const m=new Map();QUEUE.slice(0,n).forEach(q=>m.set(q.row.id,q.row));
+        res=await supa.from(head.table).upsert([...m.values()]);
+      }
+      if(res.error){lastErr=res.error.message;break;}
+      QUEUE.splice(0,n);persistQ();lastErr='';
+    }
+  }catch(e){lastErr=(e&&e.message)||'offline';}
+  flushing=false;renderSync();
+  if(manual&&lastErr)toast('Not saved yet: '+lastErr,true);
+}
+setInterval(flush,5000);window.addEventListener('online',()=>flush());
+function renderSync(){
+  const el=$('#sync');if(!el)return;
+  if(!QUEUE.length){el.className='sync ok';el.textContent='✓ Saved';return;}
+  if(lastErr&&/row-level|permission|JWT|401/i.test(lastErr)){el.className='sync err';el.textContent='⚠ Sign in again ('+QUEUE.length+')';return;}
+  el.className='sync wait';el.textContent=(flushing?'⟳ ':'⏳ ')+QUEUE.length+' to save';
+}
+/* rows still in the queue win over what the server returned (they are newer) */
+function overlay(table,rows,filter){
+  const out=rows.slice();
+  QUEUE.filter(q=>q.table===table).forEach(q=>{
+    const i=out.findIndex(r=>r.id===q.row.id);
+    if(q.op==='delete'){if(i>=0)out.splice(i,1);return;}
+    if(filter&&!filter(q.row))return;
+    if(i>=0)out[i]=Object.assign({},out[i],q.row);else out.push(q.row);
+  });
+  return out;
+}
+async function fetchRows(table,build){
+  try{const {data,error}=await build(supa.from(table).select('*'));if(error)throw error;return data||[];}
+  catch(e){lastErr=e.message;return null;}
+}
+
+/* ---------- loading ---------- */
+async function loadTeams(){
+  const o=await fetchRows('tm_orgs',q=>q.order('name'));const t=await fetchRows('tm_teams',q=>q.order('created'));
+  if(o)S.orgs=overlay('tm_orgs',o);if(t)S.teams=overlay('tm_teams',t);
+}
+async function openTeam(id,silent){
+  V.teamId=id;
+  const [p,d,s]=await Promise.all([
+    fetchRows('tm_players',q=>q.eq('team_id',id)),
+    fetchRows('tm_drills',q=>q.or('team_id.eq.'+id+',team_id.is.null')),
+    fetchRows('tm_sessions',q=>q.eq('team_id',id).order('date',{ascending:false}).limit(60))]);
+  if(p)S.players=overlay('tm_players',p,r=>r.team_id===id);
+  if(d)S.drills=overlay('tm_drills',d,r=>!r.team_id||r.team_id===id);
+  if(s)S.sessions=overlay('tm_sessions',s,r=>r.team_id===id);
+  if(!silent)go('team',{tab:'practices'});
+}
+async function openSession(id,silent){
+  V.sessionId=id;
+  const [g,e]=await Promise.all([
+    fetchRows('tm_segments',q=>q.eq('session_id',id).order('ord')),
+    fetchRows('tm_events',q=>q.eq('session_id',id).order('ts'))]);
+  if(g)S.segments=overlay('tm_segments',g,r=>r.session_id===id);
+  if(e)S.events=overlay('tm_events',e,r=>r.session_id===id);
+  S.segments.sort((a,b)=>(a.ord||0)-(b.ord||0));S.events.sort((a,b)=>a.ts<b.ts?-1:1);
+  if(!silent)go('session');
+}
+
+/* ---------- lookups & calculations (everything derives from events) ---------- */
+const team=()=>S.teams.find(t=>t.id===V.teamId);
+const sess=()=>S.sessions.find(s=>s.id===V.sessionId);
+const seg=id=>S.segments.find(g=>g.id===id);
+const player=id=>S.players.find(p=>p.id===id);
+const drill=id=>S.drills.find(d=>d.id===id);
+const sport=()=>SPORTS[(team()&&team().sport)||'basketball']||SPORTS.basketball;
+const actOf=k=>sport().actions.find(a=>a.k===k);
+const pname=p=>p?((p.jersey?'#'+p.jersey+' ':'')+p.name):'?';
+const roster=()=>S.players.filter(p=>p.team_id===V.teamId&&p.active!==false)
+  .sort((a,b)=>(parseInt(a.jersey)||999)-(parseInt(b.jersey)||999)||a.name.localeCompare(b.name));
+const liveEv=list=>list.filter(e=>!e.void);
+const segEvents=id=>S.events.filter(e=>e.segment_id===id);
+function evPts(e){if(e.type==='team_pts')return Number(e.value)||0;const a=actOf(e.type);return (a&&a.pts)||0;}
+function squadScore(segId,sqId){return liveEv(segEvents(segId)).filter(e=>e.squad===sqId).reduce((s,e)=>s+evPts(e),0);}
+function segWinner(g){
+  if(!g||g.kind!=='team'||!(g.squads||[]).length)return null;
+  const sc=g.squads.map(q=>({id:q.id,s:squadScore(g.id,q.id)}));
+  const top=Math.max(...sc.map(x=>x.s));const w=sc.filter(x=>x.s===top);
+  return (w.length===1&&top>0)?w[0].id:null;
+}
+function squadOfPlayer(g,pid){const q=(g.squads||[]).find(q=>(q.players||[]).includes(pid));return q?q.id:null;}
+function indTally(segId,pid){
+  const ev=liveEv(segEvents(segId)).filter(e=>e.player_id===pid);
+  const makes=ev.filter(e=>e.type==='drill_make').length, misses=ev.filter(e=>e.type==='drill_miss').length;
+  const count=ev.filter(e=>e.type==='drill_count').length;
+  const r=ev.filter(e=>e.type==='rating');const rating=r.length?Number(r[r.length-1].value):null;
+  return {makes,att:makes+misses,count,rating};
+}
+function boxScore(){                 // per player, whole session
+  const rows={};const get=pid=>rows[pid]||(rows[pid]={pid,pts:0,fgm:0,fga:0,tpm:0,tpa:0,ftm:0,fta:0,oreb:0,dreb:0,ast:0,stl:0,blk:0,defl:0,tov:0,foul:0,charge:0,dw:0,dp:0});
+  liveEv(S.events).forEach(e=>{
+    if(!e.player_id)return;const r=get(e.player_id);r.pts+=evPts(e);
+    switch(e.type){
+      case 'fg2_make':r.fgm++;r.fga++;break; case 'fg2_miss':r.fga++;break;
+      case 'fg3_make':r.fgm++;r.fga++;r.tpm++;r.tpa++;break; case 'fg3_miss':r.fga++;r.tpa++;break;
+      case 'ft_make':r.ftm++;r.fta++;break; case 'ft_miss':r.fta++;break;
+      default: if(r[e.type]!==undefined)r[e.type]++;
+    }
+  });
+  S.segments.filter(g=>g.kind==='team'&&g.ended).forEach(g=>{
+    const w=segWinner(g);(g.squads||[]).forEach(q=>(q.players||[]).forEach(pid=>{const r=get(pid);r.dp++;if(w&&q.id===w)r.dw++;}));
+  });
+  return Object.values(rows);
+}
+
+/* ---------- navigation ---------- */
+function go(name,extra){
+  V=Object.assign({},V,{name},extra||{});SEL=null;
+  try{localStorage.setItem('tm_view',JSON.stringify({teamId:V.teamId,sessionId:['session','drill','summary'].includes(name)?V.sessionId:null,segmentId:name==='drill'?V.segmentId:null,tab:V.tab}));}catch(e){}
+  render();window.scrollTo(0,0);
+}
+function render(){
+  const f={login:vLogin,teams:vTeams,team:vTeam,session:vSession,drill:vDrill,summary:vSummary}[V.name]||vTeams;
+  $('#app').innerHTML=f();renderSync();
+}
+
+/* =========================== VIEWS =========================== */
+function vLogin(){
+  return `<div class="hero"><div style="font-size:22px;font-weight:900">Team Master</div>
+    <div style="margin-top:6px;opacity:.95">Record drills, scores and player stats during practice. <b>Owner access only.</b></div></div>
+    <div class="panel"><label class="f">Owner password</label>
+    <input type="password" id="pw" autocomplete="current-password" onkeydown="if(event.key==='Enter')doLogin()">
+    <label class="row small muted" style="margin-top:10px"><input type="checkbox" id="keep" checked style="width:auto"> Keep me signed in on this device</label>
+    <button class="btn wide" id="loginBtn" style="margin-top:12px" onclick="doLogin()">Sign in</button></div>
+    <p class="small muted">Same owner password as the main RX.TRAINING app. <a href="/">← Back to RX.TRAINING</a></p>`;
+}
+
+function vTeams(){
+  const byOrg=S.orgs.map(o=>({o,teams:S.teams.filter(t=>t.org_id===o.id)})).filter(x=>x.teams.length);
+  return `<h1>Teams</h1><p class="muted small">Schools, clubs and leagues you track. Pick a team to record a practice.</p>
+    ${byOrg.length?byOrg.map(x=>`<h2>${esc(x.o.name)} ${x.o.league?`<span class="pill gray">${esc(x.o.league)}</span>`:''}</h2>
+      <div class="list">${x.teams.map(t=>`<div class="item" onclick="openTeam('${t.id}')">
+        <div class="grow"><b>${esc(t.name)}</b><div class="small muted">${esc([SPORTS[t.sport]?SPORTS[t.sport].label:t.sport,t.level,t.season].filter(Boolean).join(' · '))}</div></div>
+        <span class="pill">Open ›</span></div>`).join('')}</div>`).join('')
+      :`<div class="empty">No teams yet.<br>Add the first one — for example <b>Lexington High School · Boys Varsity</b>.</div>`}
+    <button class="btn wide" style="margin-top:14px" onclick="teamForm()">+ New team</button>
+    <p class="small muted" style="margin-top:18px"><a href="/">← Back to RX.TRAINING</a></p>`;
+}
+function teamForm(id){
+  const t=id?S.teams.find(x=>x.id===id):null;const o=t?S.orgs.find(x=>x.id===t.org_id):null;
+  openSheet(`<h2 style="margin-top:0">${t?'Edit team':'New team'}</h2>
+    <label class="f">School / club</label>
+    <input id="fOrg" list="orgList" value="${esc(o?o.name:'')}" placeholder="Lexington High School">
+    <datalist id="orgList">${S.orgs.map(o=>`<option value="${esc(o.name)}">`).join('')}</datalist>
+    <label class="f">League / conference (optional)</label><input id="fLeague" value="${esc(o?o.league:'')}" placeholder="Middlesex League">
+    <label class="f">Team name</label><input id="fName" value="${esc(t?t.name:'')}" placeholder="Boys Varsity">
+    <div class="row"><div class="grow"><label class="f">Level</label><input id="fLevel" value="${esc(t?t.level:'')}" placeholder="Varsity"></div>
+      <div class="grow"><label class="f">Season</label><input id="fSeason" value="${esc(t?t.season:'')}" placeholder="2026-27"></div></div>
+    <label class="f">Sport</label><select id="fSport">${Object.entries(SPORTS).map(([k,s])=>`<option value="${k}" ${t&&t.sport===k?'selected':''}>${s.label}</option>`).join('')}</select>
+    <div class="row" style="margin-top:16px"><button class="btn ghost grow" onclick="closeSheet()">Cancel</button>
+      <button class="btn grow" onclick="saveTeam('${id||''}')">Save</button></div>`);
+}
+function saveTeam(id){
+  const orgName=$('#fOrg').value.trim(),name=$('#fName').value.trim();
+  if(!orgName||!name)return toast('Enter the school/club and the team name',true);
+  let o=S.orgs.find(x=>x.name.toLowerCase()===orgName.toLowerCase());
+  o=put('tm_orgs',Object.assign({},o||{id:uid(),kind:'school'},{name:orgName,league:$('#fLeague').value.trim()}));
+  const sp=$('#fSport').value;
+  const ex=id?S.teams.find(x=>x.id===id):null;
+  const t=put('tm_teams',Object.assign({},ex||{id:uid(),active:true,settings:{}},{org_id:o.id,name,level:$('#fLevel').value.trim(),season:$('#fSeason').value.trim(),sport:sp}));
+  if(!ex){ // a new team starts with the sport's standard drill library
+    (SPORTS[sp]||SPORTS.basketball).drills.forEach((d,i)=>put('tm_drills',{id:uid(),team_id:t.id,sport:sp,name:d.name,kind:d.kind,scoring:d.scoring,notes:d.notes||'',active:true,ord:i}));
+  }
+  closeSheet();toast(ex?'Team saved':'Team added');
+  if(ex)render();else openTeam(t.id);
+}
+
+function vTeam(){
+  const t=team();if(!t)return vTeams();
+  const o=S.orgs.find(x=>x.id===t.org_id);
+  const tab=V.tab||'practices';
+  const body={practices:tPractices,roster:tRoster,drills:tDrills}[tab]();
+  return `<div class="small muted"><a href="#" onclick="go('teams');return false">Teams</a> › ${esc(o?o.name:'')}</div>
+    <div class="row"><h1 class="grow">${esc(t.name)}</h1><button class="btn ghost sm" onclick="teamForm('${t.id}')">Edit</button></div>
+    <div class="small muted">${esc([o&&o.league,t.level,t.season].filter(Boolean).join(' · '))}</div>
+    <div class="tabs">${[['practices','Practices'],['roster','Roster ('+roster().length+')'],['drills','Drills']].map(([k,l])=>`<button class="${tab===k?'on':''}" onclick="go('team',{tab:'${k}'})">${l}</button>`).join('')}</div>
+    ${body}`;
+}
+function tPractices(){
+  const list=S.sessions.filter(s=>s.team_id===V.teamId).sort((a,b)=>a.date<b.date?1:a.date>b.date?-1:(a.created<b.created?1:-1));
+  return `<button class="btn wide" onclick="newSession()" ${roster().length?'':'disabled'}>▶ Start a practice</button>
+    ${roster().length?'':'<p class="small muted">Add players to the roster first.</p>'}
+    <div class="list" style="margin-top:10px">${list.map(s=>`<div class="item" onclick="openSession('${s.id}')">
+      <div class="grow"><b>${esc(s.title||'Practice')}</b><div class="small muted">${fmtDate(s.date)}${s.location?' · '+esc(s.location):''} · ${(s.attendance||[]).length} present</div></div>
+      <span class="pill ${s.status==='open'?'':'gray'}">${s.status==='open'?'● Live':'Done'}</span></div>`).join('')||'<div class="empty">No practices recorded yet.</div>'}</div>`;
+}
+function tRoster(){
+  const ps=S.players.filter(p=>p.team_id===V.teamId).sort((a,b)=>(a.active===false)-(b.active===false)||(parseInt(a.jersey)||999)-(parseInt(b.jersey)||999));
+  return `<div class="row"><button class="btn grow" onclick="playerForm()">+ Add player</button><button class="btn ghost" onclick="bulkForm()">Paste a list</button></div>
+    <div class="list" style="margin-top:10px">${ps.map(p=>`<div class="item" onclick="playerForm('${p.id}')" style="${p.active===false?'opacity:.5':''}">
+      <div style="font-size:22px;font-weight:900;min-width:44px;text-align:center">${esc(p.jersey||'–')}</div>
+      <div class="grow"><b>${esc(p.name)}</b><div class="small muted">${esc(p.position||'')}${p.active===false?' · inactive':''}</div></div></div>`).join('')
+      ||'<div class="empty">No players yet. Tip: "Paste a list" takes one player per line, like <b>12 Alex Chen G</b>.</div>'}</div>
+    <p class="small muted">Only what's needed to tell players apart is stored. First name + jersey is enough.</p>`;
+}
+function playerForm(id){
+  const p=id?player(id):null;const pos=sport().positions;
+  openSheet(`<h2 style="margin-top:0">${p?'Edit player':'Add player'}</h2>
+    <div class="row"><div style="width:96px"><label class="f">Jersey</label><input id="fJ" inputmode="numeric" value="${esc(p?p.jersey:'')}"></div>
+      <div class="grow"><label class="f">Name</label><input id="fN" value="${esc(p?p.name:'')}" placeholder="First name is fine"></div></div>
+    <label class="f">Position</label><select id="fP"><option value="">—</option>${pos.map(x=>`<option ${p&&p.position===x?'selected':''}>${x}</option>`).join('')}</select>
+    ${p?`<label class="row small" style="margin-top:12px"><input type="checkbox" id="fA" ${p.active!==false?'checked':''} style="width:auto"> Active on the roster</label>`:''}
+    <div class="row" style="margin-top:16px"><button class="btn ghost grow" onclick="closeSheet()">Cancel</button>
+      <button class="btn grow" onclick="savePlayer('${id||''}')">Save</button></div>`);
+  setTimeout(()=>{const n=$(p?'#fN':'#fJ');n&&n.focus();},50);
+}
+function savePlayer(id){
+  const name=$('#fN').value.trim();if(!name)return toast('Enter a name',true);
+  const ex=id?player(id):null;
+  put('tm_players',Object.assign({},ex||{id:uid(),team_id:V.teamId,meta:{}},{name,jersey:$('#fJ').value.trim(),position:$('#fP').value,active:ex?$('#fA').checked:true}));
+  closeSheet();toast('Saved');render();
+}
+function bulkForm(){
+  openSheet(`<h2 style="margin-top:0">Paste a roster</h2><p class="small muted">One player per line: jersey, name, then position if you know it.</p>
+    <textarea id="fB" rows="10" placeholder="3 Alex G&#10;12 Sam Lee F&#10;24 Jordan C"></textarea>
+    <div class="row" style="margin-top:14px"><button class="btn ghost grow" onclick="closeSheet()">Cancel</button><button class="btn grow" onclick="saveBulk()">Add players</button></div>`);
+}
+function saveBulk(){
+  const pos=sport().positions;let n=0;
+  $('#fB').value.split('\n').map(l=>l.trim()).filter(Boolean).forEach(l=>{
+    const parts=l.split(/\s+/);let jersey='';if(/^#?\d+$/.test(parts[0]))jersey=parts.shift().replace('#','');
+    let position='';if(parts.length>1&&pos.includes(parts[parts.length-1].toUpperCase()))position=parts.pop().toUpperCase();
+    const name=parts.join(' ');if(!name)return;
+    put('tm_players',{id:uid(),team_id:V.teamId,name,jersey,position,active:true,meta:{}});n++;
+  });
+  closeSheet();toast(n+' player(s) added');render();
+}
+function tDrills(){
+  const ds=S.drills.filter(d=>d.active!==false).sort((a,b)=>(a.ord||0)-(b.ord||0));
+  return `<button class="btn wide" onclick="drillForm()">+ New drill</button>
+    <div class="list" style="margin-top:10px">${ds.map(d=>`<div class="item" onclick="drillForm('${d.id}')">
+      <div class="grow"><b>${esc(d.name)}</b><div class="small muted">${drillDesc(d)}</div></div>
+      <span class="pill ${d.kind==='team'?'blue':''}">${d.kind==='team'?'Team':'Individual'}</span></div>`).join('')||'<div class="empty">No drills.</div>'}</div>`;
+}
+function drillDesc(d){
+  const s=d.scoring||{};
+  const how=d.kind==='team'?(s.target?'Points, first to '+s.target:'Points'):
+    s.type==='makes'?('Makes out of '+(s.attempts||'?')):s.type==='rating'?('Coach rating 1–'+(s.max||5)):'Count (reps / makes)';
+  return esc(how+(d.notes?' · '+d.notes:''));
+}
+function drillForm(id){
+  const d=id?drill(id):null;const s=(d&&d.scoring)||{};
+  openSheet(`<h2 style="margin-top:0">${d?'Edit drill':'New drill'}</h2>
+    <label class="f">Name</label><input id="dN" value="${esc(d?d.name:'')}" placeholder="4-on-4 shell">
+    <label class="f">Type</label><select id="dK" onchange="drillFormSync()"><option value="team" ${!d||d.kind==='team'?'selected':''}>Team — squads compete for points</option>
+      <option value="individual" ${d&&d.kind==='individual'?'selected':''}>Individual — each player scored</option></select>
+    <div id="dTeam"><label class="f">Play to (optional)</label><input id="dT" inputmode="numeric" value="${esc(s.target||'')}" placeholder="e.g. 11"></div>
+    <div id="dInd"><label class="f">Scored by</label><select id="dS" onchange="drillFormSync()">
+      <option value="makes" ${s.type==='makes'?'selected':''}>Makes / attempts</option>
+      <option value="count" ${s.type==='count'?'selected':''}>Count (reps or makes in a time)</option>
+      <option value="rating" ${s.type==='rating'?'selected':''}>Coach rating 1–5</option></select>
+      <div id="dAwrap"><label class="f">Attempts each</label><input id="dA" inputmode="numeric" value="${esc(s.attempts||'')}" placeholder="10"></div></div>
+    <label class="f">Notes</label><input id="dNo" value="${esc(d?d.notes:'')}" placeholder="+1 for every stop">
+    <div class="row" style="margin-top:16px">${d?`<button class="btn ghost" onclick="archiveDrill('${d.id}')">Remove</button>`:''}
+      <button class="btn ghost grow" onclick="closeSheet()">Cancel</button><button class="btn grow" onclick="saveDrill('${id||''}')">Save</button></div>`);
+  drillFormSync();
+}
+function drillFormSync(){
+  const team=$('#dK').value==='team';$('#dTeam').style.display=team?'':'none';$('#dInd').style.display=team?'none':'';
+  $('#dAwrap').style.display=$('#dS').value==='makes'?'':'none';
+}
+function saveDrill(id){
+  const name=$('#dN').value.trim();if(!name)return toast('Enter a name',true);
+  const kind=$('#dK').value;let scoring;
+  if(kind==='team'){scoring={type:'points'};const t=parseInt($('#dT').value);if(t>0)scoring.target=t;}
+  else{scoring={type:$('#dS').value};if(scoring.type==='makes'){const a=parseInt($('#dA').value);if(a>0)scoring.attempts=a;}if(scoring.type==='rating')scoring.max=5;}
+  const ex=id?drill(id):null;
+  put('tm_drills',Object.assign({},ex||{id:uid(),team_id:V.teamId,sport:team().sport,active:true,ord:S.drills.length},{name,kind,scoring,notes:$('#dNo').value.trim()}));
+  closeSheet();toast('Drill saved');render();
+}
+function archiveDrill(id){const d=drill(id);if(!d)return;put('tm_drills',Object.assign({},d,{active:false}));closeSheet();toast('Drill removed');render();}
+
+/* ---------- practice session ---------- */
+function newSession(){
+  const ps=roster();
+  // two squads by default, players dealt alternately so the split is roughly even from the start
+  const sq=SQUAD_COLORS.slice(0,2).map(c=>({id:uid(),name:c.name,color:c.color,players:[]}));
+  dealSquads(sq,ps.map(p=>p.id));
+  const s=put('tm_sessions',{id:uid(),team_id:V.teamId,kind:'practice',date:today(),title:'Practice',opponent:'',location:'',notes:'',status:'open',
+    attendance:ps.map(p=>p.id),squads:sq});
+  S.segments=[];S.events=[];V.sessionId=s.id;go('session');
+}
+/* Deal players into squads alternating within each position group, so guards and bigs spread out. */
+function dealSquads(sq,ids){
+  sq.forEach(q=>q.players=[]);
+  const pos=sport().positions.concat(['']);
+  const groups=pos.map(x=>ids.filter(id=>{const p=player(id);return p&&(p.position||'')===x;}));
+  let k=0;groups.forEach(g=>{g.sort(()=>Math.random()-.5).forEach(id=>{sq[k%sq.length].players.push(id);k++;});});
+}
+function vSession(){
+  const s=sess();if(!s)return vTeam();
+  const segs=S.segments.filter(g=>g.session_id===s.id);
+  const present=(s.attendance||[]).length;
+  return `<div class="small muted"><a href="#" onclick="go('team',{tab:'practices'});return false">${esc(team()?team().name:'Team')}</a> › ${fmtDate(s.date)}</div>
+    <div class="row"><h1 class="grow">${esc(s.title||'Practice')}</h1><span class="pill ${s.status==='open'?'':'gray'}">${s.status==='open'?'● Live':'Done'}</span></div>
+    <div class="row" style="margin:8px 0">
+      <button class="btn ghost sm" onclick="attendanceSheet()">👥 Present: ${present}</button>
+      <button class="btn ghost sm" onclick="squadSheet()">🎽 Squads</button>
+      <button class="btn ghost sm" onclick="sessionForm()">✎ Details</button>
+      <button class="btn ghost sm" onclick="go('summary')">📊 Summary</button></div>
+    ${s.status==='open'?`<button class="btn wide" onclick="pickDrill()">▶ Run a drill</button>`:''}
+    <h2>Drills run</h2>
+    <div class="list">${segs.map(g=>segLine(g)).join('')||'<div class="empty">Nothing yet — tap <b>Run a drill</b>.</div>'}</div>
+    ${s.status==='open'?`<button class="btn ghost wide" style="margin-top:16px" onclick="closeSession()">✓ Finish practice</button>`
+      :`<button class="btn ghost wide" style="margin-top:16px" onclick="reopenSession()">Reopen practice</button>`}`;
+}
+function segLine(g){
+  let res='';
+  if(g.kind==='team'){const w=segWinner(g);res=(g.squads||[]).map(q=>`<span style="color:${q.color==='#ffffff'?'var(--txt)':q.color};font-weight:900">${esc(q.name)} ${squadScore(g.id,q.id)}</span>`).join(' – ')+(w?'':' <span class="small muted">(tie)</span>');}
+  else{const n=liveEv(segEvents(g.id)).length;res=`<span class="small muted">${n} entr${n===1?'y':'ies'}</span>`;}
+  return `<div class="item" onclick="go('drill',{segmentId:'${g.id}'})"><div class="grow"><b>${esc(g.name)}</b><div class="small">${res}</div></div>
+    <span class="pill ${g.ended?'gray':''}">${g.ended?'Done':'● Live'}</span></div>`;
+}
+function sessionForm(){
+  const s=sess();
+  openSheet(`<h2 style="margin-top:0">Practice details</h2>
+    <label class="f">Title</label><input id="sT" value="${esc(s.title||'')}">
+    <div class="row"><div class="grow"><label class="f">Date</label><input type="date" id="sD" value="${esc(s.date)}"></div>
+      <div class="grow"><label class="f">Location</label><input id="sL" value="${esc(s.location||'')}" placeholder="Main gym"></div></div>
+    <label class="f">Notes</label><textarea id="sN" rows="3">${esc(s.notes||'')}</textarea>
+    <div class="row" style="margin-top:16px"><button class="btn ghost" onclick="deleteSession()">Delete</button><button class="btn ghost grow" onclick="closeSheet()">Cancel</button>
+      <button class="btn grow" onclick="saveSessionForm()">Save</button></div>`);
+}
+function saveSessionForm(){const s=sess();put('tm_sessions',Object.assign({},s,{title:$('#sT').value.trim()||'Practice',date:$('#sD').value||s.date,location:$('#sL').value.trim(),notes:$('#sN').value}));closeSheet();render();}
+function deleteSession(){
+  if(!confirm('Delete this practice and everything recorded in it? This cannot be undone.'))return;
+  const id=V.sessionId;del('tm_sessions',id);S.segments=[];S.events=[];closeSheet();go('team',{tab:'practices'});toast('Practice deleted');
+}
+function closeSession(){
+  const live=S.segments.filter(g=>g.session_id===V.sessionId&&!g.ended);
+  live.forEach(g=>put('tm_segments',Object.assign({},g,{ended:new Date().toISOString()})));
+  put('tm_sessions',Object.assign({},sess(),{status:'closed'}));go('summary');toast('Practice finished');
+}
+function reopenSession(){put('tm_sessions',Object.assign({},sess(),{status:'open'}));render();}
+function attendanceSheet(){
+  const s=sess();const on=new Set(s.attendance||[]);
+  openSheet(`<h2 style="margin-top:0">Who's here?</h2><p class="small muted">Tap to toggle. Only players marked present show up in drills.</p>
+    <div class="chips">${roster().map(p=>`<div class="chip ${on.has(p.id)?'':'off'}" onclick="toggleAtt('${p.id}')"><div class="n">${esc(p.jersey||'–')}</div><div class="nm">${esc(p.name)}</div></div>`).join('')}</div>
+    <button class="btn wide" style="margin-top:16px" onclick="closeSheet();render()">Done</button>`);
+}
+function toggleAtt(pid){
+  const s=sess();const a=new Set(s.attendance||[]);
+  if(a.has(pid)){a.delete(pid);(s.squads||[]).forEach(q=>q.players=(q.players||[]).filter(x=>x!==pid));}
+  else{a.add(pid);const sq=s.squads||[];if(sq.length){const small=sq.slice().sort((x,y)=>(x.players||[]).length-(y.players||[]).length)[0];small.players=(small.players||[]).concat(pid);}}
+  put('tm_sessions',Object.assign({},s,{attendance:[...a],squads:s.squads}));attendanceSheet();
+}
+function squadSheet(){
+  const s=sess();const sq=s.squads||[];
+  openSheet(`<h2 style="margin-top:0">Squads</h2><p class="small muted">Tap a player to move them to the next squad. New drills use these squads.</p>
+    ${sq.map((q,i)=>`<div class="panel" style="border-left:6px solid ${q.color==='#ffffff'?'#c9d4bd':q.color}">
+      <input value="${esc(q.name)}" onchange="renameSquad(${i},this.value)" style="font-weight:800;margin-bottom:8px">
+      <div class="chips">${(q.players||[]).map(pid=>{const p=player(pid);return p?`<div class="chip" onclick="moveSquad('${pid}')"><div class="n">${esc(p.jersey||'–')}</div><div class="nm">${esc(p.name)}</div></div>`:'';}).join('')||'<span class="small muted">empty</span>'}</div></div>`).join('')}
+    <div class="row"><button class="btn ghost grow" onclick="reshuffle()">🔀 Shuffle evenly</button>
+      ${sq.length<4?`<button class="btn ghost" onclick="addSquad()">+ Squad</button>`:''}${sq.length>2?`<button class="btn ghost" onclick="removeSquad()">− Squad</button>`:''}</div>
+    <button class="btn wide" style="margin-top:12px" onclick="closeSheet();render()">Done</button>`);
+}
+function saveSquads(sq){put('tm_sessions',Object.assign({},sess(),{squads:sq}));squadSheet();}
+function moveSquad(pid){const sq=sess().squads;const i=sq.findIndex(q=>(q.players||[]).includes(pid));sq[i].players=sq[i].players.filter(x=>x!==pid);sq[(i+1)%sq.length].players.push(pid);saveSquads(sq);}
+function renameSquad(i,v){const sq=sess().squads;sq[i].name=v.trim()||sq[i].name;put('tm_sessions',Object.assign({},sess(),{squads:sq}));}
+function reshuffle(){const s=sess();dealSquads(s.squads,s.attendance||[]);saveSquads(s.squads);}
+function addSquad(){const s=sess();const c=SQUAD_COLORS[s.squads.length];s.squads.push({id:uid(),name:c.name,color:c.color,players:[]});dealSquads(s.squads,s.attendance||[]);saveSquads(s.squads);}
+function removeSquad(){const s=sess();s.squads.pop();dealSquads(s.squads,s.attendance||[]);saveSquads(s.squads);}
+
+function pickDrill(){
+  const ds=S.drills.filter(d=>d.active!==false).sort((a,b)=>(a.ord||0)-(b.ord||0));
+  openSheet(`<h2 style="margin-top:0">Run a drill</h2>
+    <div class="list">${ds.map(d=>`<div class="item" onclick="startDrill('${d.id}')"><div class="grow"><b>${esc(d.name)}</b><div class="small muted">${drillDesc(d)}</div></div>
+      <span class="pill ${d.kind==='team'?'blue':''}">${d.kind==='team'?'Team':'Individual'}</span></div>`).join('')}</div>
+    <button class="btn ghost wide" onclick="closeSheet();go('team',{tab:'drills'})">Manage drills</button>`);
+}
+function startDrill(did){
+  const d=drill(did),s=sess();
+  const squads=d.kind==='team'?JSON.parse(JSON.stringify((s.squads||[]).map(q=>Object.assign({},q,{players:(q.players||[]).filter(pid=>(s.attendance||[]).includes(pid))})))):[];
+  const g=put('tm_segments',{id:uid(),session_id:s.id,drill_id:d.id,name:d.name,kind:d.kind,squads,started:new Date().toISOString(),ended:null,
+    ord:S.segments.filter(x=>x.session_id===s.id).length});
+  closeSheet();go('drill',{segmentId:g.id});
+}
+
+/* ---------- recording ---------- */
+function record(type,opts){
+  const g=seg(V.segmentId);if(!g)return;
+  if(g.ended){toast('This drill has ended — reopen it to add more',true);return;}
+  const e=put('tm_events',Object.assign({id:uid(),session_id:g.session_id,segment_id:g.id,team_id:V.teamId,ts:new Date().toISOString(),
+    type,player_id:null,squad:null,value:1,meta:{},source:'manual',recorded_by:'owner',void:false},opts||{}));
+  buzz();return e;
+}
+function teamPts(sqId,n){record('team_pts',{squad:sqId,value:n});checkTarget();render();}
+function pickPlayer(pid){SEL=SEL===pid?null:pid;render();}
+function act(k){
+  if(!SEL)return toast('Tap a player first',true);
+  const g=seg(V.segmentId);record(k,{player_id:SEL,squad:squadOfPlayer(g,SEL)});
+  const a=actOf(k);toast(pname(player(SEL))+' · '+(a?a.l:k));
+  SEL=null;checkTarget();render();
+}
+function indRecord(pid,type,val){
+  const g=seg(V.segmentId);const d=drill(g.drill_id)||{};const sc=d.scoring||{};
+  if(type!=='rating'&&sc.type==='makes'&&sc.attempts&&indTally(g.id,pid).att>=sc.attempts)return toast('Already '+sc.attempts+' attempts',true);
+  record(type,{player_id:pid,value:val==null?1:val});render();
+}
+function voidEvent(id){const e=S.events.find(x=>x.id===id);if(!e)return;put('tm_events',Object.assign({},e,{void:!e.void}));render();}
+function undoLast(){
+  const ev=liveEv(segEvents(V.segmentId));const e=ev[ev.length-1];
+  if(!e)return toast('Nothing to undo');put('tm_events',Object.assign({},e,{void:true}));toast('Undone: '+evLabel(e));render();
+}
+function checkTarget(){
+  const g=seg(V.segmentId);const d=g&&drill(g.drill_id);const t=d&&d.scoring&&d.scoring.target;
+  if(!t||g.ended)return;
+  const hit=(g.squads||[]).find(q=>squadScore(g.id,q.id)>=t);
+  if(hit)setTimeout(()=>toast('🏆 '+hit.name+' reaches '+t+'!'),300);
+}
+function endDrill(){const g=seg(V.segmentId);put('tm_segments',Object.assign({},g,{ended:new Date().toISOString()}));go('session');toast('Drill saved');}
+function reopenDrill(){const g=seg(V.segmentId);put('tm_segments',Object.assign({},g,{ended:null}));render();}
+function evLabel(e){
+  if(e.type==='team_pts'){const g=seg(e.segment_id);const q=g&&(g.squads||[]).find(x=>x.id===e.squad);return (q?q.name:'Squad')+' +'+e.value;}
+  const p=player(e.player_id);const a=actOf(e.type);
+  const what=a?a.l:e.type==='rating'?('rated '+e.value):(IND_TYPES[e.type]||e.type);
+  return pname(p)+' · '+what;
+}
+function vDrill(){
+  const g=seg(V.segmentId);if(!g)return vSession();
+  const d=drill(g.drill_id)||{scoring:{}};
+  const head=`<div class="small muted"><a href="#" onclick="go('session');return false">${esc(sess()?sess().title:'Practice')}</a> › drill</div>
+    <div class="row"><h1 class="grow">${esc(g.name)}</h1>${g.ended?'<span class="pill gray">Done</span>':''}</div>
+    <div class="small muted">${drillDesc(d)}</div>`;
+  const feed=segEvents(g.id).slice(-12).reverse();
+  const feedHtml=`<h2>Log</h2><div class="feed">${feed.map(e=>`<div class="ev ${e.void?'void':''}"><span class="grow">${esc(evLabel(e))}</span>
+      <span class="small muted">${new Date(e.ts).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})}</span>
+      <button class="btn ghost sm" onclick="voidEvent('${e.id}')">${e.void?'Restore':'Undo'}</button></div>`).join('')||'<div class="small muted">Nothing recorded yet.</div>'}</div>`;
+  const bottom=`<div class="sticky-bottom"><div class="in">
+      ${g.ended?`<button class="btn ghost grow" onclick="reopenDrill()">Reopen drill</button><button class="btn grow" onclick="go('session')">Back</button>`
+      :`<button class="btn ghost grow" onclick="undoLast()">↶ Undo last</button><button class="btn grow" onclick="endDrill()">✓ End drill</button>`}</div></div>`;
+  return head+(g.kind==='team'?teamDrillBody(g,d):indDrillBody(g,d))+feedHtml+bottom;
+}
+function teamDrillBody(g,d){
+  const w=g.ended?segWinner(g):null;const t=d.scoring&&d.scoring.target;
+  const board=`<div class="board" style="margin-top:12px">${(g.squads||[]).map(q=>{
+    const light=q.color==='#ffffff';const sc=squadScore(g.id,q.id);const won=(w===q.id)||(t&&sc>=t);
+    return `<div class="sq ${light?'light':''} ${won?'win':''}" style="${light?'':'background:'+q.color}">
+      <div class="nm">${esc(q.name)}${won?' 🏆':''}</div><div class="sc">${sc}</div>
+      <div class="row">${[1,2,3].map(n=>`<button onclick="teamPts('${q.id}',${n})" ${g.ended?'disabled':''}>+${n}</button>`).join('')}</div></div>`;}).join('')}</div>`;
+  const chips=(g.squads||[]).map(q=>`<div style="margin-top:10px"><div class="small" style="font-weight:800;color:${q.color==='#ffffff'?'var(--muted)':q.color}">${esc(q.name)}</div>
+    <div class="chips">${(q.players||[]).map(pid=>{const p=player(pid);if(!p)return '';
+      return `<div class="chip ${SEL===pid?'sel':''}" style="border-color:${q.color==='#ffffff'?'#c9d4bd':q.color}" onclick="pickPlayer('${pid}')"><div class="n">${esc(p.jersey||'–')}</div><div class="nm">${esc(p.name)}</div></div>`;}).join('')}</div></div>`).join('');
+  const pad=`<div class="pad ${SEL?'':'disabled'}" style="margin-top:12px">${sport().actions.map(a=>`<button class="${a.c||''}" onclick="act('${a.k}')">${esc(a.l)}</button>`).join('')}</div>`;
+  return board+`<h2>Player stats <span class="small muted">— tap a player, then what they did</span></h2>`+chips+
+    `<div class="small" style="margin-top:10px;font-weight:800">${SEL?'Selected: '+esc(pname(player(SEL))):'<span class="muted">No player selected</span>'}</div>`+pad+
+    `<p class="small muted">Made shots by a player also count for their squad's score.</p>`;
+}
+function indDrillBody(g,d){
+  const sc=d.scoring||{};const present=(sess().attendance||[]).map(player).filter(Boolean)
+    .sort((a,b)=>(parseInt(a.jersey)||999)-(parseInt(b.jersey)||999));
+  const rows=present.map(p=>{const t=indTally(g.id,p.id);let ctl='',tally='';
+    if(sc.type==='makes'){tally=t.makes+'/'+t.att+(sc.attempts?`<div class="small muted">of ${sc.attempts}</div>`:'');
+      ctl=`<button class="good" onclick="indRecord('${p.id}','drill_make')">✓</button><button onclick="indRecord('${p.id}','drill_miss')">✗</button>`;}
+    else if(sc.type==='rating'){tally=t.rating==null?'–':t.rating;
+      ctl=[1,2,3,4,5].slice(0,sc.max||5).map(n=>`<button class="${t.rating===n?'on':''}" onclick="indRecord('${p.id}','rating',${n})">${n}</button>`).join('');}
+    else{tally=t.count;ctl=`<button class="good" onclick="indRecord('${p.id}','drill_count')">+1</button>`;}
+    return `<div class="ind"><div class="who">${esc(pname(p))}</div>${g.ended?'':ctl}<div class="tally">${tally}</div></div>`;}).join('');
+  return `<div class="panel" style="padding:4px 12px">${rows||'<div class="empty">Nobody marked present.</div>'}</div>`;
+}
+
+/* ---------- summary ---------- */
+function vSummary(){
+  const s=sess();if(!s)return vTeam();
+  const segs=S.segments.filter(g=>g.session_id===s.id);
+  const box=boxScore().map(r=>Object.assign(r,{p:player(r.pid)})).filter(r=>r.p)
+    .sort((a,b)=>b.pts-a.pts||(parseInt(a.p.jersey)||999)-(parseInt(b.p.jersey)||999));
+  const pct=(m,a)=>a?Math.round(100*m/a)+'%':'–';
+  const teamSegs=segs.filter(g=>g.kind==='team'),indSegs=segs.filter(g=>g.kind!=='team');
+  return `<div class="small muted"><a href="#" onclick="go('session');return false">${esc(s.title||'Practice')}</a> › summary</div>
+    <h1>${esc(s.title||'Practice')} — ${fmtDate(s.date)}</h1>
+    <div class="small muted">${(s.attendance||[]).length} present · ${segs.length} drill run(s) · ${liveEv(S.events).length} entries recorded</div>
+    ${teamSegs.length?`<h2>Team drills</h2><div class="list">${teamSegs.map(segLine).join('')}</div>`:''}
+    ${indSegs.length?`<h2>Individual drills</h2>${indSegs.map(g=>indSummary(g)).join('')}`:''}
+    <h2>Player box score</h2>
+    ${box.length?`<div class="panel scroll" style="padding:6px"><table class="box"><tr><th>Player</th><th>PTS</th><th>FG</th><th>FG%</th><th>3P</th><th>FT</th><th>REB</th><th>AST</th><th>STL</th><th>BLK</th><th>TO</th><th>PF</th><th>Drills W-L</th></tr>
+      ${box.map(r=>`<tr><td><b>${esc(pname(r.p))}</b></td><td><b>${r.pts}</b></td><td>${r.fgm}-${r.fga}</td><td>${pct(r.fgm,r.fga)}</td><td>${r.tpm}-${r.tpa}</td><td>${r.ftm}-${r.fta}</td>
+        <td>${r.oreb+r.dreb}</td><td>${r.ast}</td><td>${r.stl}</td><td>${r.blk}</td><td>${r.tov}</td><td>${r.foul}</td><td>${r.dp?r.dw+'-'+(r.dp-r.dw):'–'}</td></tr>`).join('')}</table></div>`
+      :'<div class="empty">No player stats recorded.</div>'}
+    <p class="small muted">Drills W-L: team drills each player's squad won or lost (ties count as played, not won). Everything here is calculated from the recorded entries — undoing an entry updates it.</p>
+    <button class="btn ghost wide" onclick="go('session')">← Back to practice</button>`;
+}
+function indSummary(g){
+  const d=drill(g.drill_id)||{scoring:{}};const sc=d.scoring||{};
+  const ps=(sess().attendance||[]).map(player).filter(Boolean).map(p=>({p,t:indTally(g.id,p.id)}))
+    .filter(x=>x.t.att||x.t.count||x.t.rating!=null);
+  const val=x=>sc.type==='makes'?(x.t.att?x.t.makes/x.t.att:0):sc.type==='rating'?x.t.rating:x.t.count;
+  ps.sort((a,b)=>val(b)-val(a));
+  const show=x=>sc.type==='makes'?`${x.t.makes}/${x.t.att} (${x.t.att?Math.round(100*x.t.makes/x.t.att):0}%)`:sc.type==='rating'?`${x.t.rating} / ${sc.max||5}`:`${x.t.count}`;
+  return `<div class="panel"><b>${esc(g.name)}</b>${ps.length?ps.map((x,i)=>`<div class="ind"><div class="who">${i===0?'🥇 ':''}${esc(pname(x.p))}</div><div class="tally">${show(x)}</div></div>`).join('')
+    :'<div class="small muted">No entries.</div>'}</div>`;
+}
+
+boot();
+</script>
+</body>
+</html>
