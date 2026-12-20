@@ -49,8 +49,11 @@ label.f{display:block;font-size:13px;font-weight:700;color:var(--muted);margin:1
 .list .item:active{background:var(--panel2)}
 .pill{display:inline-block;font-size:12px;font-weight:800;padding:3px 8px;border-radius:999px;background:var(--panel2);color:var(--accent);border:1px solid var(--line)}
 .pill.blue{color:var(--blue);background:#e9f1fb} .pill.red{color:var(--red);background:#fdecee} .pill.gray{color:var(--muted)}
-.tabs{display:flex;gap:6px;margin:10px 0;overflow-x:auto}
+/* tabs wrap onto a second line rather than hiding off-screen (a scroll row gives no hint) */
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
 .tabs button{flex:none;border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:9px 14px;font-weight:800;color:var(--muted)}
+.top .btn{white-space:nowrap}
+.teamhead h1{min-width:0}
 .tabs button.on{background:var(--accent);color:#fff;border-color:transparent}
 /* jersey chips */
 .chips{display:flex;flex-wrap:wrap;gap:8px}
@@ -101,6 +104,91 @@ a{color:var(--accent);font-weight:700;text-decoration:none}
 .empty{text-align:center;padding:26px 10px;color:var(--muted)}
 .hero{background:linear-gradient(135deg,var(--accent),#2d5000);color:#fff;border-radius:16px;padding:18px;margin:6px 0 12px}
 .hero b{color:var(--accent2)}
+.gsc{font-size:44px;font-weight:900;line-height:1}
+.gclock{font-size:26px;font-weight:900}
+.mini-l{font-size:11px;margin-top:2px}
+/* Phones (iPhone ≈ 390px wide): the header must fit on one line, tabs get smaller, and the
+   role badge + Edit drop under the team name instead of squeezing it. */
+@media (max-width:520px){
+  .top{gap:8px;padding:10px 12px}
+  .logo{font-size:15px}
+  .logo .tm{font-size:9px;padding:3px 5px;margin-left:4px}
+  .sync{padding:4px 7px}
+  .sync .lbl{display:none}
+  .top .btn.sm{padding:6px 10px;min-height:34px;font-size:13px}
+  .tabs button{padding:7px 11px;font-size:14px}
+  .teamhead h1{flex-basis:100%}
+  h1{font-size:21px}
+
+  /* LIVE SCREENS (drill, game) fit one phone screen — no scrolling while recording.
+     Explanations hide, the scoreboard and chips shrink, actions go 5 across,
+     only the newest log entry and the top two suggestions show. */
+  body.live main{padding:8px 10px 68px}
+  body.live .m-hide{display:none!important}
+  body.live h1{font-size:18px;margin:0 0 4px}
+  body.live h2,body.live .lbl-h{font-size:12px;margin:6px 0 3px;color:var(--muted)}
+  body.live .lbl-h .small{display:none}
+  body.live .panel{padding:8px 10px;margin:6px 0}
+  body.live .board{gap:6px;margin-top:4px!important}
+  body.live .sq{padding:6px 8px;border-radius:12px}
+  body.live .sq .nm{font-size:12px}
+  body.live .sq .sc{font-size:30px;margin:2px 0}
+  body.live .sq button{min-height:34px;font-size:15px}
+  body.live .chips{gap:5px}
+  body.live .chip{min-width:44px;padding:3px 5px;border-radius:9px;border-width:2px}
+  body.live .chip .n{font-size:16px}
+  body.live .chip .nm{font-size:9px;max-width:52px}
+  body.live .chip .small{font-size:10px;margin-top:1px!important}
+  body.live .gchip .nm{display:none}
+  body.live .sel-line{font-size:12px;margin-top:5px!important}
+  body.live .pad{grid-template-columns:repeat(5,1fr);gap:4px;margin-top:5px!important}
+  body.live .pad button{min-height:40px;font-size:11px;padding:0 2px;border-radius:9px}
+  body.live .feedwrap{margin-top:4px}
+  body.live .feed .ev{font-size:12px;padding:3px 0;border-bottom:0}
+  body.live .feed .ev ~ .ev{display:none}
+  body.live .feed .btn.sm{min-height:28px;padding:3px 8px;font-size:12px}
+  body.live .suggs .sug{padding:4px 0!important}
+  body.live .suggs .sug ~ .sug ~ .sug{display:none}
+  body.live .suggs .who{font-size:13px}
+  body.live .suggs .who .small{font-size:11px}
+  body.live .suggs .btn.sm{min-height:32px;padding:4px 10px;font-size:13px}
+  body.live .row{gap:5px}
+  body.live .btn.sm{min-height:32px;padding:4px 9px;font-size:13px}
+  body.live .btn{min-height:40px;padding:8px 12px;font-size:14px}
+  body.live .ind{padding:4px 0}
+  body.live .ind button{min-width:40px;min-height:38px;font-size:15px}
+  body.live .ind .tally{font-size:15px;min-width:48px}
+  body.live .sticky-bottom{padding:6px 10px calc(6px + env(safe-area-inset-bottom))}
+  body.live .gboard{padding:6px 8px!important}
+  body.live .gsc{font-size:30px}
+  body.live .gclock{font-size:20px}
+  body.live .tname{font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:110px;margin:0 auto}
+  body.live .mini{gap:3px;margin-top:3px!important}
+  body.live .mini .btn.sm{min-height:28px;padding:2px 7px;font-size:12px}
+  body.live .mini-l{font-size:9px;margin-top:1px}
+  body.live .gboard > .row[data-mgr]{margin-top:5px!important}
+  body.live .suggs .who .small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:240px}
+  body.live .suggs .pill{font-size:10px;padding:2px 6px}
+  body.live .gboard .btn:not(.sm){min-height:34px;padding:5px 10px}
+  body.live .suggs .btn.sm{min-height:28px!important;padding:2px 10px!important}
+  body.live .suggs .sug{padding:2px 0!important}
+  body.live .pad button{min-height:36px}
+  body.live .chip{padding:2px 5px}
+  body.live .indgrid.two{display:grid;grid-template-columns:1fr 1fr;column-gap:10px}
+  body.live .indgrid.two .ind{gap:4px;padding:3px 0}
+  body.live .indgrid.two .ind .who{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  body.live .indgrid{padding:4px 6px!important}
+  body.live .indgrid.two{column-gap:8px}
+  body.live .indgrid.two .ind{gap:3px}
+  body.live .indgrid.two .ind .who{font-size:12px}
+  body.live .indgrid.two .ind button{min-width:30px;width:30px;min-height:36px;font-size:14px;padding:0}
+  body.live .indgrid.two .ind .tally{font-size:12px;min-width:26px}
+  body.live .indgrid:not(.two) .ind{padding:2px 0;gap:4px}
+  body.live .indgrid:not(.two) .ind button{min-width:34px;min-height:32px;font-size:14px;padding:0}
+  body.live .indgrid.two .ind .tally .small{display:none}
+  body.live .benchchip{min-width:40px}
+  body.live .benchchip .n{font-size:14px}
+}
 /* read-only (viewer) on practice / drill / game screens: no recording controls */
 body.ro .pad, body.ro .sticky-bottom, body.ro .sq button, body.ro .ind button, body.ro [data-mgr]{display:none!important}
 </style>
@@ -343,9 +431,11 @@ async function flush(manual){
 setInterval(flush,5000);window.addEventListener('online',()=>flush());
 function renderSync(){
   const el=$('#sync');if(!el)return;
-  if(!QUEUE.length){el.className='sync ok';el.textContent='✓ Saved';return;}
-  if(lastErr&&/row-level|permission|JWT|401/i.test(lastErr)){el.className='sync err';el.textContent='⚠ Sign in again ('+QUEUE.length+')';return;}
-  el.className='sync wait';el.textContent=(flushing?'⟳ ':'⏳ ')+QUEUE.length+' to save';
+  // the words sit in .lbl so a phone can show just the icon (and the count) — see the 520px rule
+  el.title='';
+  if(!QUEUE.length){el.className='sync ok';el.innerHTML='✓<span class="lbl"> Saved</span>';el.title='Everything is saved';return;}
+  if(lastErr&&/row-level|permission|JWT|401/i.test(lastErr)){el.className='sync err';el.innerHTML='⚠ '+QUEUE.length+'<span class="lbl"> · sign in again</span>';el.title='Sign in again to save '+QUEUE.length+' change(s)';return;}
+  el.className='sync wait';el.innerHTML=(flushing?'⟳ ':'⏳ ')+QUEUE.length+'<span class="lbl"> to save</span>';el.title=QUEUE.length+' change(s) waiting to save';
 }
 /* rows still in the queue win over what the server returned (they are newer) */
 function overlay(table,rows,filter){
@@ -781,9 +871,9 @@ function vGame(){
   const st=gameState();
   return st.segs.length?gameLive(s,st):gameSetup(s);
 }
-function gameHead(s){
-  return `<div class="small muted"><a href="#" onclick="go('team',{tab:'practices'});return false">${esc(team()?team().name:'Team')}</a> › ${fmtDate(s.date)}</div>
-    <div class="row"><h1 class="grow">${esc(team()?team().name:'Us')} vs ${esc(s.opponent||'?')}</h1><span class="pill ${s.status==='open'?'':'gray'}">${s.status==='open'?'● Live':'Final'}</span></div>`;
+function gameHead(s,live){
+  return `<div class="small muted m-hide"><a href="#" onclick="go('team',{tab:'practices'});return false">${esc(team()?team().name:'Team')}</a> › ${fmtDate(s.date)}</div>
+    <div class="row ${live?'m-hide':''}"><h1 class="grow">${esc(team()?team().name:'Us')} vs ${esc(s.opponent||'?')}</h1><span class="pill ${s.status==='open'?'':'gray'}">${s.status==='open'?'● Live':'Final'}</span></div>`;
 }
 function gameSetup(s){
   const m=gameMeta(s);const dressed=new Set(s.attendance||[]);const starters=new Set(m.starters||[]);
@@ -869,22 +959,26 @@ function gameLive(s,st){
     .sort((a,b)=>(parseInt(a.jersey)||999)-(parseInt(b.jersey)||999));
   const floor=[...st.floor].map(player).filter(Boolean).sort((a,b)=>(parseInt(a.jersey)||999)-(parseInt(b.jersey)||999));
   const tf=g?(st.teamFouls[g.id]||0):0;
+  // bench chips stay small (jersey + minutes, fouls only when there are some) so the bench fits one row on a phone
   const chip=(p,on)=>{const f=st.fouls[p.id]||0,pm=st.pm[p.id]||0,out=f>=m.foulOut;
-    return `<div class="chip ${GSEL===p.id?'sel':''} ${out?'off':''}" style="${on?'border-color:var(--accent)':''};min-width:72px" onclick="gTap('${p.id}')">
+    return `<div class="chip gchip ${on?'':'benchchip'} ${GSEL===p.id?'sel':''} ${out?'off':''}" style="${on?'border-color:var(--accent)':''}" onclick="gTap('${p.id}')">
       <div class="n">${esc(p.jersey||'–')}</div><div class="nm">${esc(p.name)}</div>
-      <div class="small" style="margin-top:3px;font-weight:800;color:${f>=m.foulOut-1?'var(--red)':'var(--muted)'}">${f} PF · <span style="color:var(--txt)">${pm>0?'+':''}${pm}</span></div>
+      ${on||f?`<div class="small" style="margin-top:3px;font-weight:800;color:${f>=m.foulOut-1?'var(--red)':'var(--muted)'}">${f} PF${on?` · <span style="color:var(--txt)">${pm>0?'+':''}${pm}</span>`:''}</div>`:''}
       <div class="small muted" data-stint="${p.id}">${on?fmtClock(st.stint[p.id]||0):fmtClock(st.min[p.id]||0)}</div></div>`;};
+  const live=s.status==='open'&&!ended;
+  const mini=side=>live?`<div class="row mini" data-mgr style="justify-content:center;margin-top:6px">${[1,2,3].map(n=>`<button class="btn ghost sm" onclick="gTeamPts('${side}',${n})">+${n}</button>`).join('')}</div>
+      <div class="small muted mini-l">${side==='us'?'scorer missed':'they score'}</div>`:'';
   const sugg=s.status==='open'?gameSuggestions(st):[];
   const lvl={must:'red',warn:'',info:'gray'};
   const periodMs=g?(st.periodMs[g.id]||0):0;
-  return gameHead(s)+`
-    <div class="panel" style="padding:12px">
-      <div class="row" style="justify-content:space-between;text-align:center">
-        <div class="grow"><div class="small muted">${esc(team()?team().name:'Us')}</div><div style="font-size:44px;font-weight:900;color:var(--accent);line-height:1">${st.score.us}</div></div>
-        <div style="min-width:110px"><div style="font-weight:900">${g?esc(g.name):''}${ended?' · end':''}</div>
-          <div style="font-size:26px;font-weight:900" id="gclock">${fmtClock(periodMs)}</div>
+  return gameHead(s,true)+`
+    <div class="panel gboard" style="padding:12px">
+      <div class="row" style="justify-content:space-between;text-align:center;align-items:flex-start;flex-wrap:nowrap">
+        <div class="grow"><div class="small muted tname">${esc(team()?team().name:'Us')}</div><div class="gsc" style="color:var(--accent)">${st.score.us}</div>${mini('us')}</div>
+        <div style="min-width:104px"><div style="font-weight:900">${g?esc(g.name):''}${ended?' · end':''}</div>
+          <div class="gclock" id="gclock">${fmtClock(periodMs)}</div>
           <div class="small muted">of ${m.periodMin}:00 · fouls ${tf}${tf>=m.bonusAt?' · BONUS':''}</div></div>
-        <div class="grow"><div class="small muted">${esc(s.opponent||'Opp')}</div><div style="font-size:44px;font-weight:900;line-height:1">${st.score.opp}</div></div>
+        <div class="grow"><div class="small muted tname">${esc(s.opponent||'Opp')}</div><div class="gsc">${st.score.opp}</div>${mini('opp')}</div>
       </div>
       ${s.status==='open'?`<div class="row" data-mgr style="margin-top:10px">
         ${ended?(idx+1<m.periods?`<button class="btn grow" onclick="gNextPeriod()">▶ Start ${PERIOD_NAME(idx+1,m.periods)}</button>`
@@ -892,19 +986,16 @@ function gameLive(s,st){
           :`<button class="btn grow" style="${st.running?'background:var(--red)':''}" onclick="gClock()">${st.running?'⏸ Stop clock':'▶ Start clock'}</button>
             <button class="btn ghost" onclick="gEndPeriod()">End ${esc(g?g.name:'')}</button>`}</div>`:''}
     </div>
-    ${sugg.length?`<div class="panel" style="border-left:5px solid var(--accent2)"><b>Suggestions</b>${sugg.slice(0,4).map(x=>`<div class="ind" style="padding:8px 0">
+    ${sugg.length?`<div class="panel suggs" style="border-left:5px solid var(--accent2)"><b class="m-hide">Suggestions</b>${sugg.slice(0,4).map(x=>`<div class="ind sug" style="padding:8px 0">
       <div class="who"><span class="pill ${lvl[x.level]}">${x.level==='must'?'Must':x.level==='warn'?'Now':'Idea'}</span> ${esc(x.text)}<div class="small muted" style="font-weight:600">${esc(x.why)}</div></div>
       ${x.out&&x.in&&!ended?`<button class="btn sm" data-mgr onclick="gSub('${x.out}','${x.in}')">Do it</button>`:''}</div>`).join('')}</div>`:''}
-    ${s.status==='open'&&!ended?`<div class="row" data-mgr style="margin:8px 0"><span class="small muted grow">${esc(s.opponent||'Opponent')} scores:</span>
-      ${[1,2,3].map(n=>`<button class="btn ghost sm" onclick="gTeamPts('opp',${n})">+${n}</button>`).join('')}</div>`:''}
-    <h2>On the floor <span class="small muted">fouls · +/− · time this stint</span></h2>
+    <h2 class="lbl-h">On the floor <span class="small muted">fouls · +/− · time this stint</span></h2>
     <div class="chips">${floor.map(p=>chip(p,true)).join('')}</div>
-    <h2>Bench <span class="small muted">minutes played</span></h2>
+    <h2 class="lbl-h">Bench <span class="small muted">minutes played</span></h2>
     <div class="chips">${bench.map(p=>chip(p,false)).join('')||'<span class="small muted">nobody</span>'}</div>
-    <div class="small" style="margin-top:10px;font-weight:800">${GSEL?(st.floor.has(GSEL)?'Selected '+esc(pname(player(GSEL)))+' — tap an action, or a bench player to sub':'Selected '+esc(pname(player(GSEL)))+' — tap who comes off'):'<span class="muted">Tap a player on the floor, then what they did. To sub: tap one on the floor and one on the bench.</span>'}</div>
-    ${s.status==='open'&&!ended?`<div class="pad ${GSEL&&st.floor.has(GSEL)?'':'disabled'}" style="margin-top:10px">${sport().actions.map(a=>`<button class="${a.c||''}" onclick="gAct('${a.k}')">${esc(a.l)}</button>`).join('')}</div>
-      <div class="row" data-mgr style="margin-top:8px"><span class="small muted grow">Our basket, scorer missed:</span>${[1,2,3].map(n=>`<button class="btn ghost sm" onclick="gTeamPts('us',${n})">+${n}</button>`).join('')}</div>`:''}
-    ${cameraQueueHtml()}<div class="row" style="margin-top:14px"><button class="btn ghost grow" onclick="go('gsummary')">📊 Box score</button><button class="btn ghost" data-mgr onclick="sessionForm()">✎ Details</button></div>
+    <div class="small sel-line" style="margin-top:10px;font-weight:800">${GSEL?(st.floor.has(GSEL)?esc(pname(player(GSEL)))+' — tap a play, or a bench player to sub':esc(pname(player(GSEL)))+' — tap who comes off'):'<span class="muted">Tap a player, then the play. To sub: floor player, then bench.</span>'}</div>
+    ${s.status==='open'&&!ended?`<div class="pad ${GSEL&&st.floor.has(GSEL)?'':'disabled'}" style="margin-top:10px">${sport().actions.map(a=>`<button class="${a.c||''}" onclick="gAct('${a.k}')">${esc(a.l)}</button>`).join('')}</div>`:''}
+    ${cameraQueueHtml()}<div class="row m-hide" style="margin-top:14px"><button class="btn ghost grow" onclick="go('gsummary')">📊 Box score</button><button class="btn ghost" data-mgr onclick="sessionForm()">✎ Details</button></div>
     ${s.status==='open'?`<div class="sticky-bottom"><div class="in"><button class="btn ghost grow" onclick="gUndo()">↶ Undo last</button>
       <button class="btn grow" onclick="go('gsummary')">Box score</button></div></div>`:`<button class="btn ghost wide" data-mgr style="margin-top:10px" onclick="reopenSession()">Reopen game</button>`}`;
 }
@@ -1076,6 +1167,8 @@ function go(name,extra){
 function render(){
   const f={login:vLogin,teams:vTeams,team:vTeam,session:vSession,drill:vDrill,summary:vSummary,player:vPlayer,game:vGame,gsummary:vGameSummary}[V.name]||vTeams;
   document.body.classList.toggle('ro',['session','drill','game'].includes(V.name)&&!!V.teamId&&!can('manager'));
+  // live recording screens get the one-screen phone layout (see body.live in the CSS)
+  document.body.classList.toggle('live',V.name==='drill'||V.name==='game');
   $('#app').innerHTML=f();renderSync();
 }
 
@@ -1167,7 +1260,7 @@ function vTeam(){
   const okTab=tabs.some(x=>x[0]===tab)?tab:'practices';
   const body={practices:tPractices,ratings:tRatings,roster:tRoster,drills:tDrills,camera:tCamera,people:tPeople}[okTab]();
   return `<div class="small muted"><a href="#" onclick="go('teams');return false">Teams</a> › ${esc(o?o.name:'')}</div>
-    <div class="row"><h1 class="grow">${esc(t.name)}</h1><span class="pill ${MODE==='owner'?'':'blue'}">${ROLE_LABEL[roleOf()]||''}</span>
+    <div class="row teamhead"><h1 class="grow">${esc(t.name)}</h1><span class="pill ${MODE==='owner'?'':'blue'}">${ROLE_LABEL[roleOf()]||''}</span>
       ${MODE==='owner'?`<button class="btn ghost sm" onclick="teamForm('${t.id}')">Edit</button>`:''}</div>
     <div class="small muted">${esc([o&&o.league,t.level,t.season].filter(Boolean).join(' · '))}</div>
     <div class="tabs">${tabs.map(([k,l])=>`<button class="${okTab===k?'on':''}" onclick="${k==='ratings'?'H.key=null;':''}go('team',{tab:'${k}'})">${l}</button>`).join('')}</div>
@@ -1435,7 +1528,7 @@ function vSession(){
   const s=sess();if(!s)return vTeam();if(isGame(s))return vGame();
   const segs=S.segments.filter(g=>g.session_id===s.id);
   const present=(s.attendance||[]).length;
-  return `<div class="small muted"><a href="#" onclick="go('team',{tab:'practices'});return false">${esc(team()?team().name:'Team')}</a> › ${fmtDate(s.date)}</div>
+  return `<div class="small muted m-hide"><a href="#" onclick="go('team',{tab:'practices'});return false">${esc(team()?team().name:'Team')}</a> › ${fmtDate(s.date)}</div>
     <div class="row"><h1 class="grow">${esc(s.title||'Practice')}</h1><span class="pill ${s.status==='open'?'':'gray'}">${s.status==='open'?'● Live':'Done'}</span></div>
     <div class="row" style="margin:8px 0">
       <button class="btn ghost sm" data-mgr onclick="attendanceSheet()">👥 Present: ${present}</button>
@@ -1575,13 +1668,13 @@ function evLabel(e){
 function vDrill(){
   const g=seg(V.segmentId);if(!g)return vSession();
   const d=drill(g.drill_id)||{scoring:{}};
-  const head=`<div class="small muted"><a href="#" onclick="go('session');return false">${esc(sess()?sess().title:'Practice')}</a> › drill</div>
+  const head=`<div class="small muted m-hide"><a href="#" onclick="go('session');return false">${esc(sess()?sess().title:'Practice')}</a> › drill</div>
     <div class="row"><h1 class="grow">${esc(g.name)}</h1>${g.ended?'<span class="pill gray">Done</span>':''}</div>
-    <div class="small muted">${drillDesc(d)}</div>`;
+    <div class="small muted m-hide">${drillDesc(d)}</div>`;
   const feed=segEvents(g.id).slice(-12).reverse();
-  const feedHtml=`<h2>Log</h2><div class="feed">${feed.map(e=>`<div class="ev ${e.void?'void':''}"><span class="grow">${esc(evLabel(e))}</span>
+  const feedHtml=`<div class="feedwrap"><h2 class="m-hide">Log</h2><div class="feed">${feed.map(e=>`<div class="ev ${e.void?'void':''}"><span class="grow">${esc(evLabel(e))}</span>
       <span class="small muted">${new Date(e.ts).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})}</span>
-      <button class="btn ghost sm" onclick="voidEvent('${e.id}')">${e.void?'Restore':'Undo'}</button></div>`).join('')||'<div class="small muted">Nothing recorded yet.</div>'}</div>`;
+      <button class="btn ghost sm" onclick="voidEvent('${e.id}')">${e.void?'Restore':'Undo'}</button></div>`).join('')||'<div class="small muted">Nothing recorded yet.</div>'}</div></div>`;
   const bottom=`<div class="sticky-bottom"><div class="in">
       ${g.ended?`<button class="btn ghost grow" onclick="reopenDrill()">Reopen drill</button><button class="btn grow" onclick="go('session')">Back</button>`
       :`<button class="btn ghost grow" onclick="undoLast()">↶ Undo last</button><button class="btn grow" onclick="endDrill()">✓ End drill</button>`}</div></div>`;
@@ -1598,9 +1691,9 @@ function teamDrillBody(g,d){
     <div class="chips">${(q.players||[]).map(pid=>{const p=player(pid);if(!p)return '';
       return `<div class="chip ${SEL===pid?'sel':''}" style="border-color:${q.color==='#ffffff'?'#c9d4bd':q.color}" onclick="pickPlayer('${pid}')"><div class="n">${esc(p.jersey||'–')}</div><div class="nm">${esc(p.name)}</div></div>`;}).join('')}</div></div>`).join('');
   const pad=`<div class="pad ${SEL?'':'disabled'}" style="margin-top:12px">${sport().actions.map(a=>`<button class="${a.c||''}" onclick="act('${a.k}')">${esc(a.l)}</button>`).join('')}</div>`;
-  return board+`<h2>Player stats <span class="small muted">— tap a player, then what they did</span></h2>`+chips+
-    `<div class="small" style="margin-top:10px;font-weight:800">${SEL?'Selected: '+esc(pname(player(SEL))):'<span class="muted">No player selected</span>'}</div>`+pad+
-    `<p class="small muted">Made shots by a player also count for their squad's score.</p>`;
+  return board+`<h2 class="m-hide">Player stats <span class="small muted">— tap a player, then what they did</span></h2>`+chips+
+    `<div class="small sel-line" style="margin-top:10px;font-weight:800">${SEL?'Selected: '+esc(pname(player(SEL))):'<span class="muted">Tap a player, then what they did</span>'}</div>`+pad+
+    `<p class="small muted m-hide">Made shots by a player also count for their squad's score.</p>`;
 }
 function indDrillBody(g,d){
   const sc=d.scoring||{};const present=(sess().attendance||[]).map(player).filter(Boolean)
@@ -1612,7 +1705,8 @@ function indDrillBody(g,d){
       ctl=[1,2,3,4,5].slice(0,sc.max||5).map(n=>`<button class="${t.rating===n?'on':''}" onclick="indRecord('${p.id}','rating',${n})">${n}</button>`).join('');}
     else{tally=t.count;ctl=`<button class="good" onclick="indRecord('${p.id}','drill_count')">+1</button>`;}
     return `<div class="ind"><div class="who">${esc(pname(p))}</div>${g.ended?'':ctl}<div class="tally">${tally}</div></div>`;}).join('');
-  return `<div class="panel" style="padding:4px 12px">${rows||'<div class="empty">Nobody marked present.</div>'}</div>`;
+  // two columns on a phone for makes/count drills so a full roster fits one screen; ratings need the width
+  return `<div class="panel indgrid ${sc.type==='rating'?'':'two'}" style="padding:4px 12px">${rows||'<div class="empty">Nobody marked present.</div>'}</div>`;
 }
 
 /* ---------- summary ---------- */

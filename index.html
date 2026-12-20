@@ -6539,8 +6539,12 @@ $('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal();}
    does, and several entries below exist because a bug was found in production. When you ship a
    change, add an entry here rather than relying on memory.
    ============================================================================ */
-const BUILD='2026-12-21 08:00 UTC';
+const BUILD='2026-12-21 10:00 UTC';
 const CHANGELOG=[
+ {v:'6.23', d:'2026-12-21', t:'Team Master on a phone — one screen while recording', items:[
+   '<b>Fix: the header ran off the side of an iPhone</b> — "Sign out" wrapped onto two lines and was cut off. The header now fits one line; the save badge shows just ✓ (or ⏳ and a count) on a phone.',
+   '<b>Fix: tabs were hidden off-screen</b> — Drills, Camera and People sat to the right of a row that gave no hint it scrolled. Tabs now wrap onto a second line so every one is visible, and the role badge and Edit move under the team name.',
+   '<b>The live drill and live game screens fit one phone screen</b>, so the team manager never scrolls while recording: smaller scoreboard and jersey buttons, the 15 stat buttons five across, only the newest log entry, the top two suggestions, and the opponent’s +1/+2/+3 under their score. Individual drills lay a 12-player roster out in two columns. Checked at iPhone size with the Safari toolbar showing (393 × 660). Lists, ratings and box scores still scroll — they grow with the season.']},
  {v:'6.22', d:'2026-12-21', t:'Team Master — coaches, managers, leagues and cameras (phase 4)', items:[
    '<b>Coaches, team managers and viewers get their own sign-in</b> to Team Master (email + password) and see only the teams they were invited to. <b>Viewer</b> reads; <b>Manager</b> also records practices and games; <b>Coach</b> also edits the roster, drills, rating weights and cameras. The owner password still opens everything.',
    '<b>👥 People</b> (owner): invite someone to a team with a one-time code or link, pick their role, change it later or remove them — access ends at once. The database enforces every role, not just the screen.',
