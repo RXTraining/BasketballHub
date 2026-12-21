@@ -219,7 +219,7 @@ body.ro .pad, body.ro .sticky-bottom, body.ro .sq button, body.ro .ind button, b
 <header class="top">
   <div class="logo" onclick="go('teams')" style="cursor:pointer">RX<span class="dot">.</span>TRAINING<span class="tm">TEAM MASTER</span></div>
   <div class="sp"></div>
-  <span id="sync" class="sync ok" onclick="flush(true)">✓ Saved</span>
+  <span id="sync" class="sync ok" onclick="syncSheet()" role="button" tabindex="0">✓ Saved</span>
   <button id="signout" class="btn ghost sm" style="display:none" onclick="signOut()">Sign out</button>
 </header>
 <main id="app"></main>
@@ -319,6 +319,12 @@ async function checkTok(){
   catch(e){lastErr=e.message;return null;}           // null = could not tell (offline)
 }
 async function boot(){
+  // offline protection first: the page itself (service worker), the sturdier copy of unsent
+  // entries, the last-loaded data, and a request that the browser never evicts any of it
+  try{if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});}catch(e){}
+  try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist();}catch(e){}
+  SNAP=(await idb.get('snap'))||{};
+  if(!QUEUE.length){const q=await idb.get('queue');if(Array.isArray(q)&&q.length){QUEUE=q;persistQ();setTimeout(()=>toast('Restored '+q.length+' unsent entr'+(q.length===1?'y':'ies')+' from this device'),400);}}
   TOK=readTok(); makeClient();
   const ok=await checkTok();
   if(ok===true||(ok===null&&TOK))MODE='owner';
@@ -411,22 +417,47 @@ async function signOut(){
   makeClient();$('#signout').style.display='none';go('login');
 }
 
+/* ---------- offline protection ----------------------------------------------------------------
+   1. Unsent entries live in localStorage AND IndexedDB (a second, sturdier copy): if the browser
+      clears one, the other brings them back on the next open.
+   2. A snapshot of everything last loaded (teams, rosters, drills, practices, entries) is kept in
+      IndexedDB, so Team Master can open and keep recording with no network at all.
+   3. The service worker (sw.js) stores the page itself, so it opens offline too. */
+const idb={db:null,
+  open(){return this.db||(this.db=new Promise((res,rej)=>{try{const r=indexedDB.open('team-master',1);
+    r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);}catch(e){rej(e);}}));},
+  async get(k){try{const d=await this.open();return await new Promise((res,rej)=>{const q=d.transaction('kv').objectStore('kv').get(k);q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error);});}catch(e){return undefined;}},
+  async set(k,v){try{const d=await this.open();await new Promise((res,rej)=>{const t=d.transaction('kv','readwrite');t.objectStore('kv').put(v,k);t.oncomplete=res;t.onerror=()=>rej(t.error);});}catch(e){}}};
+let SNAP=null, snapT=null;
+const SNAP_TABLES=['orgs','teams','players','drills','sessions','segments','events'];
+function snapMerge(key,rows){
+  if(!SNAP)SNAP={};const m=SNAP[key]||(SNAP[key]={});(rows||[]).forEach(r=>{if(r&&r.id)m[r.id]=r;});
+  clearTimeout(snapT);snapT=setTimeout(()=>idb.set('snap',SNAP),800);
+}
+function snapRows(key,filter){return Object.values((SNAP&&SNAP[key])||{}).filter(filter||(()=>true));}
+let LAST_SYNC=0;try{LAST_SYNC=+localStorage.getItem('tm_lastsync')||0;}catch(e){}
+const fmtTime=t=>t?new Date(t).toLocaleString([], {weekday:'short',hour:'numeric',minute:'2-digit'}):'never';
+
 /* ---------- write queue: local first, then the server, strictly in order ---------- */
-function persistQ(){try{localStorage.setItem('tm_queue',JSON.stringify(QUEUE));}catch(e){}}
+function persistQ(){try{localStorage.setItem('tm_queue',JSON.stringify(QUEUE));}catch(e){}idb.set('queue',QUEUE.slice());}
 function put(table,row){                       // upsert into memory + queue
   const arr=S[tableKey(table)];const i=arr.findIndex(r=>r.id===row.id);
   if(i>=0)arr[i]=Object.assign({},arr[i],row);else arr.push(row);
   QUEUE.push({table,op:'upsert',row:i>=0?arr[i]:row});persistQ();renderSync();flushSoon();
+  snapMerge(tableKey(table),[i>=0?arr[i]:row]);
   return i>=0?arr[i]:row;
 }
 function del(table,id){
   const arr=S[tableKey(table)];const i=arr.findIndex(r=>r.id===id);if(i>=0)arr.splice(i,1);
+  if(SNAP&&SNAP[tableKey(table)])delete SNAP[tableKey(table)][id];
   QUEUE.push({table,op:'delete',row:{id}});persistQ();renderSync();flushSoon();
 }
 function tableKey(t){return {tm_orgs:'orgs',tm_teams:'teams',tm_players:'players',tm_drills:'drills',tm_sessions:'sessions',tm_segments:'segments',tm_events:'events'}[t];}
 let flushT=null;function flushSoon(){clearTimeout(flushT);flushT=setTimeout(flush,250);}
 async function flush(manual){
-  if(flushing||!QUEUE.length||!supa||!TOK){renderSync();return;}
+  // MODE, not TOK: coaches and managers have no owner token, and their entries must send too
+  if(flushing||!QUEUE.length||!supa||!MODE){renderSync();return;}
+  if(navigator.onLine===false){lastErr='offline';renderSync();if(manual)toast('No connection — entries are safe on this device',true);return;}
   flushing=true;renderSync();
   try{
     while(QUEUE.length){
@@ -449,16 +480,22 @@ async function flush(manual){
         break;}
       QUEUE.splice(0,n);persistQ();lastErr='';
     }
+    if(!QUEUE.length){LAST_SYNC=Date.now();try{localStorage.setItem('tm_lastsync',String(LAST_SYNC));}catch(e){}}
   }catch(e){lastErr=(e&&e.message)||'offline';}
   flushing=false;renderSync();
   if(manual&&lastErr)toast('Not saved yet: '+lastErr,true);
 }
-setInterval(flush,5000);window.addEventListener('online',()=>flush());
+setInterval(flush,5000);window.addEventListener('online',()=>{lastErr='';flush();});window.addEventListener('offline',renderSync);
+/* Closing the page with entries still unsent: the browser asks first. Nothing is lost either way —
+   they stay on this device — but it may be the last moment the device has a signal. */
+window.addEventListener('beforeunload',e=>{if(QUEUE.length){e.preventDefault();e.returnValue='';}});
 function renderSync(){
   const el=$('#sync');if(!el)return;
   // the words sit in .lbl so a phone can show just the icon (and the count) — see the 520px rule
   el.title='';
-  if(!QUEUE.length){el.className='sync ok';el.innerHTML='✓<span class="lbl"> Saved</span>';el.title='Everything is saved';return;}
+  const off=navigator.onLine===false;
+  if(!QUEUE.length){el.className='sync ok';el.innerHTML=(off?'📴':'✓')+'<span class="lbl"> '+(off?'Offline':'Saved')+'</span>';el.title=(off?'Offline — anything you record is kept on this device. ':'Everything is saved. ')+'Last sync '+fmtTime(LAST_SYNC);return;}
+  if(off){el.className='sync wait';el.innerHTML='📴 '+QUEUE.length+'<span class="lbl"> on device</span>';el.title=QUEUE.length+' change(s) kept on this device until the connection returns';return;}
   if(lastErr&&/row-level|permission|JWT|401/i.test(lastErr)){el.className='sync err';el.innerHTML='⚠ '+QUEUE.length+'<span class="lbl"> · sign in again</span>';el.title='Sign in again to save '+QUEUE.length+' change(s)';return;}
   el.className='sync wait';el.innerHTML=(flushing?'⟳ ':'⏳ ')+QUEUE.length+'<span class="lbl"> to save</span>';el.title=QUEUE.length+' change(s) waiting to save';
 }
@@ -479,19 +516,26 @@ async function fetchRows(table,build){
 }
 
 /* ---------- loading ---------- */
+/* Each load: server rows when we can reach it (and they refresh the on-device snapshot),
+   otherwise the snapshot — so a gym with no signal still opens the team and the practice. */
 async function loadTeams(){
   const o=await fetchRows('tm_orgs',q=>q.order('name'));const t=await fetchRows('tm_teams',q=>q.order('created'));
-  if(o)S.orgs=overlay('tm_orgs',o);if(t)S.teams=overlay('tm_teams',t);
+  if(o)snapMerge('orgs',o);if(t)snapMerge('teams',t);
+  S.orgs=overlay('tm_orgs',o||snapRows('orgs'));S.teams=overlay('tm_teams',t||snapRows('teams'));
+  if(!o||!t)OFFLINE_DATA=true;
 }
+let OFFLINE_DATA=false;
 async function openTeam(id,silent){
   V.teamId=id;
   const [p,d,s]=await Promise.all([
     fetchRows('tm_players',q=>q.eq('team_id',id)),
     fetchRows('tm_drills',q=>q.or('team_id.eq.'+id+',team_id.is.null')),
     fetchRows('tm_sessions',q=>q.eq('team_id',id).order('date',{ascending:false}).limit(60))]);
-  if(p)S.players=overlay('tm_players',p,r=>r.team_id===id);
-  if(d)S.drills=overlay('tm_drills',d,r=>!r.team_id||r.team_id===id);
-  if(s)S.sessions=overlay('tm_sessions',s,r=>r.team_id===id);
+  if(p)snapMerge('players',p);if(d)snapMerge('drills',d);if(s)snapMerge('sessions',s);
+  S.players=overlay('tm_players',p||snapRows('players',r=>r.team_id===id),r=>r.team_id===id);
+  S.drills=overlay('tm_drills',d||snapRows('drills',r=>!r.team_id||r.team_id===id),r=>!r.team_id||r.team_id===id);
+  S.sessions=overlay('tm_sessions',s||snapRows('sessions',r=>r.team_id===id),r=>r.team_id===id);
+  if(!p||!d||!s)OFFLINE_DATA=true;
   if(!silent)go('team',{tab:'practices'});
 }
 async function openSession(id,silent){
@@ -499,8 +543,10 @@ async function openSession(id,silent){
   const [g,e]=await Promise.all([
     fetchRows('tm_segments',q=>q.eq('session_id',id).order('ord')),
     fetchRows('tm_events',q=>q.eq('session_id',id).order('ts'))]);
-  if(g)S.segments=overlay('tm_segments',g,r=>r.session_id===id);
-  if(e)S.events=overlay('tm_events',e,r=>r.session_id===id);
+  if(g)snapMerge('segments',g);if(e)snapMerge('events',e);
+  S.segments=overlay('tm_segments',g||snapRows('segments',r=>r.session_id===id),r=>r.session_id===id);
+  S.events=overlay('tm_events',e||snapRows('events',r=>r.session_id===id),r=>r.session_id===id);
+  if(!g||!e)OFFLINE_DATA=true;
   S.segments.sort((a,b)=>(a.ord||0)-(b.ord||0));S.events.sort((a,b)=>a.ts<b.ts?-1:1);
   if(!silent)go(isGame(sess())?'game':'session');
 }
@@ -997,7 +1043,7 @@ function gameLive(s,st){
   const lvl={must:'red',warn:'',info:'gray'};
   const periodMs=g?(st.periodMs[g.id]||0):0;
   // .lv / .lv-a / .lv-b: one column on phones, two columns on a sideways tablet (see the CSS)
-  return `<div class="lv"><div class="lv-a">`+gameHead(s,true)+`
+  return recBanner()+`<div class="lv"><div class="lv-a">`+gameHead(s,true)+`
     <div class="panel gboard" style="padding:12px">
       <div class="row" style="justify-content:space-between;text-align:center;align-items:flex-start;flex-wrap:nowrap">
         <div class="grow"><div class="small muted tname">${esc(team()?team().name:'Us')}</div><div class="gsc" style="color:var(--accent)">${st.score.us}</div>${mini('us')}</div>
@@ -1179,17 +1225,104 @@ setInterval(async()=>{
   if(!['session','drill','game'].includes(V.name)||!V.sessionId||document.hidden||!supa||!(MODE))return;
   if(pickerOpen())return;
   const before=pendingCam().length;
-  const {data}=await supa.from('tm_events').select('*').eq('session_id',V.sessionId).eq('source','camera');
+  if(navigator.onLine===false)return;
+  let data=null;try{({data}=await supa.from('tm_events').select('*').eq('session_id',V.sessionId).eq('source','camera'));}catch(e){return;}
   (data||[]).forEach(r=>{if(!S.events.find(e=>e.id===r.id))S.events.push(r);});
   if(pendingCam().length!==before&&!pickerOpen())render();
 },15000);
 function pickerOpen(){return !$('#sheet').classList.contains('hidden');}
+
+/* =============================================================================================
+   SYNC PANEL, BACKUP, CLOCK LEFT RUNNING, ONE RECORDER PER SESSION
+   ============================================================================================= */
+function syncSheet(){
+  const off=navigator.onLine===false;
+  openSheet(`<h2 style="margin-top:0">Saving</h2>
+    <div class="panel"><div class="row"><b class="grow">${QUEUE.length?QUEUE.length+' entr'+(QUEUE.length===1?'y':'ies')+' waiting to send':'Everything is saved'}</b>
+      <span class="pill ${off?'red':''}">${off?'Offline':'Online'}</span></div>
+      <div class="small muted" style="margin-top:6px">Last sync: ${fmtTime(LAST_SYNC)}${lastErr&&QUEUE.length&&!off?' · last error: '+esc(lastErr):''}</div>
+      <div class="small muted" style="margin-top:6px">Entries are kept on this device until the server has them — closing the page or losing signal does not lose them.</div></div>
+    <button class="btn wide" onclick="flush(true).then(syncSheet)" ${QUEUE.length&&!off?'':'disabled'}>⟳ Send now</button>
+    <div class="row" style="margin-top:10px"><button class="btn ghost grow" onclick="downloadBackup()" ${QUEUE.length?'':'disabled'}>⬇ Save a backup file</button>
+      <label class="btn ghost grow" style="text-align:center">⬆ Load a backup<input type="file" accept="application/json,.json" style="display:none" onchange="loadBackup(this.files[0])"></label></div>
+    <p class="small muted">A backup file holds the unsent entries. Keep it if this phone might be lost before it gets a signal; load it on any device signed in to the same team to send them.</p>
+    <button class="btn ghost wide" onclick="closeSheet()">Close</button>`);
+}
+function downloadBackup(){
+  const blob=new Blob([JSON.stringify({app:'team-master',v:1,saved:new Date().toISOString(),queue:QUEUE},null,1)],{type:'application/json'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);
+  a.download='team-master-unsent-'+new Date().toISOString().slice(0,16).replace(/[:T]/g,'-')+'.json';
+  document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},1000);
+  toast('Backup saved: '+QUEUE.length+' entr'+(QUEUE.length===1?'y':'ies'));
+}
+async function loadBackup(file){
+  if(!file)return;
+  try{
+    const d=JSON.parse(await file.text());
+    if(!d||d.app!=='team-master'||!Array.isArray(d.queue))throw new Error('not a Team Master backup');
+    const okTable=t=>/^tm_(orgs|teams|players|drills|sessions|segments|events)$/.test(t);
+    const have=new Set(QUEUE.map(q=>q.table+'|'+q.op+'|'+(q.row&&q.row.id)+'|'+JSON.stringify(q.row)));
+    let n=0;d.queue.forEach(q=>{if(q&&okTable(q.table)&&(q.op==='upsert'||q.op==='delete')&&q.row&&q.row.id){
+      const k=q.table+'|'+q.op+'|'+q.row.id+'|'+JSON.stringify(q.row);if(!have.has(k)){QUEUE.push({table:q.table,op:q.op,row:q.row});have.add(k);n++;}}});
+    persistQ();closeSheet();toast(n?n+' entr'+(n===1?'y':'ies')+' added — sending':'Nothing new in that backup');flush();
+  }catch(e){toast('Could not read that file: '+e.message,true);}
+}
+
+/* The game clock is worked out from timestamps, so if the page is closed with the clock running
+   it keeps "running" — minutes and the period clock grow while nobody is watching. On reopening,
+   offer to stop it at the moment the page was last open. */
+let PREV_SEEN=0;try{PREV_SEEN=+localStorage.getItem('tm_seen')||0;}catch(e){}
+const markSeen=()=>{try{localStorage.setItem('tm_seen',String(Date.now()));}catch(e){}};
+setInterval(()=>{if(!document.hidden)markSeen();},15000);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)markSeen();});window.addEventListener('pagehide',markSeen);
+const CLOCK_ASKED={};
+function checkStaleClock(){
+  const s=sess();if(!s||!isGame(s)||s.status!=='open'||CLOCK_ASKED[s.id]||!can('manager'))return;
+  CLOCK_ASKED[s.id]=true;
+  const st=gameState();if(!st.running||!PREV_SEEN)return;
+  const lastEv=liveEv(S.events.filter(e=>e.session_id===s.id)).reduce((m,e)=>Math.max(m,new Date(e.ts).getTime()),0);
+  const gap=Date.now()-Math.max(PREV_SEEN,lastEv);
+  if(gap<120000||PREV_SEEN<lastEv)return;
+  const at=new Date(PREV_SEEN);
+  openSheet(`<h2 style="margin-top:0">The clock kept running</h2>
+    <p>Team Master was closed at <b>${at.toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})}</b> with the game clock running, so ${Math.round(gap/60000)} minute(s) were counted while nobody was recording.</p>
+    <div class="row"><button class="btn grow" onclick="stopClockAt(${PREV_SEEN})">Stop it at ${at.toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})}</button>
+      <button class="btn ghost grow" onclick="closeSheet()">Keep it running</button></div>`);
+}
+function stopClockAt(t){gRecord('clock_stop',{ts:new Date(t).toISOString(),meta:{auto:'closed-page'}});closeSheet();render();toast('Clock stopped at the moment the page was closed');}
+
+/* One recorder per practice or game: the device recording stamps the session every minute; a
+   second device sees a warning (with Take over) instead of silently double-counting plays. */
+let DEV_ID='';try{DEV_ID=localStorage.getItem('tm_dev')||'';if(!DEV_ID){DEV_ID=uid();localStorage.setItem('tm_dev',DEV_ID);}}catch(e){DEV_ID=uid();}
+let OTHER_REC=null;
+async function recorderBeat(force){
+  const s=sess();
+  if(!s||s.status!=='open'||!['drill','game','session'].includes(V.name)||!can('manager')||navigator.onLine===false||!supa)return;
+  try{
+    const {data}=await supa.from('tm_sessions').select('meta').eq('id',s.id).maybeSingle();
+    const r=data&&data.meta&&data.meta.recorder;
+    const fresh=r&&Date.now()-new Date(r.at).getTime()<150000;
+    if(!force&&fresh&&r.dev!==DEV_ID){if(!OTHER_REC||OTHER_REC.at!==r.at){OTHER_REC=r;render();}return;}
+    const had=!!OTHER_REC;OTHER_REC=null;
+    const meta=Object.assign({},(data&&data.meta)||s.meta||{},{recorder:{dev:DEV_ID,at:new Date().toISOString(),by:ME?ME.email:'owner'}});
+    put('tm_sessions',Object.assign({},s,{meta}));if(had)render();
+  }catch(e){}
+}
+setInterval(()=>recorderBeat(false),60000);
+function recBanner(){
+  if(!OTHER_REC||!can('manager'))return '';
+  return `<div class="panel" style="border-left:5px solid var(--red);padding:8px 12px"><div class="row"><div class="grow small"><b>Being recorded on another device</b> (${esc(OTHER_REC.by||'someone')}, ${new Date(OTHER_REC.at).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})}). Recording on two devices counts plays twice.</div>
+    <button class="btn sm" onclick="recorderBeat(true)">Take over</button></div></div>`;
+}
 
 /* ---------- navigation ---------- */
 function go(name,extra){
   V=Object.assign({},V,{name},extra||{});SEL=null;
   try{localStorage.setItem('tm_view',JSON.stringify({teamId:V.teamId,sessionId:['session','drill','summary','game','gsummary'].includes(name)?V.sessionId:null,segmentId:name==='drill'?V.segmentId:null,tab:V.tab}));}catch(e){}
   render();window.scrollTo(0,0);
+  if(['session','drill','game'].includes(name)){
+    setTimeout(()=>{recorderBeat(false);if(name==='game')checkStaleClock();},300);
+  }
 }
 function render(){
   const f={login:vLogin,teams:vTeams,team:vTeam,session:vSession,drill:vDrill,summary:vSummary,player:vPlayer,game:vGame,gsummary:vGameSummary}[V.name]||vTeams;
@@ -1555,7 +1688,7 @@ function vSession(){
   const s=sess();if(!s)return vTeam();if(isGame(s))return vGame();
   const segs=S.segments.filter(g=>g.session_id===s.id);
   const present=(s.attendance||[]).length;
-  return `<div class="small muted m-hide"><a href="#" onclick="go('team',{tab:'practices'});return false">${esc(team()?team().name:'Team')}</a> › ${fmtDate(s.date)}</div>
+  return recBanner()+`<div class="small muted m-hide"><a href="#" onclick="go('team',{tab:'practices'});return false">${esc(team()?team().name:'Team')}</a> › ${fmtDate(s.date)}</div>
     <div class="row"><h1 class="grow">${esc(s.title||'Practice')}</h1><span class="pill ${s.status==='open'?'':'gray'}">${s.status==='open'?'● Live':'Done'}</span></div>
     <div class="row" style="margin:8px 0">
       <button class="btn ghost sm" data-mgr onclick="attendanceSheet()">👥 Present: ${present}</button>
@@ -1705,7 +1838,7 @@ function vDrill(){
   const bottom=`<div class="sticky-bottom"><div class="in">
       ${g.ended?`<button class="btn ghost grow" onclick="reopenDrill()">Reopen drill</button><button class="btn grow" onclick="go('session')">Back</button>`
       :`<button class="btn ghost grow" onclick="undoLast()">↶ Undo last</button><button class="btn grow" onclick="endDrill()">✓ End drill</button>`}</div></div>`;
-  return head+(g.kind==='team'?teamDrillBody(g,d,feedHtml):indDrillBody(g,d,feedHtml))+bottom;
+  return recBanner()+head+(g.kind==='team'?teamDrillBody(g,d,feedHtml):indDrillBody(g,d,feedHtml))+bottom;
 }
 function teamDrillBody(g,d,feed){
   const w=g.ended?segWinner(g):null;const t=d.scoring&&d.scoring.target;

@@ -2855,6 +2855,12 @@ async function fetchCloud(){
   return d;
 }
 async function bootLoad(){
+  // offline protection: the service worker keeps this page and its libraries for opening with no
+  // signal, the outbox gets its backup copy back if localStorage lost it, and the browser is asked
+  // not to evict any of it
+  try{if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});}catch(e){}
+  try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist();}catch(e){}
+  await restoreOutbox();
   const cfg=getSupaCfg();
   if(cfg && window.supabase){
     try{
@@ -2862,6 +2868,13 @@ async function bootLoad(){
       installMailSignature();
       const fresh=await fetchCloud();
       SUPA_OK=true;
+      if(OUTBOX.length)setTimeout(drainOutbox,1200);
+      /* This device closed with changes the server never got (owner or coach): open THIS copy,
+         not the server's, and push it — otherwise reopening would quietly throw those edits away. */
+      if(OWNER_DIRTY){
+        const local=localData();
+        if(local&&local.customers&&local.customers.length){setTimeout(reconnect,2500);return local;}
+      }
       // scrub any older cache on this device that still holds everyone's passwords
       try{localStorage.setItem(DB_KEY,cacheJSON(fresh));}catch(e){}
       const empty=!fresh.customers.length && !fresh.sessions.length;
@@ -2932,6 +2945,9 @@ document.addEventListener('click',e=>{
 },true);
 async function pollSync(){
   if(!supa||!SUPA_OK||cloudTimer||pushing)return;              // skip if a local save/push is in flight
+  // unsent changes on this device: send them first, and never pull the server copy over them
+  if(OWNER_DIRTY){if(AUTH==='owner'||AUTH==='coach')reconnect();return;}
+  if(OUTBOX.length){drainOutbox();return;}
   if(pickerBusy())return;                                      // a photo picker is open — see above
   if($('#modal').classList.contains('show'))return;            // don't disrupt an open dialog
   let fresh; try{ fresh=await fetchCloud(); }catch(e){ return; }
@@ -3167,6 +3183,8 @@ function save(){
     finally{_autoExpBusy=false;}
   }
   try{localStorage.setItem(DB_KEY,cacheJSON(DB));}catch(e){}
+  // the owner's change exists only on this device until a push lands (see OWNER_DIRTY)
+  if((AUTH==='owner'||AUTH==='coach')&&supa&&(!SUPA_OK||navigator.onLine===false))setOwnerDirty(true);
   if(supa&&SUPA_OK){clearTimeout(cloudTimer);cloudTimer=setTimeout(()=>{cloudTimer=null;cloudPush();},500);} // reset the flag so polling resumes after the push
   return true;
 }
@@ -3242,10 +3260,71 @@ function stampLogin(role,id){
   pushRows(role==='client'?'customers':'coaches',[role==='client'?custRow(rec):coachRow(rec)]);
   logAct('login','',id,{role,id,name:rec.name});
 }
-/* targeted single-record upsert for client actions (never bulk) */
+/* ---- Offline protection -------------------------------------------------------------------------
+   Without a signal a change used to be sent once and then lost: a client's or coach's targeted
+   save failed silently, and the next refresh pulled the server copy over this device's edits.
+   • OUTBOX — every targeted save goes out in order; one that can't be sent (offline, network error)
+     waits here, in localStorage and a second copy in IndexedDB, and is retried until it lands.
+   • OWNER_DIRTY — the owner saved changes the server hasn't got. While set, refreshes never pull
+     the server copy over this device; on reopening, this device's copy is used and pushed.
+   • On reconnect (and every 20 s while anything waits) both are sent and polling resumes.      */
+const rxIdb={db:null,
+  open(){return this.db||(this.db=new Promise((res,rej)=>{try{const r=indexedDB.open('rx-main',1);
+    r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);}catch(e){rej(e);}}));},
+  async get(k){try{const d=await this.open();return await new Promise((res,rej)=>{const q=d.transaction('kv').objectStore('kv').get(k);q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error);});}catch(e){return undefined;}},
+  async set(k,v){try{const d=await this.open();await new Promise((res,rej)=>{const t=d.transaction('kv','readwrite');t.objectStore('kv').put(v,k);t.oncomplete=res;t.onerror=()=>rej(t.error);});}catch(e){}}};
+let OUTBOX=[];try{OUTBOX=JSON.parse(localStorage.getItem('rx_outbox')||'[]')||[];}catch(e){OUTBOX=[];}
+let OWNER_DIRTY=false;try{OWNER_DIRTY=/^(owner|coach)$/.test(localStorage.getItem('rx_dirty')||'');}catch(e){}
+function saveOutbox(){try{localStorage.setItem('rx_outbox',JSON.stringify(OUTBOX));}catch(e){}rxIdb.set('outbox',OUTBOX.slice());}
+function setOwnerDirty(v){if(OWNER_DIRTY===v)return;OWNER_DIRTY=v;try{v?localStorage.setItem('rx_dirty',AUTH==='coach'?'coach':'owner'):localStorage.removeItem('rx_dirty');}catch(e){}}
+const isNetErr=e=>{const m=String((e&&(e.message||e))||'');return navigator.onLine===false||/failed to fetch|networkerror|network request|load failed|timeout|fetch/i.test(m);};
+async function restoreOutbox(){
+  if(OUTBOX.length)return;
+  const q=await rxIdb.get('outbox');
+  if(Array.isArray(q)&&q.length){OUTBOX=q;saveOutbox();}
+}
+let draining=false;
+async function drainOutbox(){
+  if(draining||!OUTBOX.length||!supa||navigator.onLine===false)return;
+  draining=true;
+  try{
+    while(OUTBOX.length){
+      const it=OUTBOX[0];
+      let r;try{r=await supa.from(it.table).upsert(it.rows);}catch(e){r={error:e};}
+      if(r&&r.error){
+        if(isNetErr(r.error))break;               // still offline — keep it, try again later
+        noteSyncFail(it.table,r.error);           // a permanent refusal won't fix itself: report, move on
+      }
+      OUTBOX.shift();saveOutbox();
+    }
+  }finally{draining=false;}
+}
+let reconnecting=false;
+async function reconnect(){
+  if(reconnecting||!supa||navigator.onLine===false)return;
+  if(!OUTBOX.length&&!OWNER_DIRTY&&SUPA_OK)return;
+  reconnecting=true;
+  try{
+    try{const {error}=await supa.from('settings').select('id').limit(1);if(error&&isNetErr(error))return;}catch(e){return;}
+    const was=SUPA_OK;SUPA_OK=true;
+    const n=OUTBOX.length;await drainOutbox();
+    if((AUTH==='owner'||AUTH==='coach')&&OWNER_DIRTY)await cloudPush();
+    if((!was||n)&&!OUTBOX.length&&!OWNER_DIRTY)flash('Back online — changes saved to the cloud ☁️');
+    if(typeof pollSync==='function'&&!OUTBOX.length)pollSync();
+  }finally{reconnecting=false;}
+}
+window.addEventListener('online',()=>setTimeout(reconnect,800));
+setInterval(reconnect,20000);
+window.addEventListener('beforeunload',e=>{if(OUTBOX.length||(OWNER_DIRTY&&(AUTH==='owner'||AUTH==='coach'))){e.preventDefault();e.returnValue='';}});
+
+/* targeted single-record upsert for client actions (never bulk) — queued when it can't be sent */
 function pushRows(table,rows){
-  if(!(supa&&SUPA_OK)||!rows||!rows.length)return;
-  supa.from(table).upsert(rows).then(r=>{if(r&&r.error)noteSyncFail(table,r.error);},e=>noteSyncFail(table,e));
+  if(!supa||!rows||!rows.length)return;
+  if(!SUPA_OK||navigator.onLine===false||OUTBOX.length){   // keep order: never jump ahead of waiting saves
+    OUTBOX.push({table,rows});saveOutbox();if(SUPA_OK)drainOutbox();return;}
+  supa.from(table).upsert(rows).then(r=>{
+    if(r&&r.error){if(isNetErr(r.error)){OUTBOX.push({table,rows});saveOutbox();}else noteSyncFail(table,r.error);}
+  },e=>{OUTBOX.push({table,rows});saveOutbox();});
 }
 /* A targeted pushRows failure used to raise one flash and disappear. That is invisible where it
    matters most: a public registrant is NOT signed in, so cloudPush() deliberately refuses to run
@@ -3263,15 +3342,18 @@ function noteSyncFail(table,err){
 /* Same upsert, but await it and say whether it landed. Used where creating the second row only
    makes sense if the first one saved. */
 async function pushRowsNow(table,rows){
-  if(!(supa&&SUPA_OK))return true;                 // offline/local-only mode: nothing to verify
+  if(!supa)return true;                            // local-only mode: nothing to verify
   if(!rows||!rows.length)return true;
+  // No connection: keep it in the outbox (in order) instead of reporting a save that never happened.
+  const hold=()=>{OUTBOX.push({table,rows});saveOutbox();flash(t('No connection — saved on this phone. It will send by itself when you are back online.'));return true;};
+  if(!SUPA_OK||navigator.onLine===false||OUTBOX.length){const ok=hold();if(SUPA_OK)drainOutbox();return ok;}
   try{
     const r=await supa.from(table).upsert(rows);
-    if(r&&r.error){ noteSyncFail(table,r.error); return false; }
+    if(r&&r.error){ if(isNetErr(r.error))return hold(); noteSyncFail(table,r.error); return false; }
     delete syncFails[table];
     try{localStorage.setItem('rx_syncfails',JSON.stringify(syncFails));}catch(e){}
     return true;
-  }catch(e){ noteSyncFail(table,e); return false; }
+  }catch(e){ if(isNetErr(e))return hold(); noteSyncFail(table,e); return false; }
 }
 /* ---- What this device has seen the server holding ----------------------------------------------
    The owner's sync used to make the server look exactly like this browser tab: upsert every local
@@ -3387,6 +3469,8 @@ let syncFails={};
 try{ syncFails=JSON.parse(localStorage.getItem('rx_syncfails')||'{}')||{}; }catch(e){ syncFails={}; }
 async function cloudPush(){
   if(!supa||!SUPA_OK)return;
+  // no signal: nothing can land — keep this device's copy authoritative until it can (OWNER_DIRTY)
+  if((AUTH==='owner'||AUTH==='coach')&&navigator.onLine===false){setOwnerDirty(true);return;}
   pushing=true;
   try{
     // Clients only write their OWN sessions (no deletes, never settings/customers/etc.)
@@ -3414,6 +3498,7 @@ async function cloudPush(){
       const avids=av.map(a=>a.id);
       if(avids.length){await supa.from('availability').delete().eq('coach_id',coachAs).not('id','in','('+avids.map(x=>'"'+x+'"').join(',')+')');}
       else{await supa.from('availability').delete().eq('coach_id',coachAs);}
+      setOwnerDirty(false);                    // everything this coach holds is on the server now
       return;
     }
     // Each table syncs independently so one schema gap (e.g. a column you haven't
@@ -3456,8 +3541,11 @@ async function cloudPush(){
     fails.forEach(n=>{});                       // keep syncFails as written above
     Object.keys(syncFails).forEach(n=>{ if(fails.indexOf(n)<0)delete syncFails[n]; });  // cleared on success
     try{localStorage.setItem('rx_syncfails',JSON.stringify(syncFails));}catch(e){}
+    // only a network failure keeps this device authoritative; a table the database refuses
+    // (schema gap) is shown in Admin and must not freeze refreshes forever
+    setOwnerDirty(fails.some(n=>isNetErr(syncFails[n])));
     if(fails.length)flash('⚠ '+fails.length+' table(s) failed to save to the cloud — see Admin: '+fails.join(', '),true);
-  }catch(e){flash('Cloud save failed — saved on this device',true);}
+  }catch(e){if(isNetErr(e))setOwnerDirty(true);flash('Cloud save failed — saved on this device',true);}
   finally{pushing=false;}
 }
 
@@ -6185,6 +6273,7 @@ async function ownerLogin(){
   try{ await fetchOwnerPwds(); applyPwds(DB); }catch(e){ console.warn('owner passwords:',e&&e.message); }
   AUTH='owner';ROLE='owner';mgCoach='all';TAB='booking';
   $('#login').classList.remove('show');closeAuth();renderWhoami();switchTab();startPolling();enterApp();
+  if(OWNER_DIRTY)setTimeout(reconnect,800);   // changes left on this device from an earlier visit
 }
 async function clientLoginPick(){
   if(loginBusy)return;
@@ -6543,8 +6632,15 @@ $('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal();}
    does, and several entries below exist because a bug was found in production. When you ship a
    change, add an entry here rather than relying on memory.
    ============================================================================ */
-const BUILD='2026-12-21 13:00 UTC';
+const BUILD='2026-12-21 18:00 UTC';
 const CHANGELOG=[
+ {v:'6.26', d:'2026-12-21', t:'Nothing is lost without a signal', items:[
+   '<b>Both apps open with no signal</b>: RX.TRAINING and Team Master keep a copy of their pages on the phone, so a gym with no signal still opens the app. Team Master also keeps the last team, roster, practices and games it saw, so you can keep recording offline.',
+   '<b>Unsent changes live in two places on the device</b> (local storage and IndexedDB), and the browser is asked to keep that storage. They send in order the moment the connection is back, with a check every 20 seconds as well. Closing the page with unsent changes now asks first.',
+   '<b>RX.TRAINING</b>: client saves made without a connection wait in an outbox instead of failing. Owner or coach edits made offline are flagged, and the next refresh will not overwrite them: they upload first. A public event registration made without a connection is now kept and sent later (before, it said “saved” and was lost).',
+   '<b>Team Master</b>: the sync badge opens a panel with the number waiting, the last sync time, Send now, and Download / Load backup (a file copy of unsent entries). <b>Fix:</b> entries made by a signed-in coach or manager were kept on the device and never sent; they now sync like the owner’s.',
+   '<b>Game clock left running</b>: if Team Master was closed during a live game with the clock running, reopening it offers to stop the clock at the moment the page closed, so minutes are not over-counted.',
+   '<b>One recorder at a time</b>: a practice or game being recorded on another device shows a warning with “Take over”, so plays are not counted twice.']},
  {v:'6.25', d:'2026-12-21', t:'Team Master on the front page', items:[
    '<b>🏀 Team Master is now one tap away for everyone</b>: in the home page’s top bar (and the phone’s jump rail), and at the bottom of the sign-in card as “School or club team? Open Team Master”.',
    '<b>It opens the right sign-in for the account</b>: the owner button goes to the Owner sign-in (or straight in when already signed in), a coach’s button to Coach / manager, and an invite link to Join with a code. Coaches signed in to RX.TRAINING now see the button in their top bar too.']},

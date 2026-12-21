@@ -1,7 +1,51 @@
-/* RX.TRAINING service worker — Web Push + app icon badge.
-   Deploy at the site root so its scope covers the whole app. */
-self.addEventListener('install', e => self.skipWaiting());
-self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
+/* RX.TRAINING service worker — Web Push + app icon badge + offline pages.
+   Deploy at the site root so its scope covers the whole app.
+
+   Offline: the two app pages (RX.TRAINING at / and Team Master at /team), their icons and the
+   libraries they load are kept in a cache. Pages are network-first — a fresh copy whenever the
+   network answers within a few seconds, the cached copy when it doesn't (no signal in a gym, or a
+   signal too weak to use). Data never goes through here: database calls go straight to Supabase
+   and each app keeps its own unsent changes on the device. */
+const OFFLINE_CACHE = 'rx-offline-v1';
+const PAGES = { '/': '/', '/index.html': '/', '/team': '/team', '/team.html': '/team' };
+const ASSETS = ['/favicon-64.png', '/icon-192.png', '/icon-512.png', '/manifest.json'];
+const LIBS = [/^https:\/\/cdn\.jsdelivr\.net\/npm\/@supabase\/supabase-js/, /^https:\/\/cdnjs\.cloudflare\.com\/ajax\/libs\/xlsx\//];
+
+self.addEventListener('install', e => {
+  self.skipWaiting();
+  e.waitUntil(caches.open(OFFLINE_CACHE).then(c => c.addAll(['/team', ...ASSETS]).catch(() => {})));
+});
+self.addEventListener('activate', e => e.waitUntil((async () => {
+  for (const k of await caches.keys()) if (k.startsWith('rx-offline-') && k !== OFFLINE_CACHE) await caches.delete(k);
+  await self.clients.claim();
+})()));
+
+const withTimeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('slow')), ms))]);
+async function networkFirst(req, key, ms) {
+  const cache = await caches.open(OFFLINE_CACHE);
+  try {
+    const res = await withTimeout(fetch(req), ms);
+    if (res && (res.ok || res.type === 'opaque')) cache.put(key, res.clone());
+    return res;
+  } catch (err) {
+    const hit = await cache.match(key);
+    if (hit) return hit;
+    throw err;
+  }
+}
+self.addEventListener('fetch', e => {
+  const req = e.request;
+  if (req.method !== 'GET') return;
+  const u = new URL(req.url);
+  if (u.origin === self.location.origin) {
+    if (PAGES[u.pathname] && (req.mode === 'navigate' || req.destination === 'document')) {
+      e.respondWith(networkFirst(req, PAGES[u.pathname], 4000)); return;
+    }
+    if (ASSETS.includes(u.pathname)) { e.respondWith(networkFirst(req, u.pathname, 3000)); return; }
+    return;                                   // everything else (api/media, uploads…) untouched
+  }
+  if (LIBS.some(r => r.test(req.url))) e.respondWith(networkFirst(req, req.url, 4000));
+});
 
 self.addEventListener('push', event => {
   let data = {};
