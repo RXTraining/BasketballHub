@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Team Master — Introduction · RX.TRAINING</title>
+<link rel="icon" href="/favicon-64.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oswald:wght@400..700&family=Public+Sans:wght@400;600;700&display=swap">
+<link rel="stylesheet" href="guides.css">
+<style>
+/* The deck's own styles, copied from the slide deck (each slide is a 1920×1080 canvas, scaled to fit). */
+:root{
+  --dark:#14210E; --dark2:#1F3016; --light:#F6FAF1; --light2:#E9F2DE; --card:#FCFEF9;
+  --ink:#14210E; --muted:#4A5A40; --line:#D2E1C0; --accent:#4D8000; --volt:#C8FF2E; --onDark:#E6F0DA; --onDarkMuted:#B9CCA6;
+}
+section{padding:128px;box-sizing:border-box;background:var(--light);color:var(--ink);
+  font-family:'Public Sans',Arial,sans-serif;display:flex;flex-direction:column}
+section.alt{background:var(--light2)}
+section.dark{background:var(--dark);color:var(--onDark)}
+h1,h2,h3{font-family:'Oswald',Arial,sans-serif;font-weight:600;margin:0;color:var(--ink)}
+.dark h1,.dark h2,.dark h3{color:var(--onDark)}
+h2{font-size:72px;line-height:1.08;margin:0 0 56px}
+p{font-size:32px;line-height:1.4;margin:0}
+.eyebrow{font-size:28px;font-weight:700;letter-spacing:4px;text-transform:uppercase;color:var(--accent);margin:0 0 20px}
+.dark .eyebrow{color:var(--volt)}
+
+/* cover and close */
+.cover{justify-content:center}
+.cover .title{font-size:200px;line-height:1;margin:0 0 40px;color:var(--volt);font-weight:700;letter-spacing:2px}
+.cover .sub{font-size:44px;line-height:1.35;color:var(--onDark);width:1300px}
+.cover .url{margin-top:64px;font-size:36px;font-weight:700;color:var(--volt)}
+
+/* card rows */
+.cols{display:grid;grid-template-columns:repeat(3,1fr);gap:40px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:32px}
+.card{background:var(--card);border:2px solid var(--line);border-radius:24px;padding:44px;box-sizing:border-box}
+.card h3{font-size:48px;line-height:1.1;margin:0 0 20px}
+.card .body{font-size:30px;line-height:1.4;color:var(--muted)}
+.card .step{font-family:'Oswald',Arial,sans-serif;font-size:96px;font-weight:700;line-height:1;color:var(--accent);margin:0 0 20px}
+.dark .card{background:var(--dark2);border-color:#3A5229}
+.dark .card h3{color:var(--onDark)}
+.dark .card .body{color:var(--onDarkMuted)}
+.dark .card .step{color:var(--volt)}
+
+/* text + phone screenshot */
+.split{display:flex;gap:96px;align-items:flex-start}
+.split .text{flex:1}
+.points{margin:0;padding:0 0 0 36px;font-size:32px;line-height:1.4;color:var(--ink)}
+.points li{margin:0 0 22px}
+.phone{width:360px;height:780px;object-fit:cover;border-radius:36px;border:6px solid var(--dark);box-shadow:0 24px 60px rgba(20,33,14,.25)}
+.shot{border-radius:20px;border:2px solid var(--line);box-shadow:0 18px 48px rgba(20,33,14,.18)}
+.note{font-size:24px;color:var(--muted);margin-top:24px}
+
+/* tables */
+table.t{width:100%;font-size:28px;color:var(--ink)}
+table.t th{color:var(--accent);font-weight:700;text-align:left}
+table.t td{text-align:left}
+table.t .c{text-align:center}
+
+/* camera flow */
+.flow{display:flex;align-items:center;gap:0}
+.flow .card{width:440px;align-self:stretch}
+.flow x-connector{width:72px;color:var(--accent);border-width:4px;align-self:center}
+
+/* getting started */
+.steps{display:flex;flex-direction:column;gap:28px}
+.stepRow{display:flex;gap:40px;align-items:center;background:var(--card);border:2px solid var(--line);border-radius:24px;padding:32px 44px}
+.stepRow .n{font-family:'Oswald',Arial,sans-serif;font-size:72px;font-weight:700;color:var(--accent);width:72px;line-height:1}
+.stepRow .what{font-size:34px;line-height:1.35}
+
+/* page around the slides */
+body{background:#e9efe2}
+.deck{max-width:1100px;margin:0 auto;padding:16px 12px 60px;display:flex;flex-direction:column;gap:18px}
+.deck h1.pt{font:700 26px/1.2 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;margin:4px 4px 0}
+.deck .hint{font:14px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;color:#5f6e57;margin:0 4px}
+.sl{position:relative;width:100%;aspect-ratio:16/9;overflow:hidden;border-radius:14px;box-shadow:0 10px 30px rgba(20,33,14,.18);background:#14210E}
+.sl>section{position:absolute;left:0;top:0;width:1920px;height:1080px;transform-origin:0 0}
+.sl aside{display:none}
+body.notes .sl{overflow:visible;aspect-ratio:auto;height:auto}
+body.notes .sl>section{position:relative}
+.note-box{display:none;font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;background:#fff;border:1px solid #dde9cf;border-radius:12px;padding:10px 14px;color:#131a10}
+body.notes .note-box{display:block}
+x-connector{display:block;position:relative;height:0;border-top:4px solid currentColor}
+x-connector::after{content:"";position:absolute;right:-2px;top:-12px;border:10px solid transparent;border-left:16px solid currentColor;border-right:0}
+.tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.tools button{font:700 14px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;border:1px solid #dde9cf;background:#fff;border-radius:10px;padding:8px 12px;cursor:pointer}
+.full{position:fixed;inset:0;background:#000;z-index:50;display:none;align-items:center;justify-content:center}
+.full.on{display:flex}
+.full .sl{box-shadow:none;border-radius:0}
+.full .nav{position:fixed;bottom:12px;left:50%;transform:translateX(-50%);color:#cfd8c8;font:13px -apple-system,sans-serif;opacity:.8}
+</style>
+</head><body>
+<header class="gtop"><a class="back" href="/team">← Team Master</a><span class="sp"></span><a href="/guides/user-guide.html">User Guide</a><a href="/guides/story.html">Story</a></header>
+<main class="deck" id="deck">
+<h1 class="pt">Team Master — Introduction</h1>
+<div class="tools"><button onclick="present(0)">▶ Present</button><button onclick="document.body.classList.toggle('notes');fit()">Speaker notes</button>
+<span class="hint">Present full screen; use ← → or tap the sides to move.</span></div>
+<div class="sl" id="slide-1"><section id="cover" class="dark cover">
+<p class="eyebrow">RX.TRAINING</p>
+<h1 class="title">Team Master</h1>
+<p class="sub">Record every practice and game, rate every player, and choose better lineups — from a phone at courtside.</p>
+<p class="url">rxtraining.org/team</p>
+<aside>Team Master is the team-running part of RX.TRAINING. It started from a simple need: our team manager keeps score in drills and stats in practice, and the coach wants those numbers to mean something across a season. Today we’ll see what it records, how it rates players, and how it helps at the bench during games.</aside>
+</section></div>
+<div class="sl" id="slide-2"><section id="problem">
+<p class="eyebrow">The gap</p>
+<h2>Coaches decide on memory</h2>
+<div class="cols">
+<div class="card"><h3>Scores on paper</h3><p class="body">The team manager tallies drills on a clipboard, and the numbers are gone by the next practice.</p></div>
+<div class="card"><h3>No season view</h3><p class="body">Who improved, who wins drills, who rebounds — it lives in the coach’s head, not in a record.</p></div>
+<div class="card"><h3>Hunches at the bench</h3><p class="body">Substitutions and lineups are called in the moment, without the numbers behind them.</p></div>
+</div>
+<aside>Every team already produces this information in practice — someone keeps score in drills, someone counts rebounds. It just isn’t captured in a way that adds up. Team Master captures it once and turns it into a season record.</aside>
+</section></div>
+<div class="sl" id="slide-3"><section id="system" class="dark">
+<p class="eyebrow">How it works</p>
+<h2>Record. Rate. Recommend.</h2>
+<div class="cols">
+<div class="card"><p class="step">01</p><h3>Record</h3><p class="body">Every drill score, shot, rebound, foul and substitution, tapped in at courtside — even on bad gym wifi.</p></div>
+<div class="card"><p class="step">02</p><h3>Rate</h3><p class="body">Seven skills per player, where 50 is the team average, updated after every practice.</p></div>
+<div class="card"><p class="step">03</p><h3>Recommend</h3><p class="body">Even practice squads, the best starting five, and substitutions with a reason.</p></div>
+</div>
+<aside>This is the whole idea in three steps. Everything recorded is a single entry — who did what, when. The ratings and the suggestions are calculated from those entries, so fixing a mistake fixes every number that depends on it.</aside>
+</section></div>
+<div class="sl" id="slide-4"><section id="practice">
+<div class="split">
+<div class="text">
+<p class="eyebrow">Practice</p>
+<h2>Two taps per play</h2>
+<ul class="points">
+<li>Mark who is present and split into even squads</li>
+<li>Team drills: +1 / +2 / +3 per squad, or tap a player, then the play</li>
+<li>Individual drills: makes out of attempts, a count, or a 1–5 rating</li>
+<li>Undo the last entry, or any entry in the log</li>
+<li>Saves on the phone first, syncs when wifi returns</li>
+<li>Summary: every drill result, a box score, drill wins and losses</li>
+</ul>
+</div>
+<img class="phone" src="img/practice.jpg" alt="Team Master on a phone during a 3-on-3 drill: Blue 2, White 3, with jersey buttons for each squad and stat buttons below">
+</div>
+<aside>This is the live drill screen your team manager uses. The squad scores sit at the top with big plus buttons. Below, every player’s jersey is a button: tap the player, then what they did. A made shot also counts for that player’s squad, so the scoreboard and the box score always agree.</aside>
+</section></div>
+<div class="sl" id="slide-5"><section id="ratings" class="alt">
+<div class="split" style="gap:72px">
+<div class="text">
+<p class="eyebrow">Ratings</p>
+<h2>50 is the team average</h2>
+<ul class="points">
+<li>Seven skills: shooting, scoring, rebounding, playmaking, defense, winning, coach rating</li>
+<li>Rates, not totals, so attendance alone never inflates a rating</li>
+<li>Recent practices count more; one lucky drill never crowns a shooter</li>
+<li>The coach sets how much each skill counts</li>
+</ul>
+</div>
+<img class="shot" src="img/ratings.png" alt="Team Master ratings table for the demo team: twelve players ranked by overall rating, with seven skill columns shaded darker for higher scores" style="width:860px;height:657px;object-fit:contain;background:#FCFEF9">
+</div>
+<aside>This is the Ratings tab for our demo team, with made-up players. Each column is a skill, and darker cells are stronger. The Winning column is the interesting one: it comes from who is on the squad that wins team drills, adjusted for how strong the other squad was — so it credits players who make their team better even when it never shows in the box score.</aside>
+</section></div>
+<div class="sl" id="slide-6"><section id="game">
+<div class="split">
+<div class="text">
+<p class="eyebrow">Game mode</p>
+<h2>The bench sees what the stat sheet misses</h2>
+<ul class="points">
+<li>Game clock, score by period, team fouls and the bonus</li>
+<li>Each player on the floor shows fouls, plus/minus and minutes since a rest</li>
+<li>Substitute with two taps: who comes off, who goes on</li>
+<li>Box score with minutes, +/− and every five-player lineup</li>
+<li>Best starting five suggested from practice ratings</li>
+</ul>
+</div>
+<img class="phone" src="img/game.jpg" alt="Team Master game screen during the first quarter: score 5 to 10, game clock, and a Suggestions panel recommending substitutions with a Do it button each">
+</div>
+<aside>During a game the manager runs the clock and taps plays, and the app keeps track of who is on the floor and for how long. Minutes only count while the clock runs, so they match real playing time. Plus/minus is the score while each player was on the floor — the simplest measure of who helps the team.</aside>
+</section></div>
+<div class="sl" id="slide-7"><section id="suggestions" class="alt">
+<p class="eyebrow">Suggestions</p>
+<h2>Every suggestion says why</h2>
+<table class="t">
+<tr><th style="width:26%">Suggestion</th><th>When it appears</th></tr>
+<tr><td><b>Must sit</b></td><td>A player reaches the foul-out count</td></tr>
+<tr><td><b>Foul trouble</b></td><td>2 fouls in the first half, 3 in the third quarter, 4 late</td></tr>
+<tr><td><b>Rest</b></td><td>The two players longest on the floor without a break</td></tr>
+<tr><td><b>Keep in / cold</b></td><td>3 of the last 4 shots made, or the last 4 missed</td></tr>
+<tr><td><b>Losing lineup</b></td><td>The current five is −6 or worse over 2+ minutes</td></tr>
+<tr><td><b>Timeout</b></td><td>The opponent is on an 8–0 run</td></tr>
+<tr><td><b>Bench minutes</b></td><td>Up 20+ late, with players who have not played</td></tr>
+</table>
+<p class="note">Each substitution names who should come in — same position first, then rating, rest and fouls — and one tap makes it.</p>
+<aside>These are simple, explainable rules, on purpose. The coach stays in charge: a suggestion is a prompt with its reason attached, and the coach can follow it with one tap or ignore it. As more games are recorded, these rules can be tuned to what this coach actually values.</aside>
+</section></div>
+<div class="sl" id="slide-8"><section id="video" class="dark">
+<p class="eyebrow">Game video</p>
+<h2>Every play opens at its moment in the video</h2>
+<div class="cols">
+<div class="card"><p class="step">1</p><h3>Film</h3><p class="body">One camera high up at half court records the whole game. A GoPro on a tripod is enough.</p></div>
+<div class="card"><p class="step">2</p><h3>Link</h3><p class="body">Paste a YouTube link or choose the camera files. Team Master lines the video up from the camera’s own clock.</p></div>
+<div class="card"><p class="step">3</p><h3>Watch</h3><p class="body">Tap ▶ on any play and it starts six seconds before. Filter by scoring, defense, turnovers or one player.</p></div>
+</div>
+<p class="note" style="margin-top:48px;color:var(--onDarkMuted)">Team Master stores no video: it stays on YouTube or the team’s own device. Every player’s page links to their plays.</p>
+<aside>This is the step between hand recording and a full camera system. The manager records the game as usual, someone films it with any camera, and afterwards the two are joined: every entry the manager tapped becomes a link into the video. A player can watch all of their own steals or turnovers in a minute instead of scrubbing through a whole game. If the line-up is a few seconds off, pausing on one play and tapping the pin fixes it for every play.</aside>
+</section></div>
+<div class="sl" id="slide-9"><section id="roles">
+<p class="eyebrow">Who uses it</p>
+<h2>Each person sees only their team</h2>
+<table class="t">
+<tr><th style="width:40%">What they can do</th><th class="c">Player</th><th class="c">Team Manager</th><th class="c">Coach</th><th class="c">Owner</th></tr>
+<tr><td>See practices, games, ratings, player pages</td><td class="c">Yes</td><td class="c">Yes</td><td class="c">Yes</td><td class="c">Yes</td></tr>
+<tr><td>Record practices and games</td><td class="c">—</td><td class="c">Yes</td><td class="c">Yes</td><td class="c">Yes</td></tr>
+<tr><td>Confirm camera events</td><td class="c">—</td><td class="c">Yes</td><td class="c">Yes</td><td class="c">Yes</td></tr>
+<tr><td>Edit roster, drills, rating weights</td><td class="c">—</td><td class="c">—</td><td class="c">Yes</td><td class="c">Yes</td></tr>
+<tr><td>Add camera systems</td><td class="c">—</td><td class="c">—</td><td class="c">Yes</td><td class="c">Yes</td></tr>
+<tr><td>Invite people, create teams</td><td class="c">—</td><td class="c">—</td><td class="c">—</td><td class="c">Yes</td></tr>
+</table>
+<p class="note">Players join with view-only access. Every role is enforced by the database, not just hidden on screen.</p>
+<aside>Access is by invitation. The owner creates a one-time code for each person with their role, and can change the role or remove them at any time. A player sees the team’s practices, games and ratings but cannot change anything. One school can run several teams, and several schools can sit in one league.</aside>
+</section></div>
+<div class="sl" id="slide-10"><section id="cameras" class="alt">
+<p class="eyebrow">Ready for cameras</p>
+<h2>A camera can feed it — a person still confirms</h2>
+<div class="flow">
+<div class="card"><h3>Camera system</h3><p class="body">Sends shots, rebounds and steals with its own key, matched to players by jersey.</p></div>
+<x-connector head="end"></x-connector>
+<div class="card"><h3>Review queue</h3><p class="body">Each event waits on the open practice or game until someone accepts or rejects it.</p></div>
+<x-connector head="end"></x-connector>
+<div class="card"><h3>Stats</h3><p class="body">Only accepted events reach scores, box scores and ratings.</p></div>
+</div>
+<p class="note" style="margin-top:48px">Today the team manager records by hand; when a camera is added, the same screens and numbers keep working.</p>
+<aside>We designed Team Master so a sports camera can plug in later without changing anything else. A camera sends the same kind of entries the manager taps in today. Because a camera can be wrong, its entries wait for a person to confirm them, so a bad call never reaches the stats.</aside>
+</section></div>
+<div class="sl" id="slide-11"><section id="start">
+<p class="eyebrow">Getting started</p>
+<h2>Three steps to the first practice</h2>
+<div class="steps">
+<div class="stepRow"><p class="n">1</p><p class="what"><b>Owner</b> creates the team, pastes the roster and sends invite codes from the People tab.</p></div>
+<div class="stepRow"><p class="n">2</p><p class="what"><b>Coach and team manager</b> open the invite link on their phones and create an account.</p></div>
+<div class="stepRow"><p class="n">3</p><p class="what"><b>At practice</b>, the manager starts a practice, runs drills and taps the plays; the coach reads the summary afterwards.</p></div>
+</div>
+<aside>Setup takes a few minutes. The team starts with eight standard drills the coach can edit. After the first two or three practices the ratings start to settle, and by then the balanced squads and best-five suggestions become genuinely useful.</aside>
+</section></div>
+<div class="sl" id="slide-12"><section id="close" class="dark cover">
+<p class="eyebrow">Team Master by RX.TRAINING</p>
+<h1 class="title" style="font-size:150px">Start at practice this week</h1>
+<p class="sub">Open rxtraining.org/team and sign in with your invite code.</p>
+<aside>Thank you. The fastest way to see it is to use it at one practice: the manager records, the coach looks at the summary afterwards, and we decide together what to measure next.</aside>
+</section></div>
+
+</main>
+<div class="full" id="full" onclick="tapNav(event)"><div class="sl" id="fullSlide"></div><div class="nav" id="fullNav"></div></div>
+<script>
+const slides=[...document.querySelectorAll('#deck > .sl')];
+slides.forEach(s=>{const a=s.querySelector('aside');if(a){const d=document.createElement('div');d.className='note-box';d.textContent=a.textContent;s.after(d);}});
+function scaleIn(box){const sec=box.querySelector('section');if(!sec)return;
+  const w=box.clientWidth;if(document.body.classList.contains('notes')&&!box.closest('.full')){sec.style.transform='';box.style.height='';
+    sec.style.transform=`scale(${w/1920})`;box.style.height=(1080*w/1920)+'px';return;}
+  box.style.height='';sec.style.transform=`scale(${w/1920})`;}
+function fit(){slides.forEach(scaleIn);if(cur>=0)fitFull();}
+let cur=-1;
+function fitFull(){const b=document.getElementById('fullSlide');const r=Math.min(innerWidth/1920,innerHeight/1080);
+  b.style.width=(1920*r)+'px';b.style.height=(1080*r)+'px';scaleIn(b);}
+function present(i){cur=Math.max(0,Math.min(slides.length-1,i));const f=document.getElementById('full');
+  document.getElementById('fullSlide').innerHTML=slides[cur].innerHTML;f.classList.add('on');fitFull();
+  document.getElementById('fullNav').textContent=(cur+1)+' / '+slides.length+' · Esc to close';
+  if(f.requestFullscreen&&!document.fullscreenElement)f.requestFullscreen().catch(()=>{});}
+function closeFull(){cur=-1;document.getElementById('full').classList.remove('on');if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});}
+function tapNav(e){present(cur+(e.clientX<innerWidth/3?-1:1));}
+addEventListener('keydown',e=>{if(cur<0)return;if(e.key==='Escape')closeFull();
+  else if(['ArrowRight','PageDown',' '].includes(e.key)){e.preventDefault();present(cur+1);}else if(['ArrowLeft','PageUp'].includes(e.key))present(cur-1);});
+document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&cur>=0)closeFull();});
+addEventListener('resize',fit);fit();
+if(/^#slide-\d+$/.test(location.hash))setTimeout(()=>document.querySelector(location.hash)?.scrollIntoView(),60);
+</script>
+</body></html>

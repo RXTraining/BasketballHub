@@ -42,9 +42,11 @@ self.addEventListener('fetch', e => {
       e.respondWith(networkFirst(req, PAGES[u.pathname], 4000)); return;
     }
     if (ASSETS.includes(u.pathname)) { e.respondWith(networkFirst(req, u.pathname, 3000)); return; }
+    // Team Master guides: kept once read, so they open in a gym with no signal too
+    if (u.pathname.startsWith('/guides/')) { e.respondWith(networkFirst(req, u.pathname, 4000)); return; }
     return;                                   // everything else (api/media, uploads…) untouched
   }
-  if (LIBS.some(r => r.test(req.url))) e.respondWith(networkFirst(req, req.url, 4000));
+  if (LIBS.some(r => r.test(req.url)) || /^https:\/\/fonts\.(googleapis|gstatic)\.com\//.test(req.url)) e.respondWith(networkFirst(req, req.url, 4000));
 });
 
 self.addEventListener('push', event => {

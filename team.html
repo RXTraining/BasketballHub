@@ -1426,12 +1426,12 @@ setInterval(()=>{
 
 /* =============================================================================================
    HELP & GUIDES — the User Guide, the story and the slides, ordered and explained for each role.
-   The links are Claude artifacts: they open for anyone the owner has shared them with.
+   The guides are pages on this site (/guides/), so they open for everyone and work offline once seen.
    ============================================================================================= */
 const GUIDES={
-  guide:{icon:'📘',t:'User Guide',d:'Every screen, step by step, for each role.',url:'https://claude.ai/artifact/JMdbBjNprEpSbD1CyfosF4'},
-  story:{icon:'📖',t:'A Week with Team Master',d:'The journey: one week with a team, from Monday practice to Friday’s game, every feature in use.',url:'https://claude.ai/artifact/R4uKAHhh9ix2cazzWUuqrT'},
-  deck:{icon:'🎞',t:'Introduction slides',d:'A short overview to show a coach, a school or parents.',url:'https://claude.ai/artifact/9fRA9bmxaFLMZessFrnCqi'}
+  guide:{icon:'📘',t:'User Guide',d:'Every screen, step by step, for each role.',url:'/guides/user-guide.html'},
+  story:{icon:'📖',t:'A Week with Team Master',d:'The journey: one week with a team, from Monday practice to Friday’s game, every feature in use.',url:'/guides/story.html'},
+  deck:{icon:'🎞',t:'Introduction slides',d:'A short overview to show a coach, a school or parents.',url:'/guides/slides.html'}
 };
 const HELP={
   viewer:{label:'Player',
@@ -1439,7 +1439,7 @@ const HELP={
       'Ratings: 50 is the team average, and about 15 points is a clear step above or below it.',
       'Game video: on a game’s box score tap <b>Watch plays</b>, or <b>▶ Plays</b> on your player page, to see only your plays.',
       'You can look at everything but not change it. The team manager and coach do the recording.'],
-    read:['Players: what you can see','Team Manager: game video (the Watch plays part)'],
+    read:['Players: what you can see','Team Manager: game video'],
     links:['guide','story','deck']},
   manager:{label:'Team Manager',
     tips:['Add Team Master to your phone’s home screen and open it once with a signal before going to the gym.',
@@ -1460,7 +1460,7 @@ const HELP={
   owner:{label:'Owner',
     tips:['Create the team with <b>+ New team</b>, then paste the roster.',
       'Open the team, then <b>👥 People → + Invite someone</b>: one code per coach, manager and player, each with its role.',
-      'Share the three guides below with your team in Claude (open each one, then Share), so the links open for them.',
+      'Send new people the guides below: they open for anyone, signed in or not.',
       'You see every league, school and team. Coaches and managers see only their own.'],
     read:['Owner: teams and invites','Roles at a glance','Getting started'],
     links:['deck','guide','story']}
@@ -1479,10 +1479,10 @@ function helpSheet(role){
     <div class="panel" style="border-left:5px solid var(--accent2)"><b>Start here as ${/^[AEIOU]/.test(h.label)?'an':'a'} ${h.label}</b>
       <ol style="margin:8px 0 0;padding-left:20px">${h.tips.map(x=>`<li style="margin:6px 0">${x}</li>`).join('')}</ol></div>
     <div class="small muted" style="font-weight:800;margin:12px 0 4px">In the User Guide, read</div>
-    <div class="row" style="flex-wrap:wrap;gap:6px">${h.read.map(x=>`<span class="pill gray">${esc(x)}</span>`).join('')}</div>
-    <div class="list" style="margin-top:14px">${h.links.map(k=>{const g=GUIDES[k];return `<a class="item" href="${g.url}" target="_blank" rel="noopener" style="color:inherit">
-      <div style="font-size:22px">${g.icon}</div><div class="grow"><b>${esc(g.t)}</b><div class="small muted">${esc(g.d)}</div></div><span class="small" style="font-weight:800">Open ↗</span></a>`;}).join('')}</div>
-    ${MODE==='owner'?'<p class="small muted">These open in Claude for anyone you have shared them with. To share one, open it and use Share.</p>':'<p class="small muted">If a guide does not open, ask the owner to share it with you.</p>'}
+    <div class="row" style="flex-wrap:wrap;gap:6px">${h.read.map(x=>`<a class="pill gray" href="/guides/user-guide.html#${x.toLowerCase().replace(/[^a-z0-9 -]/g,'').trim().replace(/\s+/g,'-')}">${esc(x)}</a>`).join('')}</div>
+    <div class="list" style="margin-top:14px">${h.links.map(k=>{const g=GUIDES[k];return `<a class="item" href="${g.url}" style="color:inherit">
+      <div style="font-size:22px">${g.icon}</div><div class="grow"><b>${esc(g.t)}</b><div class="small muted">${esc(g.d)}</div></div><span class="small" style="font-weight:800">Open ›</span></a>`;}).join('')}</div>
+    <p class="small muted">The guides open here on rxtraining.org; tap ← Team Master at the top to come back.</p>
     <button class="btn ghost wide" style="margin-top:8px" onclick="closeSheet()">Close</button>`);
 }
 
