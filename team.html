@@ -211,6 +211,21 @@ a{color:var(--accent);font-weight:700;text-decoration:none}
   body.live .lv .suggs .sug ~ .sug ~ .sug{display:flex}
   body.live .lv .suggs .sug ~ .sug ~ .sug ~ .sug{display:none}
 }
+/* game video: the player stays at the top while the list of plays scrolls under it */
+.vwrap{position:sticky;top:52px;z-index:10;background:var(--bg);padding:6px 0}
+.vbox{position:relative;width:100%;aspect-ratio:16/9;background:#000;border-radius:12px;overflow:hidden}
+.vbox video,.vbox iframe,.vbox>div{position:absolute;inset:0;width:100%;height:100%;border:0}
+.vempty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#cfd8c8;text-align:center;padding:16px;font-size:14px}
+.plays .pl{display:flex;align-items:center;gap:8px;padding:7px 4px;border-bottom:1px solid var(--line)}
+.plays .pl.now{background:var(--panel2);border-radius:8px}
+.plays .pl .t{font-size:12px;color:var(--muted);font-weight:700;min-width:58px}
+.plays .pl .w{flex:1;font-weight:700;font-size:14px}
+.plays .pl .w.good{color:var(--accent)} .plays .pl .w.bad{color:#b3261e}
+.vfil{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
+.vfil button{padding:6px 10px;border-radius:999px;border:1px solid var(--line);background:var(--panel);font-weight:700;font-size:13px}
+.vfil button.on{background:var(--txt);color:#fff;border-color:var(--txt)}
+@media (min-width:1000px){.vgrid{display:grid;grid-template-columns:1.6fr 1fr;gap:14px;align-items:start}.vgrid .vwrap{top:60px}
+  .vgrid .plays{max-height:calc(100vh - 150px);overflow:auto}}
 /* read-only (viewer) on practice / drill / game screens: no recording controls */
 body.ro .pad, body.ro .sticky-bottom, body.ro .sq button, body.ro .ind button, body.ro [data-mgr]{display:none!important}
 </style>
@@ -1089,7 +1104,11 @@ function vGameSummary(){
       ast:c('ast'),stl:c('stl'),blk:c('blk'),tov:c('tov'),pf:c('foul'),pm:st.pm[p.id]||0};})
     .sort((a,b)=>b.min-a.min||b.pts-a.pts);
   const lu=Object.entries(st.lineups).filter(([k,L])=>k&&L.ms>=30000).sort((a,b)=>b[1].ms-a[1].ms).slice(0,8);
-  return gameHead(s)+`
+  const vid=vMeta(s);
+  const vidPanel=vid||can('manager')?`<div class="panel row" style="align-items:center"><div style="font-size:22px">🎬</div>
+    <div class="grow"><b>Game video</b><div class="small muted">${vid?'Every play opens at its moment in the video':'Link the game video and every play opens at its moment'}</div></div>
+    <button class="btn sm" onclick="VID.cur=-1;go('gvideo')">${vid?'Watch plays':'Add video'}</button></div>`:'';
+  return gameHead(s)+vidPanel+`
     <div class="panel"><table class="box"><tr><th>Team</th>${st.segs.map(g=>`<th>${esc(g.name)}</th>`).join('')}<th>Final</th></tr>
       <tr><td><b>${esc(team()?team().name:'Us')}</b></td>${st.segs.map(g=>`<td>${(st.byPeriod[g.id]||{}).us||0}</td>`).join('')}<td><b>${st.score.us}</b></td></tr>
       <tr><td>${esc(s.opponent||'Opponent')}</td>${st.segs.map(g=>`<td>${(st.byPeriod[g.id]||{}).opp||0}</td>`).join('')}<td><b>${st.score.opp}</b></td></tr></table></div>
@@ -1104,6 +1123,304 @@ function vGameSummary(){
       :'<div class="empty">Lineups appear once the clock has run.</div>'}
     <button class="btn ghost wide" onclick="go('game')">← Back to the game</button>`;
 }
+
+/* =============================================================================================
+   PHASE 5 — GAME VIDEO
+   One camera on a tripod (a GoPro at half court is ideal) records the whole game. Team Master already
+   knows the exact moment of every play it recorded, so once the video is lined up with the game,
+   every play becomes a link to its moment in the video. Team Master never stores video: it stays
+   on YouTube (unlisted is fine), behind a direct .mp4 link, or as files on this device.
+
+   session.meta.video = {parts:[{kind:'yt'|'url'|'file', src, name, dur}], start, how}
+     start — the wall-clock moment (ms) the first part begins. Parts run back to back (a GoPro splits
+             one long recording into ~4 GB "chapters"), so part i begins at start + the durations
+             before it.
+     how   — 'camera' (read from the file's own clock), 'hand' (lined up on screen) or 'guess'.
+   ============================================================================================= */
+const VLEAD=6;                       // seconds of build-up shown before the moment a play was tapped
+const VID={cur:-1,yt:null,el:null,local:{},filter:'all',pid:'',ytP:null};
+const vMeta=s=>(s&&s.meta&&s.meta.video&&s.meta.video.parts&&s.meta.video.parts.length)?s.meta.video:null;
+function ytId(u){const m=String(u).match(/(?:youtu\.be\/|[?&]v=|\/(?:embed|live|shorts)\/)([A-Za-z0-9_-]{11})/);return m?m[1]:null;}
+function partStart(v,i){let t=v.start;for(let k=0;k<i;k++)t+=(v.parts[k].dur||0)*1000;return t;}
+function ytApi(){
+  if(window.YT&&YT.Player)return Promise.resolve();
+  if(VID.ytP)return VID.ytP;
+  VID.ytP=new Promise(res=>{const prev=window.onYouTubeIframeAPIReady;window.onYouTubeIframeAPIReady=()=>{if(prev)try{prev();}catch(e){}res();};
+    const sc=document.createElement('script');sc.src='https://www.youtube.com/iframe_api';sc.onerror=()=>{VID.ytP=null;res();};document.head.appendChild(sc);
+    setTimeout(res,10000);});
+  return VID.ytP;
+}
+function saveVideo(video){
+  const s=sess();if(!s)return;
+  return put('tm_sessions',Object.assign({},s,{meta:Object.assign({},s.meta||{},{video})}));
+}
+/* the first moment of the game (lineup at tip-off), for lining up a video whose clock we can't read */
+function gameAnchor(){
+  const s=sess();const evs=liveEv(S.events.filter(e=>e.session_id===s.id)).map(e=>new Date(e.ts).getTime());
+  return evs.length?Math.min(...evs):null;
+}
+const guessStart=()=>{const a=gameAnchor();return a?a-60000:Date.now();};   // "press record a minute before tip-off"
+
+/* ---- reading a camera file: duration and the camera's own start time from the mp4 'mvhd' box ---- */
+async function mp4Info(f){
+  try{
+    const rd=async(o,n)=>new DataView(await f.slice(o,o+n).arrayBuffer());
+    const tag=(d,p)=>String.fromCharCode(d.getUint8(p+4),d.getUint8(p+5),d.getUint8(p+6),d.getUint8(p+7));
+    let off=0;
+    for(let guard=0;guard<64&&off+8<=f.size;guard++){
+      const h=await rd(off,16);let size=h.getUint32(0),hdr=8;const type=tag(h,0);
+      if(size===1){size=Number(h.getBigUint64(8));hdr=16;}else if(size===0)size=f.size-off;
+      if(size<8)break;
+      if(type==='moov'){
+        const m=await rd(off+hdr,Math.min(size-hdr,8192));let p=0;
+        while(p+8<=m.byteLength){const cs=m.getUint32(p);
+          if(tag(m,p)==='mvhd'){const ver=m.getUint8(p+8);let cr,sc,du;
+            if(ver===1){cr=Number(m.getBigUint64(p+12));sc=m.getUint32(p+28);du=Number(m.getBigUint64(p+32));}
+            else{cr=m.getUint32(p+12);sc=m.getUint32(p+20);du=m.getUint32(p+24);}
+            return {created:cr>2082844800?(cr-2082844800)*1000:null,dur:sc?du/sc:null};}
+          if(cs<8)break;p+=cs;}
+        return {};
+      }
+      off+=size;
+    }
+  }catch(e){}
+  return {};
+}
+function mediaDur(src){
+  return new Promise(res=>{const v=document.createElement('video');v.preload='metadata';v.muted=true;
+    const done=d=>{res(d&&isFinite(d)?Math.round(d*10)/10:null);v.removeAttribute('src');try{v.load();}catch(e){}};
+    v.onloadedmetadata=()=>done(v.duration);v.onerror=()=>done(null);setTimeout(()=>done(null),10000);v.src=src;});
+}
+/* GoPro names its files GX010123.MP4 (chapter 01 of recording 0123), GX020123.MP4 (chapter 02)…;
+   older models GOPR0123.MP4 then GP010123.MP4. Sort by recording, then chapter. */
+function goproKey(name){
+  let m=name.match(/^G[XHL](\d{2})(\d{4})/i);if(m)return +m[2]*100+ +m[1];
+  m=name.match(/^GOPR(\d{4})/i);if(m)return +m[1]*100;
+  m=name.match(/^GP(\d{2})(\d{4})/i);if(m)return +m[2]*100+ +m[1];
+  return null;
+}
+/* Cameras write the start time in the file, but many (GoPro included) write local time labelled as
+   UTC, and some write the END of the recording. Try each reading and keep the one that puts the start
+   just before tip-off; give up (null) if none is within three hours. */
+function pickStart(raw,dur){
+  const d=new Date(raw);
+  const asLocal=new Date(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate(),d.getUTCHours(),d.getUTCMinutes(),d.getUTCSeconds()).getTime();
+  const anchor=gameAnchor();if(!anchor)return asLocal;
+  const c=[raw,asLocal];if(dur){c.push(raw-dur*1000,asLocal-dur*1000);}
+  let best=null,bd=Infinity;
+  c.forEach(x=>{const gap=anchor-x;if(gap<-30000||gap>3*3600000)return;const dd=Math.abs(gap-60000);if(dd<bd){bd=dd;best=x;}});
+  return best;
+}
+
+/* ---- settings sheet (manager): links, or files on this device ---- */
+function videoSheet(){
+  if(!can('manager'))return toast('Your role is view-only',true);
+  const v=vMeta(sess())||{parts:[]};
+  const links=v.parts.filter(p=>p.kind!=='file').map(p=>p.kind==='yt'?'https://youtu.be/'+p.src:p.src).join('\n');
+  openSheet(`<h2 style="margin-top:0">🎬 Game video</h2>
+    <p class="small muted" style="margin-top:0">Record the whole game from one spot (a GoPro high up at half court is ideal), then use one of these:</p>
+    <label class="f">A. Video links. Use YouTube (unlisted is fine) or a direct .mp4 link. If the camera split the game into several files, paste one link per line, in order.</label>
+    <textarea id="vLinks" rows="4" placeholder="https://youtu.be/…">${esc(links)}</textarea>
+    <button class="btn wide" style="margin-top:8px" onclick="saveVideoLinks()">Use these links</button>
+    <label class="f" style="margin-top:18px">B. Or choose the video files on this phone or computer. Nothing is uploaded, and the plays open on this device only.</label>
+    <input type="file" accept="video/*,.mp4,.MP4,.mov" multiple onchange="saveVideoFiles(this.files)">
+    <p class="small muted" style="margin-top:12px">Team Master lines the video up with the game by itself. When the camera's clock can't be read, it assumes recording started a minute before tip-off, and you can fine-tune it on the video screen.</p>
+    ${v.parts.length?`<button class="btn ghost wide" style="margin-top:6px;color:#b3261e" onclick="removeVideo()">Remove the video from this game</button>`:''}`);
+}
+function saveVideoLinks(){
+  const lines=$('#vLinks').value.split(/\s*\n\s*/).map(x=>x.trim()).filter(Boolean);
+  if(!lines.length)return toast('Paste at least one link',true);
+  const parts=[];
+  for(const l of lines){const id=ytId(l);
+    if(id)parts.push({kind:'yt',src:id});
+    else if(/^https?:\/\//i.test(l))parts.push({kind:'url',src:l});
+    else return toast('Not a link: '+l.slice(0,40),true);}
+  const old=vMeta(sess());
+  const same=old&&old.parts[0]&&old.parts[0].src===parts[0].src;
+  parts.forEach(p=>{const o=old&&old.parts.find(x=>x.src===p.src);if(o&&o.dur)p.dur=o.dur;});
+  saveVideo({parts,start:same?old.start:guessStart(),how:same?old.how:'guess'});
+  closeSheet();VID.cur=-1;go('gvideo');
+  if(!same)toast('Video added. Check the line-up with one play.');
+  vProbe();
+}
+async function saveVideoFiles(fl){
+  const files=[...(fl||[])];if(!files.length)return;
+  toast('Reading the video files…');
+  const info=await Promise.all(files.map(async f=>Object.assign({f},await mp4Info(f))));
+  info.sort((a,b)=>{const ka=goproKey(a.f.name),kb=goproKey(b.f.name);
+    if(ka!=null&&kb!=null)return ka-kb;if(a.created&&b.created)return a.created-b.created;return a.f.name.localeCompare(b.f.name);});
+  info.forEach(x=>{VID.local[x.f.name]=URL.createObjectURL(x.f);});
+  const parts=[];
+  for(const x of info)parts.push({kind:'file',name:x.f.name,dur:x.dur?Math.round(x.dur*10)/10:await mediaDur(VID.local[x.f.name])});
+  let start=null,how='guess';
+  if(info[0].created){start=pickStart(info[0].created,info[0].dur);if(start!=null)how='camera';}
+  if(start==null)start=guessStart();
+  saveVideo({parts,start,how});
+  closeSheet();VID.cur=-1;go('gvideo');
+  toast(how==='camera'?'Video lined up from the camera’s clock':'Video added. Check the line-up with one play.');
+}
+function vRelink(fl){
+  const v=vMeta(sess());if(!v)return;let n=0;
+  [...(fl||[])].forEach(f=>{if(v.parts.some(p=>p.kind==='file'&&p.name===f.name)){VID.local[f.name]=URL.createObjectURL(f);n++;}});
+  toast(n?n+' file(s) matched':'Those are not this game’s files',!n);
+  VID.cur=-1;vMount();
+}
+function removeVideo(){
+  if(!confirm('Remove the video from this game? The plays and stats stay; only the link to the video goes.'))return;
+  saveVideo(null);closeSheet();go('gsummary');
+}
+/* learn missing part durations (needed to know which part a play falls in) */
+async function vProbe(){
+  const v=vMeta(sess());if(!v||!can('manager'))return;
+  const parts=v.parts.map(p=>Object.assign({},p));let changed=false;
+  for(const p of parts){
+    if(p.dur)continue;
+    if(p.kind==='url')p.dur=await mediaDur(p.src);
+    else if(p.kind==='yt'){await ytApi();if(!(window.YT&&YT.Player))break;
+      p.dur=await new Promise(res=>{const d=document.createElement('div');d.style.cssText='position:fixed;left:-9999px;width:200px;height:120px';
+        const inner=document.createElement('div');d.appendChild(inner);document.body.appendChild(d);let pl=null;
+        const fin=x=>{try{pl&&pl.destroy();}catch(e){}d.remove();res(x||null);};
+        pl=new YT.Player(inner,{videoId:p.src,events:{onReady:()=>{let k=0;const t=setInterval(()=>{const x=pl.getDuration&&pl.getDuration();if(x||++k>20){clearInterval(t);fin(x);}},250);},onError:()=>fin(null)}});
+        setTimeout(()=>fin(null),12000);});}
+    if(p.dur)changed=true;
+  }
+  const cur=vMeta(sess());
+  if(changed&&cur&&cur.parts.length===parts.length){saveVideo(Object.assign({},cur,{parts}));vSyncBar();}
+}
+
+/* ---- the plays: every recorded event in order, with period and game-clock time ---- */
+const PLAY_FILTERS=[['all','All plays'],['score','Scoring'],['shots','Shots'],['def','Defense'],['oops','Turnovers & fouls'],['subs','Subs']];
+function playMatch(e,f){const k=e.type;
+  if(f==='subs')return k==='sub_in'||k==='sub_out';
+  if(k==='sub_in'||k==='sub_out')return false;
+  if(f==='all')return true;
+  if(f==='score')return /_make$/.test(k)||k==='team_pts';
+  if(f==='shots')return /^(fg2|fg3|ft)_/.test(k);
+  if(f==='def')return ['stl','blk','dreb','defl','charge'].includes(k);
+  if(f==='oops')return k==='tov'||k==='foul';
+  return true;}
+function gamePlays(){
+  const s=sess();const names={};S.segments.filter(g=>g.session_id===s.id).forEach(g=>names[g.id]=g.name);
+  const evs=liveEv(S.events.filter(e=>e.session_id===s.id)).slice().sort((a,b)=>a.ts<b.ts?-1:a.ts>b.ts?1:0);
+  let running=false,last=null,curSeg=null;const el={};const out=[];
+  evs.forEach(e=>{
+    const t=new Date(e.ts).getTime();
+    if(running&&last!=null&&curSeg)el[curSeg]=(el[curSeg]||0)+(t-last);
+    last=t;if(e.segment_id)curSeg=e.segment_id;
+    if(e.type==='clock_start')running=true;else if(e.type==='clock_stop')running=false;
+    if(['clock_start','clock_stop','lineup'].includes(e.type))return;
+    if(e.type==='team_pts'&&!Number(e.value))return;
+    out.push({e,t,per:names[e.segment_id]||'',clock:fmtClock(el[e.segment_id]||0)});
+  });
+  return out;
+}
+function playLabel(e){
+  if(e.type==='team_pts'){const opp=e.squad==='opp';return {w:(opp?(sess().opponent||'Opponent'):(team()?team().name:'Us'))+' +'+e.value,c:opp?'bad':'good'};}
+  const nm=pname(player(e.player_id));
+  if(e.type==='sub_in')return {w:nm+' checks in',c:''};
+  if(e.type==='sub_out')return {w:nm+' comes off',c:''};
+  const a=actOf(e.type);
+  return {w:(e.source==='camera'?'📷 ':'')+nm+' · '+(a?a.l:e.type),c:a&&a.c==='good'?'good':a&&a.c==='bad'?'bad':''};
+}
+
+/* ---- the video screen ---- */
+function openGameVideo(sid,pid){openSession(sid,true).then(()=>{VID.filter='all';VID.pid=pid||'';VID.cur=-1;go('gvideo');});}
+function vGameVideo(){
+  const s=sess();if(!s)return vTeam();
+  const dressed=(s.attendance||[]).map(player).filter(Boolean);
+  setTimeout(vMount,0);
+  return gameHead(s)+`<div class="vgrid"><div><div class="vwrap"><div class="vbox" id="vbox"></div></div>
+      <div class="small" id="vsync" style="margin-top:2px"></div></div>
+    <div><div class="vfil" id="vfil">${PLAY_FILTERS.map(([k,l])=>`<button data-f="${k}" class="${VID.filter===k?'on':''}" onclick="vFilter('${k}')">${l}</button>`).join('')}</div>
+      <select onchange="VID.pid=this.value;vList()"><option value="">Everyone</option>${dressed.map(p=>`<option value="${p.id}" ${VID.pid===p.id?'selected':''}>${esc(pname(p))}</option>`).join('')}</select>
+      <div class="plays panel" id="vplays" style="padding:4px 10px"></div></div></div>
+    <div class="row" style="margin-top:10px"><button class="btn ghost grow" onclick="go('gsummary')">📊 Box score</button>${can('manager')?'<button class="btn ghost grow" onclick="videoSheet()">🎬 Video settings</button>':''}</div>`;
+}
+function vMount(){
+  if(V.name!=='gvideo')return;
+  const v=vMeta(sess());const box=$('#vbox');if(!box)return;
+  VID.cur=-1;VID.yt=null;VID.el=null;
+  if(!v)box.innerHTML=`<div class="vempty"><div>No video linked to this game yet.${can('manager')?'<br><br><button class="btn sm" onclick="videoSheet()">🎬 Add the game video</button>':''}</div></div>`;
+  else vLoadPart(0,0,false);
+  vSyncBar();vList();
+  if(v&&v.parts.some(p=>!p.dur))vProbe();
+}
+function vFilter(k){VID.filter=k;document.querySelectorAll('#vfil button').forEach(b=>b.classList.toggle('on',b.dataset.f===k));vList();}
+function vList(){
+  const box=$('#vplays');if(!box)return;
+  const v=vMeta(sess());const mgr=can('manager');
+  const rows=gamePlays().filter(r=>playMatch(r.e,VID.filter)&&(!VID.pid||r.e.player_id===VID.pid));
+  box.innerHTML=`<div class="small muted" style="padding:6px 4px">${rows.length} play${rows.length===1?'':'s'}${v?' · ▶ opens the play a few seconds before it happened':''}</div>`+
+    (rows.map(r=>{const L=playLabel(r.e);
+      return `<div class="pl" data-t="${r.t}"><span class="t">${esc(r.per)} ${r.clock}</span><span class="w ${L.c}">${esc(L.w)}</span>
+        ${v?`<button class="btn sm" onclick="vJump(${r.t})" aria-label="Play">▶</button>`:''}
+        ${v&&mgr?`<button class="btn ghost sm" title="The video is paused on this play: line up the video here" onclick="vPin('${r.e.id}')">📍</button>`:''}</div>`;}).join('')||'<div class="empty">No plays match.</div>');
+}
+function vSyncBar(){
+  const el=$('#vsync');if(!el)return;const v=vMeta(sess());
+  if(!v){el.innerHTML='';return;}
+  const how={camera:'✓ Lined up from the camera’s clock',hand:'✓ Lined up by hand',guess:'⚠ Line-up estimated: check one play'}[v.how]||'';
+  const parts=v.parts.length>1?` · ${v.parts.length} files`:'';
+  el.innerHTML=`<div class="row" style="gap:6px;flex-wrap:wrap;align-items:center"><span class="grow" style="font-weight:700;${v.how==='guess'?'color:#9a5b00':''}">${how}${parts}</span>
+    ${can('manager')?`<span class="muted">Plays</span>${[-5,-1,1,5].map(n=>`<button class="btn ghost sm" onclick="vNudge(${n})">${n>0?'+':''}${n}s</button>`).join('')}`:''}</div>
+    ${can('manager')?`<div class="muted" style="margin-top:4px">To line it up exactly, pause the video on a play you recorded (tip-off works well), then tap 📍 next to that play. If ▶ lands too early, tap +; if too late, tap −.</div>`:''}`;
+}
+function vNow(){
+  const v=vMeta(sess());if(!v||VID.cur<0)return null;
+  let sec=0;try{sec=VID.yt?VID.yt.getCurrentTime():VID.el?VID.el.currentTime:0;}catch(e){}
+  return partStart(v,VID.cur)+sec*1000;
+}
+function vNudge(n){const v=vMeta(sess());if(!v)return;saveVideo(Object.assign({},v,{start:v.start-n*1000,how:'hand'}));vSyncBar();toast('Plays '+(n>0?'+':'')+n+'s');}
+function vPin(evId){
+  const v=vMeta(sess());const e=S.events.find(x=>x.id===evId);const now=vNow();
+  if(!v||!e||now==null)return toast('Start the video first, then pause it on this play',true);
+  saveVideo(Object.assign({},v,{start:v.start+(new Date(e.ts).getTime()-now),how:'hand'}));vSyncBar();toast('Lined up: every play now follows this one');
+}
+function vJump(t){
+  const v=vMeta(sess());if(!v)return toast('Add the game video first',true);
+  let target=Math.max(0,(t-v.start)/1000-VLEAD);
+  if(target===0&&t<v.start)toast('This play happened before the video starts',true);
+  let i=0,acc=0;
+  while(i<v.parts.length-1){const d=v.parts[i].dur;if(!d||target<acc+d)break;acc+=d;i++;}
+  const last=v.parts[v.parts.length-1];
+  if(i===v.parts.length-1&&last.dur&&target-acc>last.dur)return toast('This play is after the end of the video',true);
+  vLoadPart(i,target-acc,true);
+  const b=$('#vbox');if(b&&b.getBoundingClientRect().top<0)b.scrollIntoView({block:'start'});
+}
+async function vLoadPart(i,sec,play){
+  const v=vMeta(sess());const p=v&&v.parts[i];const box=$('#vbox');if(!p||!box)return;
+  if(VID.cur===i&&(VID.yt||VID.el)){vSeek(sec,play);return;}
+  VID.cur=i;VID.yt=null;VID.el=null;
+  if(p.kind==='yt'){
+    box.innerHTML='<div id="vyt"></div>';
+    await ytApi();
+    if(!(window.YT&&YT.Player)){box.innerHTML='<div class="vempty">YouTube could not load. Is there a connection?</div>';return;}
+    if(VID.cur!==i||!$('#vyt'))return;
+    await new Promise(res=>{const pl=new YT.Player('vyt',{videoId:p.src,playerVars:{playsinline:1,rel:0,start:Math.floor(sec)},
+      events:{onReady:()=>{VID.yt=pl;res();},onStateChange:ev=>{if(ev.data===0&&v.parts[i+1])vLoadPart(i+1,0,true);}}});setTimeout(res,10000);});
+    if(VID.yt){vSeek(sec,play);}
+  }else{
+    const src=p.kind==='file'?VID.local[p.name]:p.src;
+    if(!src){box.innerHTML=`<div class="vempty"><div>This video is a file on the device that recorded it (${esc(p.name)}).<br><br>
+      <label class="btn sm" style="cursor:pointer">Choose the game files on this device<input type="file" accept="video/*,.mp4,.MP4,.mov" multiple hidden onchange="vRelink(this.files)"></label></div></div>`;VID.cur=-1;return;}
+    box.innerHTML='<video controls playsinline preload="metadata"></video>';
+    const el=box.firstChild;VID.el=el;el.src=src;
+    el.addEventListener('loadedmetadata',()=>{try{el.currentTime=sec;}catch(e){}if(play)el.play().catch(()=>{});},{once:true});
+    el.addEventListener('ended',()=>{if(v.parts[i+1])vLoadPart(i+1,0,true);});
+  }
+}
+function vSeek(sec,play){
+  try{
+    if(VID.yt){VID.yt.seekTo(sec,true);if(play)VID.yt.playVideo();}
+    else if(VID.el){if(VID.el.readyState>=1)VID.el.currentTime=sec;else VID.el.addEventListener('loadedmetadata',()=>{VID.el.currentTime=sec;},{once:true});if(play)VID.el.play().catch(()=>{});}
+  }catch(e){}
+}
+/* highlight the play on screen right now */
+setInterval(()=>{
+  if(V.name!=='gvideo')return;const now=vNow();const rows=document.querySelectorAll('#vplays .pl');
+  let hit=null;if(now!=null)rows.forEach(r=>{if(+r.dataset.t<=now+1000)hit=r;});
+  rows.forEach(r=>r.classList.toggle('now',r===hit));
+},1000);
 
 /* =============================================================================================
    PHASE 4 — PEOPLE AND CAMERAS
@@ -1318,14 +1635,14 @@ function recBanner(){
 /* ---------- navigation ---------- */
 function go(name,extra){
   V=Object.assign({},V,{name},extra||{});SEL=null;
-  try{localStorage.setItem('tm_view',JSON.stringify({teamId:V.teamId,sessionId:['session','drill','summary','game','gsummary'].includes(name)?V.sessionId:null,segmentId:name==='drill'?V.segmentId:null,tab:V.tab}));}catch(e){}
+  try{localStorage.setItem('tm_view',JSON.stringify({teamId:V.teamId,sessionId:['session','drill','summary','game','gsummary','gvideo'].includes(name)?V.sessionId:null,segmentId:name==='drill'?V.segmentId:null,tab:V.tab}));}catch(e){}
   render();window.scrollTo(0,0);
   if(['session','drill','game'].includes(name)){
     setTimeout(()=>{recorderBeat(false);if(name==='game')checkStaleClock();},300);
   }
 }
 function render(){
-  const f={login:vLogin,teams:vTeams,team:vTeam,session:vSession,drill:vDrill,summary:vSummary,player:vPlayer,game:vGame,gsummary:vGameSummary}[V.name]||vTeams;
+  const f={login:vLogin,teams:vTeams,team:vTeam,session:vSession,drill:vDrill,summary:vSummary,player:vPlayer,game:vGame,gsummary:vGameSummary,gvideo:vGameVideo}[V.name]||vTeams;
   document.body.classList.toggle('ro',['session','drill','game'].includes(V.name)&&!!V.teamId&&!can('manager'));
   // live recording screens get the one-screen phone layout (see body.live in the CSS)
   document.body.classList.toggle('live',V.name==='drill'||V.name==='game');
@@ -1574,8 +1891,9 @@ function playerGamesHtml(pid){
   });
   V.sessionId=keep.sid;S.segments=keep.segs;S.events=keep.evs;
   if(!rows.length)return '';
-  return `<h2>Games</h2><div class="panel scroll" style="padding:6px"><table class="box"><tr><th>Game</th><th>Result</th><th>MIN</th><th>PTS</th><th>PF</th><th>+/−</th></tr>
-    ${rows.map(r=>`<tr style="cursor:pointer" onclick="openSession('${r.s.id}')"><td>${fmtDate(r.s.date)} vs ${esc(r.s.opponent||'')}</td><td>${r.res}</td><td>${fmtClock(r.min)}</td><td><b>${r.pts}</b></td><td>${r.pf}</td><td><b>${r.pm>0?'+':''}${r.pm}</b></td></tr>`).join('')}</table></div>`;
+  return `<h2>Games</h2><div class="panel scroll" style="padding:6px"><table class="box"><tr><th>Game</th><th>Result</th><th>MIN</th><th>PTS</th><th>PF</th><th>+/−</th><th>Video</th></tr>
+    ${rows.map(r=>`<tr style="cursor:pointer" onclick="openSession('${r.s.id}')"><td>${fmtDate(r.s.date)} vs ${esc(r.s.opponent||'')}</td><td>${r.res}</td><td>${fmtClock(r.min)}</td><td><b>${r.pts}</b></td><td>${r.pf}</td><td><b>${r.pm>0?'+':''}${r.pm}</b></td>
+      <td>${vMeta(r.s)?`<button class="btn sm" title="This player's plays in the game video" onclick="event.stopPropagation();openGameVideo('${r.s.id}','${pid}')">▶ Plays</button>`:''}</td></tr>`).join('')}</table></div>`;
 }
 
 function tRoster(){

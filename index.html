@@ -6632,8 +6632,12 @@ $('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal();}
    does, and several entries below exist because a bug was found in production. When you ship a
    change, add an entry here rather than relying on memory.
    ============================================================================ */
-const BUILD='2026-12-21 18:00 UTC';
+const BUILD='2026-12-21 22:00 UTC';
 const CHANGELOG=[
+ {v:'6.27', d:'2026-12-21', t:'Team Master: game video', items:[
+   '<b>🎬 Every recorded play opens at its moment in the game video.</b> Film the game from one spot (a GoPro high up at half court is ideal), then on the game’s box score tap Add video. Paste a YouTube link (unlisted is fine) or a direct .mp4 link, or choose the camera files on the phone or computer, where nothing is uploaded.',
+   '<b>Lined up automatically</b>: for camera files, Team Master reads the camera’s own clock. GoPro files split into several parts are put in order and played back to back. Otherwise it assumes recording started a minute before tip-off. To make it exact, pause on one play and tap 📍, or nudge it ±1 / ±5 seconds.',
+   '<b>Find plays fast</b>: filter by scoring, shots, defense, turnovers and fouls, or subs, and by player. Each ▶ starts six seconds before the tap so the build-up is shown. A player’s page has ▶ Plays for every game with video.']},
  {v:'6.26', d:'2026-12-21', t:'Nothing is lost without a signal', items:[
    '<b>Both apps open with no signal</b>: RX.TRAINING and Team Master keep a copy of their pages on the phone, so a gym with no signal still opens the app. Team Master also keeps the last team, roster, practices and games it saw, so you can keep recording offline.',
    '<b>Unsent changes live in two places on the device</b> (local storage and IndexedDB), and the browser is asked to keep that storage. They send in order the moment the connection is back, with a check every 20 seconds as well. Closing the page with unsent changes now asks first.',
