@@ -1224,6 +1224,8 @@
           <input type="checkbox" id="loginRememberCoach" checked style="width:auto"><span id="rememberCoachLbl">Keep me signed in on this device</span></label>
         <button class="btn" id="coachSignInBtn" style="width:100%;margin-top:14px" onclick="coachLoginPick()">Sign in as coach</button>
       </div>
+      <!-- Team Master has its own accounts (coach / team manager / player invites), so it signs in on its own page -->
+      <a class="btn ghost" href="/team" style="display:block;width:100%;margin-top:16px;text-align:center;text-decoration:none;box-sizing:border-box">🏀 School or club team? Open Team Master</a>
     </div>
     <div id="signupPanel" class="hidden"></div>
     <div id="ownerPanel" class="hidden">
@@ -4246,8 +4248,8 @@ function approvalsCount(){
 }
 function renderWhoami(){
   if(AUTH==='owner'){const n=approvalsCount();const appr=n?`<button class="btn sm" style="background:var(--yellow);color:#fff;font-weight:800;border:0" onclick="openApprovals()">⏳ ${n} to approve</button>`:'';
-    $('#whoami').innerHTML=liveHtml()+appr+coachPicker()+'<button class="btn ghost sm" onclick="exportExcel()">⬇ Export</button><a class="btn ghost sm" href="/team" title="Record practices: drills, squad scores and player stats">🏀 Team Master</a><span class="pill orange">Owner</span><button class="btn ghost sm" onclick="signOut()">Sign out</button>';}
-  else if(AUTH==='coach'){const co=coachById(coachAs);$('#whoami').innerHTML=liveHtml()+'<span class="pill green">'+coachIcon(co)+' Coach '+(co?firstName(co.name):'')+'</span><button class="btn ghost sm" onclick="signOut()">Sign out</button>';}
+    $('#whoami').innerHTML=liveHtml()+appr+coachPicker()+'<button class="btn ghost sm" onclick="exportExcel()">⬇ Export</button><a class="btn ghost sm" href="/team#as=owner" title="Record practices: drills, squad scores and player stats">🏀 Team Master</a><span class="pill orange">Owner</span><button class="btn ghost sm" onclick="signOut()">Sign out</button>';}
+  else if(AUTH==='coach'){const co=coachById(coachAs);$('#whoami').innerHTML=liveHtml()+'<a class="btn ghost sm" href="/team#as=member" title="Team Master: your school or club team">🏀 Team Master</a><span class="pill green">'+coachIcon(co)+' Coach '+(co?firstName(co.name):'')+'</span><button class="btn ghost sm" onclick="signOut()">Sign out</button>';}
   else if(AUTH==='client'){const c=custById(clientAs);$('#whoami').innerHTML=liveHtml()+langToggleHtml()+'<span class="pill blue">'+(c?c.name:'Client')+'</span><button class="btn ghost sm" onclick="openChangePwd()">'+t('🔑 Change password')+'</button><button class="btn ghost sm" onclick="signOut()">'+t('Sign out')+'</button>';}
   else $('#whoami').innerHTML='';
 }
@@ -5800,6 +5802,7 @@ function renderLanding(){
       <a href="#" onclick="lpGo('lpCoaches');return false">${t('Meet the coaches')}</a>
       <a href="#" onclick="lpGo('lpSports');return false">${t('Sports')}</a>
       <a href="#" onclick="lpGo('lpBook');return false">${t('Book')}</a>
+      <a href="/team" title="Team Master — for school and club teams: coaches, team managers and players">🏀 Team Master</a>
     </span>
     <span class="lp-auth">
       <button class="lp-btn line mini" title="${t('Language')}" onclick="setLang(nextLang())">🌐 <span id="langLbl"></span></button>
@@ -5817,6 +5820,7 @@ function renderLanding(){
     <button onclick="lpGo('lpSessions')">${t('Sessions')}</button>
     <button onclick="lpGo('lpCoaches')">${t('Meet the coaches')}</button>
     <button onclick="lpGo('lpSports')">${t('Sports')}</button>
+    <button onclick="location.href='/team'">🏀 Team Master</button>
     <button onclick="lpGo('lpBook')">${t('Book')}</button>
   </div>
 
@@ -6539,8 +6543,11 @@ $('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal();}
    does, and several entries below exist because a bug was found in production. When you ship a
    change, add an entry here rather than relying on memory.
    ============================================================================ */
-const BUILD='2026-12-21 11:30 UTC';
+const BUILD='2026-12-21 13:00 UTC';
 const CHANGELOG=[
+ {v:'6.25', d:'2026-12-21', t:'Team Master on the front page', items:[
+   '<b>🏀 Team Master is now one tap away for everyone</b>: in the home page’s top bar (and the phone’s jump rail), and at the bottom of the sign-in card as “School or club team? Open Team Master”.',
+   '<b>It opens the right sign-in for the account</b>: the owner button goes to the Owner sign-in (or straight in when already signed in), a coach’s button to Coach / manager, and an invite link to Join with a code. Coaches signed in to RX.TRAINING now see the button in their top bar too.']},
  {v:'6.24', d:'2026-12-21', t:'Team Master on an iPad', items:[
    '<b>The live drill and game screens fit one iPad screen too</b> (checked on the iPad Pro 11", with Safari’s bars showing). Upright, the phone layout is shown 1.6× larger so every button is easy to hit. Sideways, the screen splits in two: scoreboard, suggestions and players on the left, the stat buttons and the last few entries on the right, with taller stat buttons and three suggestions.',
    '<b>Individual drills use the full width sideways</b>: makes-and-misses in four columns and 1–5 ratings in two, so a whole roster is on screen at once.',

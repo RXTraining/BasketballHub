@@ -327,7 +327,10 @@ async function boot(){
     try{const {data}=await supa.auth.getSession();if(data&&data.session){ME=data.session.user;MODE='member';}}catch(e){}
   }
   const code=inviteFromHash()||(()=>{try{return localStorage.getItem('tm_pending_invite')||'';}catch(e){return '';}})();
-  if(!MODE)return go('login',{ltab:code?'join':'member',invite:code});
+  // the main site links here with #as=owner (owner bar) or #as=member (coach bar) so the right sign-in opens first
+  const asHint=((location.hash||'').match(/as=(owner|member|join)/)||[])[1];
+  if(asHint&&!code)history.replaceState(null,'',location.pathname);
+  if(!MODE)return go('login',{ltab:code?'join':(asHint||'member'),invite:code});
   $('#signout').style.display='';
   if(MODE==='member'&&code)await acceptInvite(code);
   await loadRoles();
