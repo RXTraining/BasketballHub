@@ -246,7 +246,7 @@ body.ro .pad, body.ro .sticky-bottom, body.ro .sq button, body.ro .ind button, b
 <header class="top">
   <div class="logo" onclick="go('teams')" style="cursor:pointer">RX<span class="dot">.</span>TRAINING<span class="tm">TEAM MASTER</span></div>
   <div class="sp"></div>
-  <button class="btn ghost sm" onclick="helpSheet()" title="Your guide" aria-label="Your guide">📘<span class="m-hide"> Guide</span></button>
+  <button id="guideBtn" class="btn ghost sm" style="display:none" onclick="openGuide()" title="Your guide" aria-label="Your guide">📘<span class="m-hide"> Guide</span></button>
   <span id="sync" class="sync ok" onclick="syncSheet()" role="button" tabindex="0">✓ Saved</span>
   <button id="signout" class="btn ghost sm" style="display:none" onclick="signOut()">Sign out</button>
 </header>
@@ -1982,7 +1982,7 @@ function render(){
   document.body.classList.toggle('ro',['session','drill','game'].includes(V.name)&&!!V.teamId&&!can('manager'));
   // live recording screens get the one-screen phone layout (see body.live in the CSS)
   document.body.classList.toggle('live',V.name==='drill'||V.name==='game');
-  $('#app').innerHTML=f();renderSync();
+  $('#app').innerHTML=f();renderSync();$('#guideBtn').style.display=MODE?'':'none';     // the guide is for signed-in people only
 }
 
 /* =========================== VIEWS =========================== */
@@ -2010,7 +2010,7 @@ function vLogin(){
     <div style="margin-top:6px;opacity:.95">Record practices and games, rate players, build lineups. <b>Each person sees only their own teams.</b></div></div>
     <div class="tabs">${[['member','Coach / manager'],['join','Join with a code'],['owner','Owner']].map(([k,l])=>`<button class="${tab===k?'on':''}" onclick="go('login',{ltab:'${k}'})">${l}</button>`).join('')}</div>
     <div class="panel">${body}</div>
-    <p class="small"><a href="#" onclick="helpSheet();return false">📘 New to Team Master? See what it does</a></p>
+    ${tab==='owner'?`<p class="small"><a href="#" onclick="helpSheet();return false">📘 New to Team Master? See what it does</a></p>`:''}
     <p class="small muted"><a href="/">← Back to RX.TRAINING</a></p>`;
 }
 
