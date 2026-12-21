@@ -6632,8 +6632,11 @@ $('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal();}
    does, and several entries below exist because a bug was found in production. When you ship a
    change, add an entry here rather than relying on memory.
    ============================================================================ */
-const BUILD='2026-12-21 22:00 UTC';
+const BUILD='2026-12-21 23:30 UTC';
 const CHANGELOG=[
+ {v:'6.28', d:'2026-12-21', t:'Team Master: guides for every role', items:[
+   '<b>📘 Guides</b> in Team Master’s top bar, on the Teams screen and on the sign-in page open a help panel for your role: player, team manager, coach or owner. It gives a short “start here” list, the User Guide sections to read, and links to the User Guide, the story of a week with Team Master, and the introduction slides.',
+   'It opens on your own role, and the other roles are one tap away. The links open in Claude for anyone the owner has shared them with.']},
  {v:'6.27', d:'2026-12-21', t:'Team Master: game video', items:[
    '<b>🎬 Every recorded play opens at its moment in the game video.</b> Film the game from one spot (a GoPro high up at half court is ideal), then on the game’s box score tap Add video. Paste a YouTube link (unlisted is fine) or a direct .mp4 link, or choose the camera files on the phone or computer, where nothing is uploaded.',
    '<b>Lined up automatically</b>: for camera files, Team Master reads the camera’s own clock. GoPro files split into several parts are put in order and played back to back. Otherwise it assumes recording started a minute before tip-off. To make it exact, pause on one play and tap 📍, or nudge it ±1 / ±5 seconds.',
