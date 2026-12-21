@@ -6632,8 +6632,13 @@ $('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal();}
    does, and several entries below exist because a bug was found in production. When you ship a
    change, add an entry here rather than relying on memory.
    ============================================================================ */
-const BUILD='2026-12-22 01:00 UTC';
+const BUILD='2026-12-22 03:00 UTC';
 const CHANGELOG=[
+ {v:'6.30', d:'2026-12-22', t:'Team Master: the User Guide is for signed-in people, by role', items:[
+   '<b>The User Guide now lives inside Team Master</b> and opens only after signing in, from <b>📘 Guide</b> in the top bar or the card on the Teams screen. The public page at /guides/user-guide now sends people to Team Master.',
+   '<b>Each person sees only what their role can use.</b> A player gets what they can see, watching game video, ratings and a few tips. A team manager adds recording practices and games, adding game video and reviewing camera events. A coach adds the roster, drills, rating weights and cameras. The owner sees all of it and can read the guide as each role does.',
+   '<b>Shown once on sign-in</b>: the first time someone signs in on a device (and again if their role changes), Team Master opens their guide with a welcome note and a “Got it — go to my team” button.',
+   'The story and the introduction slides stay public, since they use only made-up demo data; before signing in, 📘 offers just those two.']},
  {v:'6.29', d:'2026-12-22', t:'Team Master guides on rxtraining.org', items:[
    '<b>The guides are now pages on this site</b>: the User Guide (/guides/user-guide), the story “A Week with Team Master” with its working simulations (/guides/story), and the introduction slides with a Present mode (/guides/slides). Team Master’s 📘 Guides panel opens them here instead of in Claude, so they work for everyone without sharing.',
    'The User Guide sections listed for each role are links that jump straight to that section. Pages already read stay on the phone and open with no signal.']},

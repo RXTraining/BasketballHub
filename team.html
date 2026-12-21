@@ -212,6 +212,17 @@ a{color:var(--accent);font-weight:700;text-decoration:none}
   body.live .lv .suggs .sug ~ .sug ~ .sug ~ .sug{display:none}
 }
 @media (max-width:480px){.top .m-hide{display:none}}
+/* the in-app user guide */
+.guide{line-height:1.55}
+.guide p{margin:0 0 10px}
+.guide ul,.guide ol{margin:0 0 12px;padding-left:22px}
+.guide li{margin:4px 0}
+.guide code{background:var(--panel2);padding:1px 6px;border-radius:6px}
+h2.g2{margin:28px 0 8px;padding-top:10px;border-top:1px solid var(--line);scroll-margin-top:64px}
+h3.g3{font-size:16px;margin:16px 0 6px;scroll-margin-top:64px}
+.gtab td,.gtab th{white-space:normal;text-align:left;vertical-align:top}
+.gtoc{display:flex;flex-direction:column;margin-top:6px}
+.gtoc a{padding:4px 0;color:var(--txt);font-weight:600;font-size:14px}
 /* game video: the player stays at the top while the list of plays scrolls under it */
 .vwrap{position:sticky;top:52px;z-index:10;background:var(--bg);padding:6px 0}
 .vbox{position:relative;width:100%;aspect-ratio:16/9;background:#000;border-radius:12px;overflow:hidden}
@@ -235,13 +246,204 @@ body.ro .pad, body.ro .sticky-bottom, body.ro .sq button, body.ro .ind button, b
 <header class="top">
   <div class="logo" onclick="go('teams')" style="cursor:pointer">RX<span class="dot">.</span>TRAINING<span class="tm">TEAM MASTER</span></div>
   <div class="sp"></div>
-  <button class="btn ghost sm" onclick="helpSheet()" title="Help and guides" aria-label="Help and guides">📘<span class="m-hide"> Guides</span></button>
+  <button class="btn ghost sm" onclick="helpSheet()" title="Your guide" aria-label="Your guide">📘<span class="m-hide"> Guide</span></button>
   <span id="sync" class="sync ok" onclick="syncSheet()" role="button" tabindex="0">✓ Saved</span>
   <button id="signout" class="btn ghost sm" style="display:none" onclick="signOut()">Sign out</button>
 </header>
 <main id="app"></main>
 <div id="sheet" class="sheet hidden" onclick="if(event.target.id==='sheet')closeSheet()"><div class="body" id="sheetBody"></div></div>
 <div id="toast"></div>
+<!-- The User Guide (shown in Team Master by vGuide). Tags like {@v m c o} at the end of a line or heading
+     keep it only for those roles: v player (viewer), m team manager, c coach, o owner. -->
+<script type="text/markdown" id="guideMd">
+## What you can do
+
+[[cando]]
+
+## Getting started {@v m c}
+
+You need one invite message from the owner; it holds a link and an 8-character code that works once and expires after 14 days.
+
+1. Open the link in the invite message on your phone. The code fills in by itself.
+2. Enter your name, your email and a password of at least 8 characters, then tap **Create account and join**.
+3. You land on your team. Next time, go to rxtraining.org and tap **🏀 Team Master** (or open rxtraining.org/team), choose **Coach / manager** and sign in with your email and password.
+4. Add it to your home screen (Share → Add to Home Screen) so it opens like an app at courtside. {@m c}
+4. Add it to your home screen (Share → Add to Home Screen) so it opens like an app. {@v}
+
+| Where | What you tap | Where it takes you |
+| --- | --- | --- |
+| Home page top bar | 🏀 Team Master | Team Master sign-in |
+| The RX.TRAINING sign-in card | School or club team? Open Team Master | Team Master sign-in |
+| Coach’s top bar, signed in to RX.TRAINING | 🏀 Team Master | The Coach / manager sign-in | {@c m}
+| An invite message | The link in it | Join with a code, with the code filled in |
+
+Team Master has its own accounts, created from invites, so an RX.TRAINING player password does not sign in to it. Already have an account and got a second invite? Sign in, then tap **+ Join another team with a code** on the Teams screen.
+
+## Recording a practice {@m c o}
+
+A practice is a list of drill runs; every tap you make is saved as one entry, and all scores and stats are worked out from those entries.
+
+1. Open your team and tap **▶ Start a practice**.
+2. Tap **👥 Present** and untick anyone who is absent. Only players marked present appear in drills.
+3. Tap **🎽 Squads** to check the teams. **⚖ Balance by rating** makes the squads as even as possible; tap a player to move them to the next squad.
+4. Tap **▶ Run a drill** and pick one from the list.
+5. Record the drill:
+    - **Team drill** (squads compete): tap **+1 / +2 / +3** on a squad’s score. To credit a player, tap their jersey, then what they did (2 pt ✓, 3 pt ✗, Off reb, Assist, Steal, Turnover…). A made shot also counts for that player’s squad. A 🏆 shows when a squad reaches the target.
+    - **Individual drill**: each player has their own row — ✓ / ✗ for makes, **+1** for a count, or a **1–5** coach rating.
+6. Tap **✓ End drill** when it finishes, then run the next one.
+7. Tap **✓ Finish practice**. The **📊 Summary** shows every drill result, a box score and each player’s team-drill wins and losses.
+
+Made a mistake? **↶ Undo last** removes the latest entry, and every entry in the drill’s log has its own **Undo**. No signal in the gym is fine: entries are saved on the phone first and sent when the connection returns. The badge at the top shows anything still waiting.
+
+## Recording a game {@m c o}
+
+Game mode tracks the score, who is on the floor and for how long, and suggests substitutions with a reason for each.
+
+1. Tap **🏀 Start a game**. Enter the opponent, quarters or halves, minutes per period (8 for high school), fouls to foul out (5) and the team foul for the bonus (5).
+2. Untick anyone not dressed, then pick the starting five — or tap **✨ Suggest best five** for the highest-rated five that still has a guard and a big.
+3. Tap **▶ Tip off**, then **▶ Start clock**. Tap **⏸ Stop clock** at every whistle: minutes and plus/minus only count while the clock runs.
+4. Record plays: tap a player on the floor, then what they did. Use **+1 / +2 / +3** under the opponent’s name when they score, and **Our basket, scorer missed** when you could not see who scored.
+5. Substitute: tap the player coming off, then the player going on (either order). Each floor chip shows fouls (PF), plus/minus and time on the floor since they last sat.
+6. Watch **Suggestions**. Each one gives a reason; for a substitution it names who should come in, and **Do it** makes the change in one tap.
+7. At the end of a period tap **End Q1** (and so on), then **▶ Start Q2**. After the last period tap **✓ Final**.
+
+| Suggestion | When it appears |
+| --- | --- |
+| Must sit | A player reaches the foul-out count |
+| Foul trouble | 2 fouls in the first half, 3 in the third quarter, 4 late |
+| Rest | The two players longest on the floor without a break (6+ minutes in an 8-minute quarter) |
+| Keep in / cold | 3 of the last 4 shots made / last 4 missed |
+| Losing lineup | The current five is −6 or worse over 2+ minutes |
+| Timeout | The opponent is on an 8–0 run or longer |
+| Bench minutes | Up 20+ in the last period with players who have not played |
+| Bonus | One team foul from the bonus, or in it |
+
+**📊 Box score** shows the score by period, minutes, points, shooting, rebounds, assists, steals, blocks, turnovers, fouls and +/− for every player, plus every five-player lineup with its minutes and points for and against. A substitution undoes as a pair with **↶ Undo last**.
+
+If Team Master was closed during a game with the clock running, reopening it offers to stop the clock at the moment the page closed. If the same game is open on two phones, the second one shows a warning with **Take over**, so plays are not counted twice.
+
+## Game video
+
+Every recorded play in a game can open at its moment in the game video. Team Master never stores the video: it stays on YouTube or on the device that has the files.
+
+### Film the game {@m c o}
+
+1. Mount the camera at half court, as high as you can (the top row of the bleachers or a light stand), with both baskets and all four corners in frame. A GoPro works well.
+2. Use 1080p, 30 fps and the Wide lens, with stabilization off. Pair the GoPro with the GoPro Quik app first so its clock matches your phone.
+3. Press record about a minute before tip-off and let it run for the whole game, halftime included.
+
+### Add the video to the game {@m c o}
+
+1. After the game, open its **📊 Box score** and tap **Add video**.
+2. Choose one way:
+    - **Video links**: upload to YouTube as Unlisted and paste the link. If the camera split the game into several files, paste one link per line, in order.
+    - **Files on this device**: choose the camera files. Nothing is uploaded, so the plays open from those files on this device only.
+3. Team Master lines the video up by itself. For camera files it reads the camera’s clock and puts split files in order; for links it assumes recording started a minute before tip-off.
+
+### Check the line-up once {@m c o}
+
+- Tap **▶** on any play. Each ▶ starts 6 seconds before the moment the play was tapped.
+- If it lands off, pause the video on a play you recorded (tip-off is easiest) and tap **📍** next to that play. Or nudge it with **−5s, −1s, +1s, +5s**: tap + if ▶ lands too early, − if too late.
+- **🎬 Video settings** on the video screen changes the links or removes the video.
+
+### Watch plays
+
+- On a game’s **📊 Box score**, tap **Watch plays**. {@v}
+- Filter by All plays, Scoring, Shots, Defense, Turnovers & fouls or Subs, and pick one player from the list.
+- Each ▶ starts the video 6 seconds before the play, and the play on screen is highlighted as the video runs.
+- Your player page has **▶ Plays** next to every game with video: it opens only your plays. {@v}
+- Each player’s page has **▶ Plays** for every game with video: a quick way to show a player their own plays. {@m c o}
+- The team manager adds the video after the game. If a game has none yet, there is nothing to watch. {@v}
+
+## Roster, drills, ratings and lineups {@c o}
+
+As a coach you can do everything a team manager does, and you also shape what the team measures and how players are rated.
+
+- **Roster**: **+ Add player**, or **Paste a list** with one player per line — jersey, name, position (for example `12 Sam F`). First name plus jersey is enough. Untick **Active** for a player who leaves; their history stays.
+- **Drills**: a new team starts with eight standard drills (scrimmage, 3-on-3 to 11, shell stops, rebounding war, spot shooting, free throws, 1-minute layups, defensive effort). **+ New drill** adds your own: a *team* drill scored in points, optionally to a target; or an *individual* drill scored by makes out of attempts, a count, or a 1–5 rating.
+- **Ratings tab**: every player on seven skills plus an overall (OVR), where 50 is the team average. Tap a column to sort, a player for their page; switch between the whole season and the last 30 days. A “few drills” tag means fewer than 3 team drills so far.
+- **⚙ Weights**: decide how much each skill counts toward OVR for your team (default shooting 20; scoring, rebounding, playmaking, defense and winning 15 each; coach rating 5).
+- **Player page**: skill bars against the team average, points and win rating over time, season totals, every practice and every game.
+- **Drill leaders**: the top three in each individual drill, under the ratings table.
+- **⚖ Balance by rating** (in a practice’s Squads) and **✨ Suggest best five** (before a game) both use these ratings.
+
+## Cameras and the review queue {@m c o}
+
+A sports-camera system can send what it sees straight into the open practice or game, but nothing it sends counts until a person confirms it.
+
+1. Open **📷 Camera** and tap **+ Add a camera**. Give it a name, such as Baseline camera. {@c o}
+2. Copy the key it shows — it appears only once — and give it, with the sending instructions on the same screen, to the camera company or whoever connects the system. {@c o}
+3. Tap **🧪 Send 6 test events** to try the whole path without hardware (a practice or game must be open). {@c o}
+4. Camera events arrive in a **📷 Camera — to review** panel on the open practice or game within about 15 seconds. Each shows the player, the play and how sure the camera was.
+5. Tap **✓** to accept one, **✗** to reject it, or **Confirm all**. Only accepted events reach scores, box scores and ratings.
+
+The camera matches players by jersey number, so keep jerseys on the roster up to date. **Turn off** a camera to stop it sending. {@c o}
+
+## What you can see {@v}
+
+You join with a **Viewer** invite: you can read everything for your team, but not record or change anything.
+
+- **Practices and games**: every drill result, game score by period and full box score.
+- **Ratings**: your seven skill scores and overall. 50 is the team average, and about every 15 points is a clear step above or below it — so 65 in rebounding means you rebound noticeably more than the average teammate.
+- **Your player page**: tap your name. The bars show where you stand against the team-average line; the charts show points per practice and your win rating over time.
+- **Drill leaders**: the top three in each shooting, layup and effort drill.
+
+Ratings follow recent work: a practice four weeks ago counts half as much as today’s.
+
+## What players see {@c o}
+
+Players join with a **Viewer** invite. They can read every practice, game, box score and player page for their team, but cannot record or change anything. A Viewer sees every teammate’s ratings, not only their own: decide whether that suits your team before inviting players.
+
+## Teams and invites {@o}
+
+You sign in under **Owner** with the RX.TRAINING owner password and see every league, school and team. When you are already signed in to RX.TRAINING as owner, the 🏀 Team Master button in its top bar opens Team Master directly.
+
+1. **+ New team**: school or club, league (optional), team name, level, season and sport. The team starts with the standard drill library.
+2. Open the team, then **👥 People → + Invite someone**. Pick the role — Manager, Coach or Viewer — and tap **Create code**.
+3. Tap **Copy message** and send it by text or email. It carries the link and the 8-character code.
+4. On **👥 People** you can change anyone’s role or **Remove** them; access ends at once. Unused invites can be cancelled.
+
+Get the coach’s and school’s agreement before entering real players, and keep to first names and jersey numbers where you can. Each person sees this guide cut to their own role; use the tabs at the top of your guide to read it as they do.
+
+## How the ratings are calculated
+
+Every number comes from the recorded entries, so an undo or a confirmed camera event updates it everywhere.
+
+| Skill | What it measures |
+| --- | --- |
+| Shooting | Shots in play, free throws, shooting drills and layup counts, as percentages |
+| Scoring | Points per team drill played |
+| Rebounding | Rebounds per team drill played; offensive boards count a little more |
+| Playmaking | Assists minus turnovers per team drill played |
+| Defense | Steals, blocks, deflections and charges per drill, plus defensive drill ratings |
+| Winning | A win rating (Elo-style) from team drills; beating a stronger squad counts more |
+| Coach rating | The 1–5 ratings given in rated drills |
+
+- **Rates, not totals**, so a player who attends more is not rated higher just for that.
+- **Recent work counts more**: an entry’s weight halves every 4 weeks.
+- **Small samples are pulled toward the team average**, so one lucky drill does not crown a shooter.
+- **Scaled within the team**: 50 is the team average; about 15 points is one standard deviation.
+- **Games stay separate** from practice ratings for now. In a game, **minutes** count only while the game clock runs, and **+/−** is the score difference while a player was on the floor.
+
+## Tips and troubleshooting
+
+| Situation | What to do |
+| --- | --- |
+| Badge at the top says “⏳ 3 to save” or “📴 Offline” | Entries are waiting for a signal; they send on their own. Tap the badge to see them, send now, or download a backup. | {@m c o}
+| Badge says “⚠ Sign in again” | Your session ended; sign in again and anything waiting sends. |
+| “Not saved — your role cannot change that” | Your role does not allow that change; ask the owner if you need a different role. | {@m c}
+| Wrong player or play recorded | Tap **Undo** next to that entry in the log, then record it correctly. | {@m c o}
+| Closed the app with the game clock running | Reopen the game: Team Master offers to stop the clock at the moment it closed. | {@m c o}
+| “Being recorded on another device” | Someone else is recording this game. Record on one phone only, or tap **Take over**. | {@m c o}
+| Invite code “not found” or “expired” | Ask the owner for a new code; each works once and lasts 14 days. | {@v m c}
+| A player asks to change something | Players can only look. Ask the team manager or coach to fix a mistake in a practice or game. | {@v}
+| Camera events never show | Check a practice or game is open, the camera is turned on, and the jerseys match the roster. | {@c o}
+| Game video ▶ lands a few seconds off | Pause on a play you recorded and tap 📍 next to it, or use +1s / −1s. It is saved for everyone. | {@m c o}
+| A video says it is a file on the device that recorded it | Those plays open only on that device. Ask the team manager to add a YouTube link so everyone can watch. | {@v}
+| Video says it is a file on the device that recorded it | Choose the game files again on this device, or add a YouTube link so everyone can watch. | {@m c o}
+
+Team Master works best added to the phone’s home screen. Open it once with a signal before going to a gym, and it opens even with no signal.
+</script>
 <script>
 /* =============================================================================================
    TEAM MASTER — phase 1: practice recorder.
@@ -365,9 +567,10 @@ async function boot(){
       if(isGame(sess()))return go('game');
       if(last.segmentId&&S.segments.find(g=>g.id===last.segmentId&&!g.ended))return go('drill',{segmentId:last.segmentId});
       return go('session');}
+    if(maybeWelcomeGuide())return;
     return go('team',{tab:last.tab||'practices'});
   }
-  go('teams');
+  if(!maybeWelcomeGuide())go('teams');
 }
 async function doLogin(){
   const pwd=$('#pw').value;if(!pwd)return toast('Enter the owner password',true);
@@ -381,7 +584,7 @@ async function doLogin(){
     const keep=$('#keep').checked;
     try{sessionStorage.removeItem('rx_otok');localStorage.removeItem('rx_otok');(keep?localStorage:sessionStorage).setItem('rx_otok',TOK);if(keep)localStorage.setItem('rx_keep','1');}catch(e){}
     makeClient();MODE='owner';$('#signout').style.display='';
-    await loadTeams();go('teams');flush();
+    await loadTeams();if(!maybeWelcomeGuide())go('teams');flush();
   }catch(e){$('#loginBtn').disabled=false;toast('Sign-in failed — check your connection',true);}
 }
 async function memberLogin(){
@@ -414,8 +617,8 @@ async function memberJoin(){
 async function afterMemberIn(){
   await loadRoles();await loadTeams();
   const ids=Object.keys(ROLES);
-  if(ids.length===1)return openTeam(ids[0]);
-  go('teams');
+  if(ids.length===1){await openTeam(ids[0],true);if(!maybeWelcomeGuide())go('team');return;}
+  if(!maybeWelcomeGuide())go('teams');
 }
 function joinSheet(){
   openSheet(`<h2 style="margin-top:0">Join a team</h2><label class="f">Invite code</label>
@@ -1425,11 +1628,14 @@ setInterval(()=>{
 },1000);
 
 /* =============================================================================================
-   HELP & GUIDES — the User Guide, the story and the slides, ordered and explained for each role.
-   The guides are pages on this site (/guides/), so they open for everyone and work offline once seen.
+   USER GUIDE — inside Team Master, for signed-in people only, and only the parts their role can use.
+   The guide's text is the Markdown in <script id="guideMd"> (bottom of this page). A line or heading
+   ending in {@v m c o} is kept only for those roles (v viewer/player, m manager, c coach, o owner);
+   a tag on a ## or ### heading covers that whole section. Untagged lines are for everyone.
+   The story and the slides stay public pages (/guides/story, /guides/slides): they show fictional
+   demo data only and are meant to be shown to people who are not on a team yet.
    ============================================================================================= */
 const GUIDES={
-  guide:{icon:'📘',t:'User Guide',d:'Every screen, step by step, for each role.',url:'/guides/user-guide'},
   story:{icon:'📖',t:'A Week with Team Master',d:'The journey: one week with a team, from Monday practice to Friday’s game, every feature in use.',url:'/guides/story'},
   deck:{icon:'🎞',t:'Introduction slides',d:'A short overview to show a coach, a school or parents.',url:'/guides/slides'}
 };
@@ -1438,52 +1644,118 @@ const HELP={
     tips:['Open your team and tap your name for your player page: your skills against the team average, and every practice and game.',
       'Ratings: 50 is the team average, and about 15 points is a clear step above or below it.',
       'Game video: on a game’s box score tap <b>Watch plays</b>, or <b>▶ Plays</b> on your player page, to see only your plays.',
-      'You can look at everything but not change it. The team manager and coach do the recording.'],
-    read:['Players: what you can see','Team Manager: game video'],
-    links:['guide','story','deck']},
+      'You can look at everything but not change it. The team manager and coach do the recording.']},
   manager:{label:'Team Manager',
     tips:['Add Team Master to your phone’s home screen and open it once with a signal before going to the gym.',
       'Practice: <b>▶ Start a practice</b>, mark who is present, run drills and tap the plays.',
       'Game: pick the starting five, <b>▶ Tip off</b>, and stop the clock at every whistle. Minutes and +/− count only while it runs.',
       'No signal is fine: entries wait on the phone and send by themselves. The badge at the top shows anything waiting.',
-      'After the game, add the video on the box score and check one play with 📍.'],
-    read:['Getting started','Team Manager: recording a practice','Team Manager: recording a game','Team Manager: game video','Tips and troubleshooting'],
-    links:['guide','story','deck']},
+      'After the game, add the video on the box score and check one play with 📍.']},
   coach:{label:'Coach',
     tips:['Keep the roster current: jersey, name and position. Cameras and video match players by jersey.',
       'Set <b>⚙ Weights</b> on the Ratings tab to what you value; every rating and suggestion uses them.',
       '<b>⚖ Balance by rating</b> makes even practice squads; <b>✨ Suggest best five</b> picks a starting lineup.',
       'Game suggestions always give a reason. <b>Do it</b> makes the substitution in one tap.',
-      'Use game video to show a player their own plays: filter by player and by turnovers or defense.'],
-    read:['Coach: roster, drills, ratings and lineups','Team Manager: recording a game','Team Manager: game video','Coach: cameras and the review queue','How the numbers are calculated'],
-    links:['guide','deck','story']},
+      'Use game video to show a player their own plays: filter by player and by turnovers or defense.']},
   owner:{label:'Owner',
     tips:['Create the team with <b>+ New team</b>, then paste the roster.',
       'Open the team, then <b>👥 People → + Invite someone</b>: one code per coach, manager and player, each with its role.',
-      'Send new people the guides below: they open for anyone, signed in or not.',
-      'You see every league, school and team. Coaches and managers see only their own.'],
-    read:['Owner: teams and invites','Roles at a glance','Getting started'],
-    links:['deck','guide','story']}
+      'Each person sees this guide, cut to their own role, the first time they sign in, and any time from 📘 Guide.',
+      'You see every league, school and team. Coaches and managers see only their own.']}
 };
+const ROLE_CODE={viewer:'v',manager:'m',coach:'c',owner:'o'};
+/* What each role can do, for the "What you can do" list (lowest role that can). */
+const CAN=[['See practices, games, box scores, ratings and player pages','viewer'],['Watch game video','viewer'],
+  ['Start and record practices and games','manager'],['Confirm or reject camera events','manager'],['Add game video and line it up','manager'],
+  ['Edit the roster and the drill library','coach'],['Set rating weights','coach'],['Add camera systems','coach'],
+  ['Invite people, change roles, create teams','owner']];
 function helpRole(){
   if(MODE==='owner')return 'owner';
   const r=V.teamId&&roleOf(V.teamId);if(r)return r;
   const all=Object.values(typeof ROLES==='object'&&ROLES?ROLES:{});
   if(all.length)return all.sort((a,b)=>(RANK[b]||0)-(RANK[a]||0))[0];
-  return MODE?'viewer':'manager';
+  return 'viewer';
 }
-function helpSheet(role){
-  const mine=helpRole();role=role||mine;const h=HELP[role]||HELP.viewer;
-  openSheet(`<h2 style="margin-top:0">📘 Help &amp; guides</h2>
-    <div class="tabs" style="margin-top:6px">${['viewer','manager','coach','owner'].map(k=>`<button class="${k===role?'on':''}" onclick="helpSheet('${k}')">${HELP[k].label}${k===mine&&MODE?' (you)':''}</button>`).join('')}</div>
-    <div class="panel" style="border-left:5px solid var(--accent2)"><b>Start here as ${/^[AEIOU]/.test(h.label)?'an':'a'} ${h.label}</b>
+/* Markdown → HTML for the guide: headings, paragraphs, lists (one nested level, 4-space indent),
+   tables, **bold**, *italic*, `code`. Lines are filtered by role first. */
+function guideHtml(role){
+  const code=ROLE_CODE[role]||'v';
+  const raw=($('#guideMd')||{}).textContent||'';
+  const tagOf=l=>{const m=l.match(/\s*\{@([vmco ]+)\}\s*$/);return m?m[1].trim().split(/\s+/):null;};
+  const strip=l=>l.replace(/\s*\{@[vmco ]+\}\s*$/,'');
+  const kept=[];let skip=0;          // skip = level of the heading whose section is being dropped
+  raw.replace(/\r/g,'').split('\n').forEach(l=>{
+    const h=l.match(/^(#{2,3})\s/);const lvl=h?h[1].length:0;
+    if(skip&&lvl&&lvl<=skip)skip=0;
+    if(skip)return;
+    const t=tagOf(l);
+    if(t&&!t.includes(code)){if(lvl)skip=lvl;return;}
+    kept.push(strip(l));
+  });
+  const inline=s=>esc(s).replace(/`([^`]+)`/g,'<code>$1</code>').replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>').replace(/(^|[^*])\*([^*\s][^*]*)\*/g,'$1<i>$2</i>');
+  const slug=s=>s.toLowerCase().replace(/[^a-z0-9 -]/g,'').trim().replace(/\s+/g,'-');
+  const isList=l=>/^\s*([-*]|\d+\.)\s+/.test(l);
+  const out=[],heads=[];let i=0;
+  while(i<kept.length){
+    const l=kept[i];if(!l.trim()){i++;continue;}let m;
+    if((m=l.match(/^(#{2,3})\s+(.*)$/))){const n=m[1].length;const id='g-'+slug(m[2]);if(n===2)heads.push([id,m[2]]);
+      out.push(`<h${n===2?2:3} id="${id}" class="g${n}">${inline(m[2])}</h${n===2?2:3}>`);i++;continue;}
+    if(l.trim()==='[[cando]]'){
+      out.push(`<ul>${CAN.filter(([,min])=>RANK[role]>=RANK[min]).map(([t])=>`<li>${esc(t)}</li>`).join('')}</ul>
+        <p class="small muted">You see ${role==='owner'?'every league, school and team':'only the teams you were invited to'}. The database enforces each role, not just this screen.</p>`);i++;continue;}
+    if(/^\|/.test(l)){const rows=[];while(i<kept.length&&/^\|/.test(kept[i])){rows.push(kept[i]);i++;}
+      const cells=r=>r.trim().replace(/^\||\|$/g,'').split('|').map(c=>c.trim());
+      const body=rows.slice(2).map(cells);if(!body.length)continue;
+      out.push(`<div class="scroll"><table class="box gtab"><tr>${cells(rows[0]).map(c=>`<th>${inline(c)}</th>`).join('')}</tr>${body.map(r=>`<tr>${r.map(c=>`<td>${inline(c)}</td>`).join('')}</tr>`).join('')}</table></div>`);continue;}
+    if(isList(l)){const ordered=/^\s*\d+\./.test(l);const items=[];
+      while(i<kept.length&&kept[i].trim()&&isList(kept[i])){const cur=kept[i];
+        if(/^\s{2,}([-*]|\d+\.)\s+/.test(cur)&&items.length){const it=items[items.length-1];(it.sub=it.sub||[]).push(cur.replace(/^\s*([-*]|\d+\.)\s+/,''));}
+        else items.push({t:cur.replace(/^\s*([-*]|\d+\.)\s+/,'')});i++;}
+      const tg=ordered?'ol':'ul';
+      out.push(`<${tg}>${items.map(it=>`<li>${inline(it.t)}${it.sub?`<ul>${it.sub.map(x=>`<li>${inline(x)}</li>`).join('')}</ul>`:''}</li>`).join('')}</${tg}>`);continue;}
+    const para=[];while(i<kept.length&&kept[i].trim()&&!/^(#|\||\s*([-*]|\d+\.)\s)/.test(kept[i])&&kept[i].trim()!=='[[cando]]'){para.push(kept[i].trim());i++;}
+    out.push(`<p>${inline(para.join(' '))}</p>`);
+  }
+  return {html:out.join('\n'),heads};
+}
+/* The guide screen. Signed-in only (the router sends anyone else to the sign-in). The owner can
+   also read it as each other role, to know what their people see. */
+function vGuide(){
+  if(!MODE)return vLogin();
+  const mine=helpRole();
+  const role=(mine==='owner'&&V.grole&&HELP[V.grole])?V.grole:mine;
+  const h=HELP[role];const g=guideHtml(role);
+  const back=V.teamId&&team()?`go('team')`:`go('teams')`;
+  return `<div class="small muted"><a href="#" onclick="${back};return false">← ${V.teamId&&team()?esc(team().name):'Teams'}</a></div>
+    <h1 style="margin-bottom:2px">📘 Your guide</h1>
+    <div class="small muted">Team Master for ${/^[AEIOU]/.test(h.label)?'an':'a'} <b>${h.label}</b>${mine==='owner'?'':' — only what your role can use'}.</div>
+    ${mine==='owner'?`<div class="tabs" style="margin-top:10px">${['owner','coach','manager','viewer'].map(k=>`<button class="${k===role?'on':''}" onclick="go('guide',{grole:'${k}'})">${k==='owner'?'Owner (you)':'As '+HELP[k].label}</button>`).join('')}</div>`:''}
+    ${V.welcome?`<div class="panel" style="border-left:5px solid var(--accent2)"><b>Welcome to Team Master.</b> This is your guide. It is here any time from <b>📘 Guide</b> at the top.</div>`:''}
+    <div class="panel" style="border-left:5px solid var(--accent2)"><b>Start here</b>
       <ol style="margin:8px 0 0;padding-left:20px">${h.tips.map(x=>`<li style="margin:6px 0">${x}</li>`).join('')}</ol></div>
-    <div class="small muted" style="font-weight:800;margin:12px 0 4px">In the User Guide, read</div>
-    <div class="row" style="flex-wrap:wrap;gap:6px">${h.read.map(x=>`<a class="pill gray" href="/guides/user-guide#${x.toLowerCase().replace(/[^a-z0-9 -]/g,'').trim().replace(/\s+/g,'-')}">${esc(x)}</a>`).join('')}</div>
-    <div class="list" style="margin-top:14px">${h.links.map(k=>{const g=GUIDES[k];return `<a class="item" href="${g.url}" style="color:inherit">
-      <div style="font-size:22px">${g.icon}</div><div class="grow"><b>${esc(g.t)}</b><div class="small muted">${esc(g.d)}</div></div><span class="small" style="font-weight:800">Open ›</span></a>`;}).join('')}</div>
-    <p class="small muted">The guides open here on rxtraining.org; tap ← Team Master at the top to come back.</p>
-    <button class="btn ghost wide" style="margin-top:8px" onclick="closeSheet()">Close</button>`);
+    <div class="panel"><b>In this guide</b><div class="gtoc">${g.heads.map(([id,t])=>`<a href="#" onclick="document.getElementById('${id}').scrollIntoView({behavior:'smooth'});return false">${esc(t)}</a>`).join('')}</div></div>
+    <div class="guide">${g.html}</div>
+    <h2 class="g2">See it in action</h2>
+    <div class="list">${['story','deck'].map(k=>{const x=GUIDES[k];return `<a class="item" href="${x.url}" style="color:inherit">
+      <div style="font-size:22px">${x.icon}</div><div class="grow"><b>${esc(x.t)}</b><div class="small muted">${esc(x.d)}</div></div><span class="small" style="font-weight:800">Open ›</span></a>`;}).join('')}</div>
+    <button class="btn wide" style="margin-top:16px" onclick="${back}">${V.welcome?'Got it — go to my team':'Done'}</button>`;
+}
+function openGuide(){if(!MODE)return helpSheet();V.grole=null;go('guide',{welcome:false});}
+/* Shown once per role on each device, right after signing in. */
+function maybeWelcomeGuide(){
+  if(!MODE)return false;
+  const k='tm_guide_seen_'+helpRole();
+  try{if(localStorage.getItem(k))return false;localStorage.setItem(k,'1');}catch(e){return false;}
+  V.grole=null;go('guide',{welcome:true});return true;
+}
+/* Before signing in there is no role, so only the public introduction is offered. */
+function helpSheet(){
+  if(MODE)return openGuide();
+  openSheet(`<h2 style="margin-top:0">📘 New to Team Master?</h2>
+    <p class="small muted" style="margin-top:0">Your User Guide opens after you sign in, with only the parts for your role (player, team manager, coach or owner). Until then, see what Team Master does:</p>
+    <div class="list">${['story','deck'].map(k=>{const x=GUIDES[k];return `<a class="item" href="${x.url}" style="color:inherit">
+      <div style="font-size:22px">${x.icon}</div><div class="grow"><b>${esc(x.t)}</b><div class="small muted">${esc(x.d)}</div></div><span class="small" style="font-weight:800">Open ›</span></a>`;}).join('')}</div>
+    <button class="btn ghost wide" style="margin-top:12px" onclick="closeSheet()">Close</button>`);
 }
 
 /* =============================================================================================
@@ -1706,7 +1978,7 @@ function go(name,extra){
   }
 }
 function render(){
-  const f={login:vLogin,teams:vTeams,team:vTeam,session:vSession,drill:vDrill,summary:vSummary,player:vPlayer,game:vGame,gsummary:vGameSummary,gvideo:vGameVideo}[V.name]||vTeams;
+  const f={login:vLogin,teams:vTeams,team:vTeam,session:vSession,drill:vDrill,summary:vSummary,player:vPlayer,game:vGame,gsummary:vGameSummary,gvideo:vGameVideo,guide:vGuide}[V.name]||vTeams;
   document.body.classList.toggle('ro',['session','drill','game'].includes(V.name)&&!!V.teamId&&!can('manager'));
   // live recording screens get the one-screen phone layout (see body.live in the CSS)
   document.body.classList.toggle('live',V.name==='drill'||V.name==='game');
@@ -1738,7 +2010,7 @@ function vLogin(){
     <div style="margin-top:6px;opacity:.95">Record practices and games, rate players, build lineups. <b>Each person sees only their own teams.</b></div></div>
     <div class="tabs">${[['member','Coach / manager'],['join','Join with a code'],['owner','Owner']].map(([k,l])=>`<button class="${tab===k?'on':''}" onclick="go('login',{ltab:'${k}'})">${l}</button>`).join('')}</div>
     <div class="panel">${body}</div>
-    <p class="small"><a href="#" onclick="helpSheet('${tab==='owner'?'owner':'manager'}');return false">📘 New to Team Master? Guides for players, team managers, coaches and owners</a></p>
+    <p class="small"><a href="#" onclick="helpSheet();return false">📘 New to Team Master? See what it does</a></p>
     <p class="small muted"><a href="/">← Back to RX.TRAINING</a></p>`;
 }
 
@@ -1758,8 +2030,8 @@ function vTeams(){
   const html=shown.map(block).join('');
   const hr=HELP[helpRole()]||HELP.viewer;
   return `<h1>Teams</h1><p class="muted small">${MODE==='owner'?'Every league, school and team you run.':'Teams you have been invited to'+(ME?' · signed in as '+esc(ME.email):'')+'.'}</p>
-    <div class="item" style="margin:8px 0;background:var(--panel2);border-radius:12px;cursor:pointer" onclick="helpSheet()"><div style="font-size:22px">📘</div>
-      <div class="grow"><b>Guides for ${{viewer:'players',manager:'team managers',coach:'coaches',owner:'owners'}[helpRole()]||'players'}</b><div class="small muted">Where to start, the User Guide, the story of a week with Team Master and the slides</div></div><span class="small" style="font-weight:800">Open</span></div>
+    <div class="item" style="margin:8px 0;background:var(--panel2);border-radius:12px;cursor:pointer" onclick="openGuide()"><div style="font-size:22px">📘</div>
+      <div class="grow"><b>Your guide as ${/^[AEIOU]/.test(hr.label)?'an':'a'} ${esc(hr.label)}</b><div class="small muted">Where to start and every step, only the parts your role can use</div></div><span class="small" style="font-weight:800">Open</span></div>
     ${leagues.length>1?`<div class="tabs">${[['*','All']].concat(leagues.map(l=>[l,l||'No league'])).map(([k,l])=>`<button class="${lf===k?'on':''}" onclick="V.league=${JSON.stringify(k).replace(/"/g,'&quot;')};render()">${esc(l)}</button>`).join('')}</div>`:''}
     ${html||(MODE==='owner'?`<div class="empty">No teams yet.<br>Add the first one — for example <b>Lexington High School · Boys Varsity</b>.</div>`
       :`<div class="empty">You are not on a team yet.<br>Ask your coach for an invite code.</div>`)}
