@@ -1429,9 +1429,9 @@ setInterval(()=>{
    The guides are pages on this site (/guides/), so they open for everyone and work offline once seen.
    ============================================================================================= */
 const GUIDES={
-  guide:{icon:'📘',t:'User Guide',d:'Every screen, step by step, for each role.',url:'/guides/user-guide.html'},
-  story:{icon:'📖',t:'A Week with Team Master',d:'The journey: one week with a team, from Monday practice to Friday’s game, every feature in use.',url:'/guides/story.html'},
-  deck:{icon:'🎞',t:'Introduction slides',d:'A short overview to show a coach, a school or parents.',url:'/guides/slides.html'}
+  guide:{icon:'📘',t:'User Guide',d:'Every screen, step by step, for each role.',url:'/guides/user-guide'},
+  story:{icon:'📖',t:'A Week with Team Master',d:'The journey: one week with a team, from Monday practice to Friday’s game, every feature in use.',url:'/guides/story'},
+  deck:{icon:'🎞',t:'Introduction slides',d:'A short overview to show a coach, a school or parents.',url:'/guides/slides'}
 };
 const HELP={
   viewer:{label:'Player',
@@ -1479,7 +1479,7 @@ function helpSheet(role){
     <div class="panel" style="border-left:5px solid var(--accent2)"><b>Start here as ${/^[AEIOU]/.test(h.label)?'an':'a'} ${h.label}</b>
       <ol style="margin:8px 0 0;padding-left:20px">${h.tips.map(x=>`<li style="margin:6px 0">${x}</li>`).join('')}</ol></div>
     <div class="small muted" style="font-weight:800;margin:12px 0 4px">In the User Guide, read</div>
-    <div class="row" style="flex-wrap:wrap;gap:6px">${h.read.map(x=>`<a class="pill gray" href="/guides/user-guide.html#${x.toLowerCase().replace(/[^a-z0-9 -]/g,'').trim().replace(/\s+/g,'-')}">${esc(x)}</a>`).join('')}</div>
+    <div class="row" style="flex-wrap:wrap;gap:6px">${h.read.map(x=>`<a class="pill gray" href="/guides/user-guide#${x.toLowerCase().replace(/[^a-z0-9 -]/g,'').trim().replace(/\s+/g,'-')}">${esc(x)}</a>`).join('')}</div>
     <div class="list" style="margin-top:14px">${h.links.map(k=>{const g=GUIDES[k];return `<a class="item" href="${g.url}" style="color:inherit">
       <div style="font-size:22px">${g.icon}</div><div class="grow"><b>${esc(g.t)}</b><div class="small muted">${esc(g.d)}</div></div><span class="small" style="font-weight:800">Open ›</span></a>`;}).join('')}</div>
     <p class="small muted">The guides open here on rxtraining.org; tap ← Team Master at the top to come back.</p>

@@ -25,6 +25,9 @@ async function networkFirst(req, key, ms) {
   const cache = await caches.open(OFFLINE_CACHE);
   try {
     const res = await withTimeout(fetch(req), ms);
+    // The host sends /page.html on to /page. A page answered by a redirect can't be handed back for a
+    // navigation (Safari refuses it), so send the browser to the final address instead, uncached.
+    if (res && res.redirected) return req.mode === 'navigate' ? Response.redirect(res.url, 302) : res;
     if (res && (res.ok || res.type === 'opaque')) cache.put(key, res.clone());
     return res;
   } catch (err) {
