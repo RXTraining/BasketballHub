@@ -6728,8 +6728,11 @@ $('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal();}
    does, and several entries below exist because a bug was found in production. When you ship a
    change, add an entry here rather than relying on memory.
    ============================================================================ */
-const BUILD='2026-12-26 04:00 UTC';
+const BUILD='2026-12-26 06:00 UTC';
 const CHANGELOG=[
+ {v:'6.36', d:'2026-12-26', t:'Payment history: In is training, Out is payments, with a running balance', items:[
+   '<b>In / Out now reads like an account.</b> <b>⬇ In</b> is the training the family received: every completed session and past event, at its value. <b>⬆ Out</b> is what they paid: cash for a session, prepaid packages and money added to the account. A running <b>Balance</b> (In minus Out) shows what they owe when above zero, or have paid ahead when below. Unpaid sessions are highlighted, so the amount owed can be traced line by line.',
+   '<b>Fix: sessions “paid” with credits that had run out now count as owed.</b> When more prepaid credits were used than bought (for example 42 of 40), the extra sessions showed <i>Unpaid</i> on the session list, but were left out of Owes, the statement and reminders. They are now counted, and marked “UNPAID — no credit left”, until they are paid another way (for example from the money on the account).']},
  {v:'6.35', d:'2026-12-26', t:'Customer statement: every session, paid or unpaid', items:[
    '<b>📄 Statement</b> is now the first view in <b>📜 Payment history</b>. It lists every completed session and past event, oldest first, with its amount, whether it was paid (and how) or is <b>UNPAID</b>, and a running <b>Owed so far</b>, so the last line is exactly what the family owes. The top shows the count, the total, what has been paid and what is still owed. In / Out is one tap away, and the window now opens full width.',
    '<b>Reminders can carry the statement.</b> Below the unpaid table, a family can see every session since the month of their oldest unpaid one (or all history), paid and unpaid, with the running total. That makes it clear which sessions make up the amount. It is ticked by default and works in both the email and the in-app message.']},
@@ -10711,7 +10714,9 @@ function custUnpaidItems(c){
   const out=[];
   (DB.sessions||[]).forEach(s=>{
     if(!(s.customerIds||[]).includes(c.id)||!sessionOwed(s)||!sessionPriced(s))return;
-    if(custPay(s,c.id).paid)return;
+    // settled, not just flagged paid: a "prepaid credit" payment beyond the credits bought has
+    // nothing behind it, and the session pill already says Unpaid for it
+    if(custSettled(s,c.id))return;
     const n=Math.max(1,(s.customerIds||[]).length), group=s.type!=='1on1'&&n>1;
     out.push({kind:'session',id:s.id,date:s.date,time:s.time||'',what:typeDef(s.type).label+(group?' · '+n+' players':''),
       coach:coachName(s.coachId),where:s.location||'',who:custNames(s.customerIds),amt:group?priceOf(s)/n:priceOf(s)});
@@ -10725,41 +10730,51 @@ function custUnpaidItems(c){
   return out.sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));
 }
 function custOwedTotal(c){ return Math.round(custUnpaidItems(c).reduce((a,x)=>a+x.amt,0)*100)/100; }
-/* A client's money as a ledger, newest first.
-   IN  = what they paid: packages (prepaid credits), money added to their account, cash for sessions.
-   OUT = what they used: every session or event place that was settled, by whatever means.
-   A session paid in cash is both — the money came in and the session went out — so it shows on
-   one row in both columns. Unpaid sessions are not here; they are what "Owes" counts. */
+/* A client's account, oldest first, as the family sees it.
+   IN  = training they received: every completed session and past event, at its value.
+   OUT = payments they made: cash for a session, prepaid packages bought, money added to the account.
+   Balance = IN − OUT, running. Positive is what they owe; negative is what they have paid ahead.
+   A session paid in cash is both on one row (received and paid for). A session paid from the
+   account or with a prepaid credit is IN only — its payment is the earlier package or top-up. */
 function custPayHistory(c){
   if(!c)return [];
   const out=[];
-  const via=(pv,pool)=>pv==='package'?(pool===POOL_ACCOUNT?'From account':'Prepaid credit'):(pv==='cash'?'Cash':(pv||'Paid'));
   const share=s=>{const n=Math.max(1,(s.customerIds||[]).length);return (s.type!=='1on1'&&n>1)?priceOf(s)/n:priceOf(s);};
   (c.packages||[]).forEach(p=>out.push({date:p.date||'',time:'',item:(p.qty||'')+'× '+typeShort(p.type)+' prepaid sessions · '+coachName(p.coachId),
-    how:'Package bought',inAmt:Number(p.amount)||0,outAmt:0}));
+    how:'Package bought',inAmt:0,outAmt:Number(p.amount)||0}));
   (DB.cashEntries||[]).filter(e=>e.customerId===c.id).forEach(e=>out.push({date:e.date||'',time:'',
     item:e.type===POOL_ACCOUNT?'Money added to account'+(e.note?' · '+e.note:''):(e.note||'Cash received'),
-    how:e.type===POOL_ACCOUNT?'Account cash':'Cash',inAmt:Number(e.amount)||0,outAmt:0}));
+    how:e.type===POOL_ACCOUNT?'Account top-up':'Cash',inAmt:0,outAmt:Number(e.amount)||0}));
   (DB.sessions||[]).forEach(s=>{
-    if(s.status==='cancelled'||!(s.customerIds||[]).length)return;
+    if(!sessionOwed(s)||!sessionPriced(s)||!(s.customerIds||[]).length)return;
     const what=typeShort(s.type)+' · '+coachName(s.coachId)+(s.location?' · '+s.location:'');
     if(s.customerIds.includes(c.id)){
-      const p=custPay(s,c.id); if(!p.paid)return;
-      const how=via(p.paidVia,sessPoolKey(s,c.id)), amt=share(s);
-      if(p.payer&&p.payer!==c.id){ out.push({date:s.date,time:s.time||'',item:what,how:'Paid by '+((custById(p.payer)||{}).name||'another client'),inAmt:0,outAmt:amt}); return; }
-      out.push({date:s.date,time:s.time||'',item:what,how,inAmt:how==='Cash'?amt:0,outAmt:amt});
+      const p=custPay(s,c.id), amt=share(s);
+      let how='UNPAID', paidNow=0;
+      if(p.paid&&!custSettled(s,c.id)) how='UNPAID — no credit left';
+      else if(p.paid){
+        if(p.payer&&p.payer!==c.id){ how='Paid by '+((custById(p.payer)||{}).name||'another client'); paidNow=amt; }
+        else if(p.paidVia==='package') how=sessPoolKey(s,c.id)===POOL_ACCOUNT?'Paid from account':'Prepaid credit';
+        else { how='Paid'+(p.paidVia&&p.paidVia!=='cash'?' · '+p.paidVia:''); paidNow=amt; }
+      }
+      out.push({date:s.date,time:s.time||'',item:what,how,inAmt:amt,outAmt:paidNow});
     }
-    // places this client paid for on someone else's behalf, from their own balance
+    // places this client paid for on someone else's behalf, out of their own balance
     Object.keys(s.pay||{}).forEach(cid=>{const p=s.pay[cid];
-      if(cid!==c.id&&p&&p.paid&&p.payer===c.id)out.push({date:s.date,time:s.time||'',item:what+' · for '+((custById(cid)||{}).name||'another player'),how:'From account',inAmt:0,outAmt:p.amount!=null?Number(p.amount):share(s)});});
+      if(cid!==c.id&&p&&p.paid&&p.payer===c.id)out.push({date:s.date,time:s.time||'',item:what+' · for '+((custById(cid)||{}).name||'another player'),
+        how:'Paid from account',inAmt:p.amount!=null?Number(p.amount):share(s),outAmt:0});});
   });
   (DB.eventRegs||[]).forEach(r=>{
-    if(r.customerId!==c.id||!r.paid||!isEventPlace(r))return;
-    const ev=eventById(r.eventId); if(!ev)return;
-    const how=via(r.paidVia,regPoolKey(r)), amt=Number(ev.price)||0;
-    out.push({date:ev.date||'',time:ev.time||'',item:mlText(ev.title),how,inAmt:how==='Cash'?amt:0,outAmt:amt});
+    if(r.customerId!==c.id||!isEventPlace(r))return;
+    const ev=eventById(r.eventId); if(!ev||!ev.price||!ev.date||eventUpcoming(ev))return;
+    const amt=Number(ev.price)||0;
+    let how='UNPAID', paidNow=0;
+    if(r.paid){ if(r.paidVia==='package')how=regPoolKey(r)===POOL_ACCOUNT?'Paid from account':'Prepaid credit'; else {how='Paid';paidNow=amt;} }
+    out.push({date:ev.date,time:ev.time||'',item:mlText(ev.title),how,inAmt:amt,outAmt:paidNow});
   });
-  return out.sort((a,b)=>((b.date||'')+(b.time||'')).localeCompare((a.date||'')+(a.time||'')));
+  out.sort((a,b)=>((a.date||'')+(a.time||'')).localeCompare((b.date||'')+(b.time||'')));
+  let bal=0; out.forEach(x=>{bal+=x.inAmt-x.outAmt; x.balance=Math.round(bal*100)/100;});
+  return out;
 }
 /* A family's statement: every completed session and past event, oldest first, with its price, how
    it was paid (or UNPAID), and the running total still owed. This is the view that makes an
@@ -10771,9 +10786,9 @@ function custStatement(c,since){
   const via=(pv,pool)=>pv==='package'?(pool===POOL_ACCOUNT?'From account':'Prepaid credit'):(pv==='cash'?'Paid':(pv?'Paid · '+pv:'Paid'));
   (DB.sessions||[]).forEach(s=>{
     if(!(s.customerIds||[]).includes(c.id)||!sessionOwed(s)||!sessionPriced(s))return;
-    const n=Math.max(1,s.customerIds.length), p=custPay(s,c.id);
+    const n=Math.max(1,s.customerIds.length), p=custPay(s,c.id), ok=custSettled(s,c.id);
     all.push({date:s.date,time:s.time||'',item:typeDef(s.type).label+(s.type!=='1on1'&&n>1?' ('+n+' players)':''),coach:coachName(s.coachId),where:s.location||'',
-      amt:(s.type!=='1on1'&&n>1)?priceOf(s)/n:priceOf(s),paid:!!p.paid,how:p.paid?via(p.paidVia,sessPoolKey(s,c.id)):'UNPAID'});
+      amt:(s.type!=='1on1'&&n>1)?priceOf(s)/n:priceOf(s),paid:ok,how:ok?via(p.paidVia,sessPoolKey(s,c.id)):(p.paid?'UNPAID — no credit left':'UNPAID')});
   });
   (DB.eventRegs||[]).forEach(r=>{
     if(r.customerId!==c.id||!isEventPlace(r))return;
@@ -10792,7 +10807,7 @@ function custStatement(c,since){
    account, credits left and what they have paid in. The history itself opens from a button. */
 function custMoneyHtml(c){
   const due=custUnpaidItems(c), owed=Math.round(due.reduce((a,x)=>a+x.amt,0)*100)/100;
-  const hist=custPayHistory(c), paidIn=hist.reduce((a,x)=>a+x.inAmt,0);
+  const hist=custPayHistory(c), paidIn=hist.reduce((a,x)=>a+x.outAmt,0);   // Out = what the family paid
   const creds=CREDIT_POOLS.map(pl=>[poolLabel(pl[0]),creditsFor(c,pl[0])]).filter(x=>x[1]>0);
   const tile=(lab,val,sub,col)=>`<div style="flex:1;min-width:130px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px">
     <div class="clienttag" style="font-weight:700">${lab}</div><div style="font-size:20px;font-weight:900;color:${col||'var(--txt)'}">${val}</div>${sub?`<div class="clienttag">${sub}</div>`:''}</div>`;
@@ -10832,22 +10847,24 @@ function openPayHistory(cid,filter){
   }
   const all=custPayHistory(c);
   const rows=all.filter(x=>f==='all'||(f==='in'?x.inAmt>0:x.outAmt>0));
-  const tin=all.reduce((a,x)=>a+x.inAmt,0), tout=all.reduce((a,x)=>a+x.outAmt,0);
-  const owed=custOwedTotal(c);
+  const tin=Math.round(all.reduce((a,x)=>a+x.inAmt,0)*100)/100, tout=Math.round(all.reduce((a,x)=>a+x.outAmt,0)*100)/100, bal=Math.round((tin-tout)*100)/100;
+  const balTxt=v=>v>0?`<b style="color:var(--red)">${money(v)} owed</b>`:v<0?`<b style="color:var(--a6)">${money(-v)} prepaid</b>`:'<b>$0</b>';
   const chip=(k,l)=>`<button class="btn sm ${f===k?'':'ghost'}" onclick="openPayHistory('${cid}','${k}')">${l}</button>`;
   openModal('📜 Payment history — '+c.name,`
     <div style="display:flex;flex-wrap:wrap;gap:14px;margin-bottom:10px" class="small">
-      <div>⬇ In <b style="color:var(--a6)">${money(tin)}</b></div><div>⬆ Out <b>${money(tout)}</b></div>
-      <div>💳 On account <b>${money(accountLeft(c))}</b></div>${owed>0?`<div>Owes <b style="color:var(--red)">${money(owed)}</b></div>`:''}</div>
-    <div class="actions" style="margin-bottom:8px">${chip('statement','📄 Statement (every session)')}${chip('all','In / Out')}${chip('in','⬇ In — what they paid')}${chip('out','⬆ Out — sessions used')}</div>
-    <div class="tblscroll"><table><thead><tr><th>Date</th><th>Item</th><th>How</th><th class="right">⬇ In</th><th class="right">⬆ Out</th></tr></thead><tbody>
-      ${rows.map(x=>`<tr><td>${x.date?(x.time?fmtDT(x.date,x.time):fmtDate(x.date)):'—'}</td><td>${escapeHtml(x.item)}</td><td>${escapeHtml(x.how)}</td>
-        <td class="right" style="color:var(--a6);font-weight:800">${x.inAmt?'+'+money(x.inAmt):''}</td><td class="right">${x.outAmt?'−'+money(x.outAmt):''}</td></tr>`).join('')
-        ||'<tr><td colspan="5"><div class="empty">Nothing here yet.</div></td></tr>'}
-      <tr><td colspan="3"><b>Total</b></td><td class="right"><b style="color:var(--a6)">${money(rows.reduce((a,x)=>a+x.inAmt,0))}</b></td><td class="right"><b>${money(rows.reduce((a,x)=>a+x.outAmt,0))}</b></td></tr>
+      <div>⬇ In — training received <b>${money(tin)}</b></div><div>⬆ Out — payments <b style="color:var(--a6)">${money(tout)}</b></div>
+      <div>Balance ${balTxt(bal)}</div><div>💳 On account <b>${money(accountLeft(c))}</b></div></div>
+    <div class="actions" style="margin-bottom:8px">${chip('statement','📄 Statement (every session)')}${chip('all','In / Out')}${chip('in','⬇ In — training received')}${chip('out','⬆ Out — payments')}</div>
+    <div class="tblscroll"><table><thead><tr><th>Date</th><th>Item</th><th>How</th><th class="right">⬇ In (training)</th><th class="right">⬆ Out (paid)</th><th class="right">Balance</th></tr></thead><tbody>
+      ${rows.map(x=>`<tr${x.how==='UNPAID'?' style="background:rgba(196,31,49,.06)"':''}><td>${x.date?(x.time?fmtDT(x.date,x.time):fmtDate(x.date)):'—'}</td><td>${escapeHtml(x.item)}</td>
+        <td>${x.how==='UNPAID'?'<span class="pill red">UNPAID</span>':escapeHtml(x.how)}</td>
+        <td class="right">${x.inAmt?money(x.inAmt):''}</td><td class="right" style="color:var(--a6);font-weight:800">${x.outAmt?money(x.outAmt):''}</td>
+        <td class="right" style="${x.balance>0?'color:var(--red);font-weight:800':x.balance<0?'color:var(--a6)':''}">${x.balance<0?'−'+money(-x.balance):money(x.balance)}</td></tr>`).join('')
+        ||'<tr><td colspan="6"><div class="empty">Nothing here yet.</div></td></tr>'}
+      <tr><td colspan="3"><b>Total</b></td><td class="right"><b>${money(rows.reduce((a,x)=>a+x.inAmt,0))}</b></td><td class="right"><b style="color:var(--a6)">${money(rows.reduce((a,x)=>a+x.outAmt,0))}</b></td><td class="right">${f==='all'?balTxt(bal):''}</td></tr>
     </tbody></table></div>
-    <p class="clienttag" style="margin-top:8px"><b>In</b> is money they paid: prepaid sessions bought, cash added to their account, and cash for a session. <b>Out</b> is each session or event they used, however it was paid. A cash-paid session shows in both. Unpaid sessions are counted under <b>Owes</b>, not here.</p>`,
-    `<button class="btn ghost" onclick="viewCustomer('${cid}')">Back</button><button class="btn" onclick="closeModal()">Close</button>`,{full:true});
+    <p class="clienttag" style="margin-top:8px"><b>In</b> is the training they received: every completed session and past event, at its value. <b>Out</b> is what they paid: cash for a session, prepaid packages and money added to their account. <b>Balance</b> runs In minus Out down the page. Above zero they owe that much; below zero they have paid ahead (prepaid credit or money on account). A session paid from the account or with a prepaid credit has no payment on its own line: it was paid with the earlier package or top-up.</p>`,
+    `${custOwedTotal(c)>0?`<button class="btn ghost" onclick="openRemind('${cid}')">🔔 Remind</button>`:''}<button class="btn ghost" onclick="viewCustomer('${cid}')">Back</button><button class="btn" onclick="closeModal()">Close</button>`,{full:true});
 }
 /* Money put on a client's account is a cash entry of type 'account'. It gets its own small editor:
    the general cash form rewrites the entry's type from its session-type list on save, which would
