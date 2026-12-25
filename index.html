@@ -227,6 +227,15 @@
      header corner has to outrank both the sticky header and the frozen body cells. */
   .tblscroll .frz{position:sticky;background:var(--panel);z-index:1}
   .tblscroll>table thead th.frz{z-index:4;box-shadow:inset 0 -1px 0 var(--line)}
+  /* sortable headings and the drag-to-resize edge (enhanceTable) */
+  th.srt{cursor:pointer;user-select:none}
+  th.srt:hover{color:var(--accent)}
+  th .srtind{font-size:10px;color:var(--accent)}
+  th .colgrip{position:absolute;top:0;right:-3px;width:8px;height:100%;cursor:col-resize;z-index:6;touch-action:none}
+  th:hover .colgrip{background:linear-gradient(to right,transparent 3px,var(--line) 3px,var(--line) 5px,transparent 5px)}
+  thead th{position:relative}
+  .tblscroll>table thead th{position:sticky}
+  body.colresizing,body.colresizing *{cursor:col-resize!important;user-select:none!important}
   .tblscroll .frz-edge::after{content:"";position:absolute;top:0;bottom:0;right:0;width:1px;
     background:var(--line)}
   .tblscroll .frz-edge{position:sticky}
@@ -6583,6 +6592,7 @@ function wrapTables(root){
       try{ if(getComputedStyle(par).overflowX!=='visible')par.style.overflowX='visible'; }catch(e){}
     }catch(e){}
   });
+  enhanceAllTables(root);          // sorting + resizing (see enhanceTable)
 }
 /* ---- Freeze the identity column ------------------------------------------
    When a table is too wide, the useful thing to keep on screen is WHO the row is about. This
@@ -6646,6 +6656,138 @@ function freezeCols(box){
   finally{ try{ if(box.scrollLeft!==sl)box.scrollLeft=sl; if(box.scrollTop!==stp)box.scrollTop=stp; }catch(e){} }
 }
 function freezeAll(){ document.querySelectorAll('.tblscroll').forEach(freezeCols); }
+/* ---- Every table: click a heading to sort, drag its edge to resize, newest first by default ----
+   Works on the rendered rows, so it needs nothing from the screen that drew the table. A table is
+   remembered by where it is (its tab, or the dialog's title) and its headings: a sort or a width you
+   chose stays for the rest of the visit, even though the table is redrawn after every change.
+   Tables that already sort themselves (Customers, Coaches: headings with their own onclick) keep
+   their sorting and only gain resizing. Rows that are not data — a total, an empty-state line — stay
+   at the bottom; a table whose non-data rows sit between its data rows (grouped rows) is not
+   reordered. Tables inside chat messages are left alone (class "nosort"). */
+const TBL_STATE={}; try{Object.assign(TBL_STATE,JSON.parse(sessionStorage.getItem('rx_tblstate')||'{}'));}catch(e){}
+function saveTblState(){ try{sessionStorage.setItem('rx_tblstate',JSON.stringify(TBL_STATE));}catch(e){} }
+function tblHeadCells(t){ const r=t&&t.tHead&&t.tHead.rows[0]; return r?[...r.cells]:[]; }
+function tblKeyOf(t,heads){
+  const v=t.closest('.view,#modal');
+  const where=v?(v.id==='modal'?'modal:'+((($('#mTitle')||{}).textContent||'').replace(/\s+[—-]\s+.*$/,'')):v.id):'page';
+  return where+'|'+heads.map(h=>(h.firstChild&&h.firstChild.nodeType===3?h.firstChild.textContent:h.textContent).replace(/[↓↑▲▼]/g,'').trim()).join('|');
+}
+const TBL_MONTHS={jan:0,feb:1,mar:2,apr:3,may:4,jun:5,jul:6,aug:7,sep:8,oct:9,nov:10,dec:11};
+function cellSortText(td){ if(!td)return ''; if(td.dataset&&td.dataset.sort!=null)return td.dataset.sort; return ((td.innerText||td.textContent||'').split('\n')[0]||'').trim(); }
+function parseDateVal(s){
+  s=String(s||'').trim(); if(!s)return null;
+  let m=s.match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{1,2}):(\d{2}))?/); if(m)return Date.UTC(+m[1],+m[2]-1,+m[3],+(m[4]||0),+(m[5]||0));
+  m=s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})\b/); if(m){let y=+m[3]; if(y<100)y+=2000; return Date.UTC(y,+m[1]-1,+m[2]);}
+  m=s.match(/^(?:[A-Za-z]{3,9},?\s+)?([A-Za-z]{3})[a-z]*\.?\s+(\d{1,2})(?:,?\s+(\d{4}))?(?:,?\s+(\d{1,2}):(\d{2})\s*([AP]M)?)?/i);
+  if(m&&TBL_MONTHS[m[1].toLowerCase()]!=null){
+    const mo=TBL_MONTHS[m[1].toLowerCase()]; let y=m[3]?+m[3]:new Date().getFullYear();
+    if(!m[3]&&Date.UTC(y,mo,+m[2])>Date.now()+60*864e5)y--;           // no year shown: the most recent one
+    let h=m[4]?+m[4]:0; if(m[6]){ const pm=/pm/i.test(m[6]); if(h===12)h=pm?12:0; else if(pm)h+=12; }
+    return Date.UTC(y,mo,+m[2],h,m[5]?+m[5]:0);
+  }
+  return null;
+}
+/* "4m ago", "2h ago", "5d ago", "just now", "yesterday" — how Activity shows recent rows */
+function parseAgoVal(s){
+  s=String(s||'').trim().toLowerCase(); if(!s)return null;
+  if(/^(just now|now)$/.test(s))return Date.now(); if(s==='yesterday')return Date.now()-864e5;
+  const m=s.match(/^(\d+)\s*(s|sec|m|min|h|hr|d|day|w|wk)[a-z]*\s+ago$/); if(!m)return null;
+  const u={s:1e3,sec:1e3,m:6e4,min:6e4,h:36e5,hr:36e5,d:864e5,day:864e5,w:6048e5,wk:6048e5}[m[2]]||0;
+  return Date.now()-(+m[1])*u;
+}
+/* A cell's date: its first line, else any later line ("5d ago" over "Dec 19, 9:15 PM"). */
+function cellDateVal(td){
+  if(!td)return null;
+  if(td.dataset&&td.dataset.sort!=null)return parseDateVal(td.dataset.sort);
+  const lines=(td.innerText||td.textContent||'').split('\n').map(x=>x.trim()).filter(Boolean);
+  for(const l of lines){ const v=parseDateVal(l); if(v!=null)return v; }
+  return lines.length?parseAgoVal(lines[0]):null;
+}
+function parseNumVal(s){ const m=String(s||'').replace(/,/g,'').match(/([−\-+]?)\s*\$?\s*(\d+(?:\.\d+)?)/); if(!m)return null; return /[−\-]/.test(m[1])?-(+m[2]):+m[2]; }
+function tblDataRows(t,n){
+  const tb=t.tBodies[0]; if(!tb)return {data:[],pinned:[],grouped:false};
+  const isData=r=>r.cells.length===n&&![...r.cells].some(c=>c.colSpan>1)&&!/^total\b/i.test(cellSortText(r.cells[0]));
+  const all=[...tb.rows], data=all.filter(isData), pinned=all.filter(r=>!isData(r));
+  const lastData=all.lastIndexOf(data[data.length-1]);
+  const grouped=pinned.some(r=>all.indexOf(r)<lastData);
+  return {data,pinned,grouped};
+}
+function tblColType(rows,col){
+  const v=rows.map(r=>cellSortText(r.cells[col])).filter(x=>x!=='');
+  if(!v.length)return 'text';
+  if(rows.filter(r=>cellDateVal(r.cells[col])!=null).length/v.length>=.6)return 'date';
+  if(v.filter(x=>/^[−\-+]?\s*\$?\s*\d/.test(x)).length/v.length>=.8)return 'num';
+  return 'text';
+}
+function sortTable(t,col,dir){
+  const heads=tblHeadCells(t); if(!heads.length)return;
+  const {data,pinned,grouped}=tblDataRows(t,heads.length); if(grouped||data.length<2)return;
+  const type=tblColType(data,col), sign=dir==='asc'?1:-1;
+  // text: ignore a leading emoji or symbol ("🏅 Jack", "👤 Yeyang") so names sort by name
+  const items=data.map((r,i)=>({r,i,k:type==='date'?cellDateVal(r.cells[col]):type==='num'?parseNumVal(cellSortText(r.cells[col])):cellSortText(r.cells[col]).replace(/^[^\p{L}\p{N}]+/u,'').toLowerCase()}));
+  items.sort((a,b)=>{const ea=a.k==null||a.k==='', eb=b.k==null||b.k===''; if(ea!==eb)return ea?1:-1;
+    if(a.k<b.k)return -sign; if(a.k>b.k)return sign; return a.i-b.i;});
+  const frag=document.createDocumentFragment(); items.forEach(x=>frag.appendChild(x.r)); pinned.forEach(r=>frag.appendChild(r));
+  t.tBodies[0].appendChild(frag);
+  heads.forEach((h,i)=>{ let s=h.querySelector('.srtind'); if(!s){s=document.createElement('span');s.className='srtind';h.insertBefore(s,h.querySelector('.colgrip'));} s.textContent=i===col?(dir==='asc'?' ▲':' ▼'):''; });
+}
+function defaultDateCol(t,heads){
+  const rows=tblDataRows(t,heads.length).data.slice(0,40); if(rows.length<2)return -1;
+  for(let i=0;i<heads.length;i++) if(/^(date|when|day|session date)\b/i.test(heads[i].textContent.trim())&&tblColType(rows,i)==='date')return i;
+  for(let i=0;i<Math.min(heads.length,2);i++) if(tblColType(rows,i)==='date')return i;
+  return -1;
+}
+function setColWidth(t,i,w){
+  const heads=tblHeadCells(t), h=heads[i]; if(!h)return; w=Math.max(44,Math.round(w));
+  h.style.width=h.style.minWidth=h.style.maxWidth=w+'px';
+  [...(t.tBodies[0]||{rows:[]}).rows].forEach(r=>{ const c=r.cells[i]; if(c&&r.cells.length===heads.length){ c.style.width=c.style.minWidth=c.style.maxWidth=w+'px'; c.style.overflow='hidden'; c.style.textOverflow='ellipsis'; } });
+}
+function enhanceTable(t){
+  if(!t||t.closest('.nosort,#printArea'))return;
+  const heads=tblHeadCells(t); if(heads.length<2||!t.tBodies[0])return;
+  const appSorted=heads.some(h=>h.hasAttribute('onclick'));
+  const key=tblKeyOf(t,heads); t.dataset.tkey=key;
+  heads.forEach((h,i)=>{
+    if(!h.querySelector('.colgrip')){ const g=document.createElement('span'); g.className='colgrip'; g.dataset.ci=i; g.title='Drag to resize'; h.appendChild(g); }
+    if(!appSorted&&h.textContent.trim())h.classList.add('srt');
+  });
+  const st=TBL_STATE[key]||{};
+  if(st.w)Object.keys(st.w).forEach(i=>setColWidth(t,+i,st.w[i]));
+  if(t.dataset.enh)return; t.dataset.enh='1';
+  if(appSorted)return;
+  let col=st.col, dir=st.dir;
+  if(col==null||col>=heads.length){ col=defaultDateCol(t,heads); dir='desc'; }
+  if(col!=null&&col>=0)sortTable(t,col,dir);
+}
+function enhanceAllTables(root){ (root||document).querySelectorAll('table').forEach(t=>{ try{enhanceTable(t);}catch(e){} }); }
+try{
+  document.addEventListener('click',e=>{
+    const th=e.target.closest&&e.target.closest('th.srt'); if(!th)return;
+    if(e.target.closest('.colgrip,button,input,select,a,label'))return;
+    const t=th.closest('table'), heads=tblHeadCells(t), col=heads.indexOf(th); if(col<0)return;
+    const key=t.dataset.tkey||tblKeyOf(t,heads), st=TBL_STATE[key]||(TBL_STATE[key]={});
+    const cur=st.col!=null?st.col:defaultDateCol(t,heads), curDir=st.col!=null?st.dir:'desc';
+    let dir;
+    if(cur===col)dir=curDir==='desc'?'asc':'desc';
+    else dir=tblColType(tblDataRows(t,heads.length).data,col)==='text'?'asc':'desc';
+    st.col=col; st.dir=dir; saveTblState(); sortTable(t,col,dir);
+  });
+  let drag=null;
+  document.addEventListener('pointerdown',e=>{
+    const g=e.target.closest&&e.target.closest('.colgrip'); if(!g)return;
+    e.preventDefault(); e.stopPropagation();
+    const th=g.closest('th'), t=th.closest('table');
+    drag={t,i:+g.dataset.ci,x:e.clientX,w:th.getBoundingClientRect().width};
+    try{g.setPointerCapture(e.pointerId);}catch(x){}
+    document.body.classList.add('colresizing');
+  },true);
+  document.addEventListener('pointermove',e=>{ if(!drag)return; setColWidth(drag.t,drag.i,drag.w+(e.clientX-drag.x)); },true);
+  const end=()=>{ if(!drag)return;
+    const heads=tblHeadCells(drag.t), key=drag.t.dataset.tkey||tblKeyOf(drag.t,heads), st=TBL_STATE[key]||(TBL_STATE[key]={});
+    (st.w=st.w||{})[drag.i]=Math.round(heads[drag.i].getBoundingClientRect().width); saveTblState();
+    drag=null; document.body.classList.remove('colresizing'); try{freezeAll();}catch(x){} };
+  document.addEventListener('pointerup',end,true); document.addEventListener('pointercancel',end,true);
+}catch(e){}
 let _frzT=null;
 try{ window.addEventListener('resize',()=>{ clearTimeout(_frzT); _frzT=setTimeout(freezeAll,150); }); }catch(e){}
 /* On a mouse, a table that scrolls only sideways is awkward: the wheel scrolls the page past it
@@ -6728,8 +6870,12 @@ $('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal();}
    does, and several entries below exist because a bug was found in production. When you ship a
    change, add an entry here rather than relying on memory.
    ============================================================================ */
-const BUILD='2026-12-26 06:00 UTC';
+const BUILD='2026-12-26 08:00 UTC';
 const CHANGELOG=[
+ {v:'6.37', d:'2026-12-26', t:'Every table: sort, resize, newest first', items:[
+   '<b>Click any column heading to sort by it</b>, and click again to reverse. ▼ / ▲ shows the current order. Dates, money and numbers sort as values, not text, and names ignore a leading emoji. Customers and Coaches keep the sorting they already had.',
+   '<b>Drag the right edge of a heading to make a column wider or narrower.</b> Your sort and widths are remembered for the rest of the visit, even though tables redraw after every change.',
+   '<b>Newest first by default</b>: any table with a date column (Booking, Finance, Events, Activity, Approvals, payment history and the statement) opens with the latest date at the top. Totals and empty-state rows stay at the bottom; tables inside chat messages are left as written.']},
  {v:'6.36', d:'2026-12-26', t:'Payment history: In is training, Out is payments, with a running balance', items:[
    '<b>In / Out now reads like an account.</b> <b>⬇ In</b> is the training the family received: every completed session and past event, at its value. <b>⬆ Out</b> is what they paid: cash for a session, prepaid packages and money added to the account. A running <b>Balance</b> (In minus Out) shows what they owe when above zero, or have paid ahead when below. Unpaid sessions are highlighted, so the amount owed can be traced line by line.',
    '<b>Fix: sessions “paid” with credits that had run out now count as owed.</b> When more prepaid credits were used than bought (for example 42 of 40), the extra sessions showed <i>Unpaid</i> on the session list, but were left out of Owes, the statement and reminders. They are now counted, and marked “UNPAID — no credit left”, until they are paid another way (for example from the money on the account).']},
@@ -14586,7 +14732,7 @@ function msgTextHtml(text){
       const body=rows.filter(r=>!/^\s*\|(\s*:?-{2,}:?\s*\|)+\s*$/.test(r)).map(cells);
       const [head,...rest]=body;
       const td='padding:3px 6px;border-bottom:1px solid rgba(0,0,0,.12);text-align:left;white-space:nowrap';
-      out.push(`<div style="overflow-x:auto;margin:4px 0"><table style="border-collapse:collapse;font-size:12px;min-width:100%">
+      out.push(`<div class="nosort" style="overflow-x:auto;margin:4px 0"><table style="border-collapse:collapse;font-size:12px;min-width:100%">
         <tr>${(head||[]).map(h=>`<th style="${td};font-weight:800">${escapeHtml(h)}</th>`).join('')}</tr>
         ${rest.map(r=>`<tr>${r.map(v=>`<td style="${td}">${escapeHtml(v)}</td>`).join('')}</tr>`).join('')}</table></div>`);
       continue;
