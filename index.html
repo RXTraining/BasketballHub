@@ -563,10 +563,15 @@
   .twocol{display:grid;grid-template-columns:1.3fr 1fr;gap:16px}
   @media(max-width:820px){.twocol{grid-template-columns:1fr}}
   .barrow{display:flex;align-items:center;gap:10px;margin-bottom:10px}
-  .barrow .lab{width:90px;font-size:12px;color:var(--muted)}
-  .bar{flex:1;height:10px;background:var(--panel2);border-radius:6px;overflow:hidden}
+  /* Charts never scroll sideways. A box that scrolls up and down gets a left-right scrollbar too as
+     soon as any label runs a pixel wide; bars shrink and labels clip instead. Panels holding a table
+     keep their sideways scroll — tables need it. */
+  div:has(> .barrow), .chart-wrap{overflow-x:hidden}
+  .panel:has(.barrow):not(:has(table)), .panel:has(.chart-wrap):not(:has(table)){overflow-x:hidden}
+  .barrow .lab{width:90px;font-size:12px;color:var(--muted);flex-shrink:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .bar{flex:1;min-width:30px;height:10px;background:var(--panel2);border-radius:6px;overflow:hidden}
   .bar > i{display:block;height:100%;background:linear-gradient(90deg,var(--accent),var(--accent2))}
-  .barrow .val{width:92px;flex:0 0 auto;text-align:right;font-size:12.5px;font-weight:700;white-space:nowrap}
+  .barrow .val{min-width:92px;flex:0 0 auto;text-align:right;font-size:12.5px;font-weight:700;white-space:nowrap}
   .clienttag{font-size:11px;color:var(--muted)}
   .hidden{display:none!important}
   .credit{display:inline-block;font-size:11px;font-weight:800;color:#24310a;background:var(--accent2);
@@ -6877,6 +6882,11 @@ $('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal();}
    ============================================================================ */
 const BUILD='2026-12-26 10:00 UTC';
 const CHANGELOG=[
+ {v:'6.43', d:'2026-12-26', t:'Owed money on the Customers charts', items:[
+   '<b>Most valuable</b>, <b>Most active</b> and <b>Customers by town</b> now show what is owed as a red part of each bar: money owed, unpaid sessions, and how many customers in each town owe, with the amount.',
+   'Charts no longer show a left-right scrollbar anywhere in the app: bars shrink and long names clip with … to fit the panel.',
+   'In the Customers table the action buttons (🔔 Remind, Link, Sell, View, Edit) moved up next to the player, ahead of Parent, so they no longer need a scroll to reach.'
+ ]},
  {v:'6.42', d:'2026-12-26', t:'Account money is package revenue', items:[
    'Money put on a client\'s account (e.g. a $1,000 top-up) is prepaid, so Finance now lists it under <b>Package revenue</b> as 💳 Money on account, and refunds of it as ↩ Refund, instead of under Cash &amp; other income. The Revenue card, the revenue-by-source breakdown and the export count it as packages too. Total revenue is unchanged.'
  ]},
@@ -10761,6 +10771,16 @@ function renderCustomers(){
     return `<tr>
       <td><div class="nameceil"><span class="av">${initials(c.name)}</span><div><b>${c.name}</b> ${c.approved===false?'<span class="pill yellow">⏳ pending</span>':''}${c.suspended?'<span class="pill red">⏸ suspended</span>':''}${dup?`<span class="pill orange" title="Another client has this name — their history, credits and payments are split across two records. Use Merge to join them.">⧉ duplicate name</span>`:''}<div class="clienttag">${ageLevelLabel(c)||'—'}</div></div></div></td>
       <td>${(c.age!=null&&c.age!=='')?`<b>${Number(c.age)}</b>`:'<span class="muted">—</span>'}</td>
+      <td><div class="actions" style="flex-wrap:nowrap">
+        ${(()=>{const o=custOwedTotal(c);return o>0?`<button class="iconbtn" style="color:var(--red);font-weight:800" title="Send a payment reminder with every unpaid session" onclick="openRemind('${c.id}')">🔔 ${money(o)}</button>`:'';})()}
+        <button class="iconbtn" title="Copy personal login link" onclick="copyClientLink('${c.id}')">🔗 Link</button>
+        <button class="iconbtn" onclick="openCashEntry('','${c.id}')">Sell cash</button>
+        <button class="iconbtn" onclick="openSellPackage('${c.id}')">Sell pkg</button>
+        <button class="iconbtn" title="Skill progress" onclick="openClientSkills('${c.id}')">🎯</button>
+        ${dup?`<button class="iconbtn" title="Join a duplicate record into this one" onclick="openMergeCustomer('${c.id}')">⧉ Merge</button>`:''}
+        <button class="iconbtn" onclick="viewCustomer('${c.id}')">View</button>
+        <button class="iconbtn" onclick="openCustomer('${c.id}')">Edit</button>
+      </div></td>
       <td>${c.parent?escapeHtml(c.parent):'<span class="muted">—</span>'}</td>
       <td>${(()=>{const w=custWaiver(c);
         if(custWaiverOK(c))return `<span class="pill green" title="${attrEsc((w.by||'')+' · '+waiverWhenText(w))}">✓ v${w.version}</span>`;
@@ -10776,17 +10796,7 @@ function renderCustomers(){
       <td>${creditBadge(c)}</td>
       <td>${c.created?fmtDate(c.created):'<span class="muted">—</span>'}</td>
       <td>${lastSeenHtml(c)}</td>
-      <td>${next?fmtDT(next.date,next.time):'<span class="muted">—</span>'}</td>
-      <td class="right"><div class="actions">
-        ${(()=>{const o=custOwedTotal(c);return o>0?`<button class="iconbtn" style="color:var(--red);font-weight:800" title="Send a payment reminder with every unpaid session" onclick="openRemind('${c.id}')">🔔 ${money(o)}</button>`:'';})()}
-        <button class="iconbtn" title="Copy personal login link" onclick="copyClientLink('${c.id}')">🔗 Link</button>
-        <button class="iconbtn" onclick="openCashEntry('','${c.id}')">Sell cash</button>
-        <button class="iconbtn" onclick="openSellPackage('${c.id}')">Sell pkg</button>
-        <button class="iconbtn" title="Skill progress" onclick="openClientSkills('${c.id}')">🎯</button>
-        ${dup?`<button class="iconbtn" title="Join a duplicate record into this one" onclick="openMergeCustomer('${c.id}')">⧉ Merge</button>`:''}
-        <button class="iconbtn" onclick="viewCustomer('${c.id}')">View</button>
-        <button class="iconbtn" onclick="openCustomer('${c.id}')">Edit</button>
-      </div></td></tr>`;
+      <td>${next?fmtDT(next.date,next.time):'<span class="muted">—</span>'}</td></tr>`;
   }).join('');
 
   $('#view-customers').innerHTML=`
@@ -10800,7 +10810,8 @@ function renderCustomers(){
     </div>
     <div class="panel" style="padding:6px 14px;overflow-x:auto">
       <table>
-        <thead><tr>${sortHead(CUST_COLS,custSort,'setCustSort')}</tr></thead>
+        <thead><tr>${/* the action buttons sit right after Player and Age, ahead of Parent */
+          sortHead(CUST_COLS.slice(0,2),custSort,'setCustSort')+sortHead(CUST_COLS.slice(2),custSort,'setCustSort').replace(/<th><\/th>$/,'')}</tr></thead>
         <tbody>${rows||'<tr><td colspan="16"><div class="empty">No customers found.</div></td></tr>'}</tbody>
       </table>
     </div>`;
@@ -17380,18 +17391,24 @@ function custAnalyticsHtml(){
   const chip=(k,v,col)=>`<div class="stat"><div class="k">${k}</div><div class="v"${col?` style="color:${col}"`:''}>${v}</div></div>`;
   const clickRow=c=>`onclick="custSearch='${(c.name||'').replace(/'/g,"\\'")}';renderCustomers()"`;
   // ranked by lifetime money paid (customers with a completed session)
-  const rankedV=custs.map(c=>({c,val:custValue(c),done:completedCount(c),booked:bookedCount(c)})).filter(r=>r.done>0).sort((a,b)=>b.val-a.val);
-  const maxV=Math.max(1,...rankedV.map(r=>r.val));
-  const topRows=rankedV.length?rankedV.map(r=>`<div class="barrow" style="cursor:pointer" title="Filter table to ${r.c.name}" ${clickRow(r.c)}><div class="lab" style="width:120px">${r.c.name}</div><div class="bar"><i style="width:${r.val/maxV*100}%"></i></div><div class="val">${money(r.val)}<div class="clienttag" style="text-align:right">${r.done+r.booked} sessions</div></div></div>`).join(''):'<div class="empty">No completed sessions yet.</div>';
-  // ranked by session volume (completed + booked)
-  const rankedS=custs.map(c=>({c,done:completedCount(c),booked:bookedCount(c)})).map(r=>({...r,sess:r.done+r.booked})).filter(r=>r.sess>0).sort((a,b)=>b.sess-a.sess);
+  /* What each customer still owes, worked out once: shown as a red part of every bar below, so the
+     people and towns with money outstanding stand out without opening anyone. */
+  const owe={}; custs.forEach(c=>{const it=custUnpaidItems(c);owe[c.id]={amt:Math.round(it.reduce((a,x)=>a+x.amt,0)*100)/100,n:it.length};});
+  const red=(w)=>w>0?`<i style="width:${w}%;background:var(--red)"></i>`:'';
+  const oweTag=o=>o&&o.amt>0?`<div style="color:var(--red);font-size:11.5px;text-align:right;font-weight:700">+ ${money(o.amt)} owed</div>`:'';
+  const rankedV=custs.map(c=>({c,val:custValue(c),done:completedCount(c),booked:bookedCount(c),o:owe[c.id]})).filter(r=>r.done>0).sort((a,b)=>(b.val+b.o.amt)-(a.val+a.o.amt));
+  const maxV=Math.max(1,...rankedV.map(r=>r.val+r.o.amt));
+  const topRows=rankedV.length?rankedV.map(r=>`<div class="barrow" style="cursor:pointer" title="Filter table to ${r.c.name}" ${clickRow(r.c)}><div class="lab" style="width:120px">${r.c.name}</div><div class="bar" style="display:flex"><i style="width:${r.val/maxV*100}%"></i>${red(r.o.amt/maxV*100)}</div><div class="val">${money(r.val)}${oweTag(r.o)}<div class="clienttag" style="text-align:right">${r.done+r.booked} sessions</div></div></div>`).join(''):'<div class="empty">No completed sessions yet.</div>';
+  // ranked by session volume (completed + booked); the red part is completed sessions not paid yet
+  const rankedS=custs.map(c=>({c,done:completedCount(c),booked:bookedCount(c),o:owe[c.id]})).map(r=>({...r,sess:r.done+r.booked})).filter(r=>r.sess>0).sort((a,b)=>b.sess-a.sess);
   const maxS=Math.max(1,...rankedS.map(r=>r.sess));
-  const sessRows=rankedS.length?rankedS.map(r=>`<div class="barrow" style="cursor:pointer" title="Filter table to ${r.c.name}" ${clickRow(r.c)}><div class="lab" style="width:120px">${r.c.name}</div><div class="bar"><i style="width:${r.sess/maxS*100}%"></i></div><div class="val">${r.sess} sessions<div class="clienttag" style="text-align:right">${r.done} done · ${r.booked} booked</div></div></div>`).join(''):'<div class="empty">No sessions yet.</div>';
-  // customers by town
-  const townMap={};custs.forEach(c=>{const t=(c.town||'').trim()||'(no town)';townMap[t]=(townMap[t]||0)+1;});
-  const towns=Object.entries(townMap).sort((a,b)=>b[1]-a[1]);
-  const maxT=Math.max(1,...towns.map(t=>t[1]));
-  const townRows=towns.length?towns.map(([t,n])=>{const real=t!=='(no town)';return `<div class="barrow"${real?` style="cursor:pointer" title="Filter table to ${t}" onclick="custSearch='${t.replace(/'/g,"\\'")}';renderCustomers()"`:''}><div class="lab" style="width:130px">${t}</div><div class="bar"><i style="width:${n/maxT*100}%"></i></div><div class="val">${n}</div></div>`;}).join(''):'<div class="empty">No customers yet.</div>';
+  const sessRows=rankedS.length?rankedS.map(r=>{const un=Math.min(r.o.n,r.sess);return `<div class="barrow" style="cursor:pointer" title="Filter table to ${r.c.name}" ${clickRow(r.c)}><div class="lab" style="width:120px">${r.c.name}</div><div class="bar" style="display:flex"><i style="width:${(r.sess-un)/maxS*100}%"></i>${red(un/maxS*100)}</div><div class="val">${r.sess} sessions${un?`<div style="color:var(--red);font-size:11.5px;text-align:right;font-weight:700">${un} unpaid · ${money(r.o.amt)}</div>`:''}<div class="clienttag" style="text-align:right">${r.done} done · ${r.booked} booked</div></div></div>`;}).join(''):'<div class="empty">No sessions yet.</div>';
+  // customers by town; the red part is how many of them owe something
+  const townMap={};custs.forEach(c=>{const t=(c.town||'').trim()||'(no town)';const m=townMap[t]||(townMap[t]={n:0,owing:0,amt:0});m.n++;if(owe[c.id].amt>0){m.owing++;m.amt+=owe[c.id].amt;}});
+  const towns=Object.entries(townMap).sort((a,b)=>b[1].n-a[1].n);
+  const maxT=Math.max(1,...towns.map(t=>t[1].n));
+  const townRows=towns.length?towns.map(([t,m])=>{const real=t!=='(no town)';return `<div class="barrow"${real?` style="cursor:pointer" title="Filter table to ${t}" onclick="custSearch='${t.replace(/'/g,"\\'")}';renderCustomers()"`:''}><div class="lab" style="width:130px">${t}</div><div class="bar" style="display:flex"><i style="width:${(m.n-m.owing)/maxT*100}%"></i>${red(m.owing/maxT*100)}</div><div class="val">${m.n}${m.owing?`<div style="color:var(--red);font-size:11.5px;text-align:right;font-weight:700">${m.owing} owe ${money(m.amt)}</div>`:''}</div></div>`;}).join(''):'<div class="empty">No customers yet.</div>';
+  const legend=Object.values(owe).some(o=>o.amt>0)?`<span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:var(--red);vertical-align:middle"></span> owed · `:'';
   return `<div class="stats" style="margin-bottom:14px">
       ${chip('Total customers',total)}
       ${chip('New this month',newThisMonth,'var(--green)')}
@@ -17403,9 +17420,9 @@ function custAnalyticsHtml(){
       <div class="chart-wrap"><canvas id="custGrowth"></canvas></div>
     </div>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:16px;margin-bottom:16px">
-      <div class="panel"><h3>Most valuable — by money</h3><div style="max-height:240px;overflow-y:auto;padding-right:12px">${topRows}</div><div class="clienttag" style="margin-top:8px">Ranked by lifetime money paid. Click a bar to filter the table.</div></div>
-      <div class="panel"><h3>Most active — by sessions</h3><div style="max-height:240px;overflow-y:auto;padding-right:12px">${sessRows}</div><div class="clienttag" style="margin-top:8px">Ranked by sessions (completed + booked). Click a bar to filter the table.</div></div>
-      <div class="panel"><h3>Customers by town</h3><div style="max-height:240px;overflow-y:auto;padding-right:12px">${townRows}</div><div class="clienttag" style="margin-top:8px">Where your players come from. Click a town to filter the table.</div></div>
+      <div class="panel"><h3>Most valuable — by money</h3><div style="max-height:240px;overflow-y:auto;overflow-x:hidden;padding-right:12px">${topRows}</div><div class="clienttag" style="margin-top:8px">${legend}Ranked by lifetime money paid plus what is still owed. Click a bar to filter the table.</div></div>
+      <div class="panel"><h3>Most active — by sessions</h3><div style="max-height:240px;overflow-y:auto;overflow-x:hidden;padding-right:12px">${sessRows}</div><div class="clienttag" style="margin-top:8px">${legend?legend.replace('owed','unpaid sessions'):''}Ranked by sessions (completed + booked). Click a bar to filter the table.</div></div>
+      <div class="panel"><h3>Customers by town</h3><div style="max-height:240px;overflow-y:auto;overflow-x:hidden;padding-right:12px">${townRows}</div><div class="clienttag" style="margin-top:8px">${legend?legend.replace('owed','customers who owe'):''}Where your players come from. Click a town to filter the table.</div></div>
     </div>`;
 }
 function mountCustGrowth(){drawBars('custGrowth',bucketByPeriodCount(DB.customers.map(c=>c.created).filter(Boolean),growthRange,12),'#4aa8ff',(it)=>{custDateFilter=(custDateFilter&&custDateFilter.key===it.key)?null:{period:growthRange,key:it.key,label:it.label};renderCustomers();},custDateFilter&&custDateFilter.key);}
