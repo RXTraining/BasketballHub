@@ -6511,8 +6511,8 @@ function exportExcel(){
   const add=(name,rows)=>XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows.length?rows:[{}]),name);
 
   const cashSess=DB.sessions.reduce((a,s)=>a+sessionCashAmt(s),0);
-  const pkgRev=DB.customers.flatMap(c=>c.packages).reduce((a,p)=>a+p.amount,0);
-  const otherCash=DB.cashEntries.reduce((a,e)=>a+e.amount,0);
+  const pkgRev=DB.customers.flatMap(c=>c.packages).reduce((a,p)=>a+p.amount,0)+DB.cashEntries.filter(e=>e.type===POOL_ACCOUNT).reduce((a,e)=>a+(Number(e.amount)||0),0);
+  const otherCash=DB.cashEntries.filter(e=>e.type!==POOL_ACCOUNT).reduce((a,e)=>a+e.amount,0);
   const eventInc=(DB.eventRegs||[]).filter(r=>r.paid&&r.paidVia!=='package'&&isEventPlace(r)).reduce((a,r)=>{const ev=eventById(r.eventId);return ev?a+(ev.price||0):a;},0);
   const expenses=expenseOccurrences(DB.expenses).reduce((a,e)=>a+e.amount,0);
   const outstanding=DB.sessions.reduce((a,s)=>a+sessionOutstandingAmt(s),0);
@@ -6877,6 +6877,9 @@ $('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal();}
    ============================================================================ */
 const BUILD='2026-12-26 10:00 UTC';
 const CHANGELOG=[
+ {v:'6.42', d:'2026-12-26', t:'Account money is package revenue', items:[
+   'Money put on a client\'s account (e.g. a $1,000 top-up) is prepaid, so Finance now lists it under <b>Package revenue</b> as 💳 Money on account, and refunds of it as ↩ Refund, instead of under Cash &amp; other income. The Revenue card, the revenue-by-source breakdown and the export count it as packages too. Total revenue is unchanged.'
+ ]},
  {v:'6.41', d:'2026-12-26', t:'Refunds show as refunds', items:[
    'Money paid back to a family (a negative account entry) now reads <b>Refund — money paid back</b> in their Payment history, as a minus in the payments column, instead of "Money added to account". It comes off their account and off revenue on the day it was paid back.'
  ]},
@@ -15066,7 +15069,8 @@ function plRevenueLines(){
   }));
   // walk-in / manual cash
   (DB.cashEntries||[]).forEach(e=>{
-    out.push({date:e.date,amount:Number(e.amount)||0,src:'Cash — other',
+    /* Money put on a client's account is prepaid, the same as a package — it is counted with packages. */
+    out.push({date:e.date,amount:Number(e.amount)||0,src:e.type===POOL_ACCOUNT?'Package (prepaid)':'Cash — other',
       sport:coachSport(e.coachId)||UNASSIGNED,type:typeShort(e.type),coachId:e.coachId||'',custId:e.customerId||''});
   });
   // event registrations that have been paid
@@ -15756,9 +15760,10 @@ function renderFinance(){
   // members' shares (sessionCashAmt), not the full session price.
   const cashSess=S.filter(s=>s.status!=='cancelled'&&sessionCashAmt(s)>0);
   const allPkgs=DB.customers.flatMap(c=>c.packages.filter(p=>inScope(p.coachId)).map(p=>({...p,cust:c.name,custId:c.id})));
-  const pkgRev=allPkgs.reduce((a,p)=>a+p.amount,0);
+  // account money is prepaid, so it counts with packages (Package revenue), not cash
+  const pkgRev=allPkgs.reduce((a,p)=>a+p.amount,0)+CE.filter(e=>e.type===POOL_ACCOUNT).reduce((a,e)=>a+(Number(e.amount)||0),0);
   const sessCash=cashSess.reduce((a,s)=>a+sessionCashAmt(s),0);
-  const otherCash=CE.reduce((a,e)=>a+e.amount,0);
+  const otherCash=CE.filter(e=>e.type!==POOL_ACCOUNT).reduce((a,e)=>a+e.amount,0);
   // A co-hosted event counts once for whichever host is in scope — it is one payment, not one
   // per coach, so it must not be double-counted when viewing "all".
   /* Event takings belong to the BUSINESS, not to whoever ran it. A coach hosting an event is paid
@@ -15888,7 +15893,9 @@ function renderFinance(){
      sessions, then events — so an event on the 22nd appeared below a session from the 1st, at the
      bottom of a scroll box, and looked missing. */
   const cashItems=[];
-  CE.forEach(e=>{ const cn=e.customerId&&custById(e.customerId)?custById(e.customerId).name:'Walk-in';
+  /* Account money (and refunds of it) is prepaid: it sits in Package revenue, not here. */
+  const acctCE=CE.filter(e=>e.type===POOL_ACCOUNT);
+  CE.filter(e=>e.type!==POOL_ACCOUNT).forEach(e=>{ const cn=e.customerId&&custById(e.customerId)?custById(e.customerId).name:'Walk-in';
     cashItems.push({date:e.date,html:`<tr>
       <td>${fmtDate(e.date)}</td><td>${coachIcon(e.coachId)} ${coachName(e.coachId)}</td><td>${escapeHtml(cn)}</td>
       <td class="muted">${e.qty||1}× ${typeShort(e.type)} (cash)${e.note?' · '+escapeHtml(e.note):''}</td>
@@ -15911,14 +15918,22 @@ function renderFinance(){
       <td class="muted">🎉 ${escapeHtml(mlText(x.ev.title))}</td>
       <td class="right">${money(x.ev.price)}</td>
       <td class="right"><button class="iconbtn" onclick="viewEventRegs('${x.ev.id}')">Open</button></td></tr>`}); });
-  const cashTotal=CE.reduce((a,e)=>a+e.amount,0)
+  const cashTotal=CE.filter(e=>e.type!==POOL_ACCOUNT).reduce((a,e)=>a+e.amount,0)
     + cashSess.reduce((a,s)=>a+sessionCashAmt(s),0)
     + evCashRegs.reduce((a,x)=>a+(x.ev.price||0),0);
   cashItems.sort((a,b)=>(b.date||'').localeCompare(a.date||''));
   const cashRows=cashItems.map(x=>x.html).join('')||'<tr><td colspan="6"><div class="empty">No cash income yet.</div></td></tr>';
 
-  const pkgRows=allPkgs.slice().sort((a,b)=>b.date.localeCompare(a.date)).map(p=>`<tr><td>${fmtDate(p.date)}</td><td>${coachIcon(p.coachId)} ${coachName(p.coachId)}</td><td>${p.cust}</td><td class="muted">${p.qty}× ${typeShort(p.type)}</td><td class="right">${money(p.amount)}</td>
-    <td class="right"><button class="iconbtn" onclick="openPackage('${p.custId}','${p.id}')">Edit</button></td></tr>`).join('')||'<tr><td colspan="6"><div class="empty">No packages sold.</div></td></tr>';
+  const pkgItems=allPkgs.map(p=>({date:p.date||'',html:`<tr><td>${fmtDate(p.date)}</td><td>${coachIcon(p.coachId)} ${coachName(p.coachId)}</td><td>${p.cust}</td><td class="muted">${p.qty}× ${typeShort(p.type)}</td><td class="right">${money(p.amount)}</td>
+    <td class="right"><button class="iconbtn" onclick="openPackage('${p.custId}','${p.id}')">Edit</button></td></tr>`}))
+    .concat(acctCE.map(e=>{const amt=Number(e.amount)||0, cn=(custById(e.customerId)||{}).name||'—';
+      return {date:e.date||'',html:`<tr><td>${fmtDate(e.date)}</td><td>${coachIcon(e.coachId)} ${coachName(e.coachId)}</td><td>${escapeHtml(cn)}</td>
+      <td class="muted">${amt<0?'↩ Refund of account money':'💳 Money on account'}${e.note?' · '+escapeHtml(e.note):''}</td>
+      <td class="right"${amt<0?' style="color:var(--red)"':''}>${amt<0?'−'+money(-amt):money(amt)}</td>
+      <td class="right">${amt<0?'':`<button class="iconbtn" onclick="openAcctEntry('${e.id}','${e.customerId}')">Edit</button>`}</td></tr>`};}));
+  pkgItems.sort((a,b)=>(b.date||'').localeCompare(a.date||''));
+  const pkgTotal=allPkgs.reduce((a,p)=>a+(Number(p.amount)||0),0)+acctCE.reduce((a,e)=>a+(Number(e.amount)||0),0);
+  const pkgRows=pkgItems.map(x=>x.html).join('')||'<tr><td colspan="6"><div class="empty">No packages sold.</div></td></tr>';
 
   // per-coach comparison (only in the "All coaches" view)
   let compareHtml='';
@@ -16010,9 +16025,9 @@ function renderFinance(){
         <div class="clienttag" style="padding:6px">Session payments edit via their session; manual cash is editable here.</div>
       </div>
       <div class="panel" style="padding:6px 14px;overflow-x:auto">
-        <div class="row" style="justify-content:space-between;align-items:center;padding:12px 6px 0"><h3 style="margin:0">Package revenue <span class="pill green">${money(allPkgs.reduce((a,p)=>a+(Number(p.amount)||0),0))}</span></h3><button class="btn sm" onclick="openSellPackage()">+ Add package</button></div>
+        <div class="row" style="justify-content:space-between;align-items:center;padding:12px 6px 0"><h3 style="margin:0">Package revenue <span class="pill green">${money(pkgTotal)}</span></h3><button class="btn sm" onclick="openSellPackage()">+ Add package</button></div>
         <table><thead><tr><th>Date</th><th>Coach</th><th>Client</th><th>Package</th><th class="right">Amount</th><th></th></tr></thead><tbody>${pkgRows}</tbody></table>
-        <div class="clienttag" style="padding:6px">Edit a package to adjust its amount and the client's credit total.</div>
+        <div class="clienttag" style="padding:6px">Edit a package to adjust its amount and the client's credit total. Money put on a client's account is prepaid too, so it is listed here.</div>
       </div>
     </div>
 
