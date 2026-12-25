@@ -6728,8 +6728,11 @@ $('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal();}
    does, and several entries below exist because a bug was found in production. When you ship a
    change, add an entry here rather than relying on memory.
    ============================================================================ */
-const BUILD='2026-12-26 01:00 UTC';
+const BUILD='2026-12-26 04:00 UTC';
 const CHANGELOG=[
+ {v:'6.35', d:'2026-12-26', t:'Customer statement: every session, paid or unpaid', items:[
+   '<b>📄 Statement</b> is now the first view in <b>📜 Payment history</b>. It lists every completed session and past event, oldest first, with its amount, whether it was paid (and how) or is <b>UNPAID</b>, and a running <b>Owed so far</b>, so the last line is exactly what the family owes. The top shows the count, the total, what has been paid and what is still owed. In / Out is one tap away, and the window now opens full width.',
+   '<b>Reminders can carry the statement.</b> Below the unpaid table, a family can see every session since the month of their oldest unpaid one (or all history), paid and unpaid, with the running total. That makes it clear which sessions make up the amount. It is ticked by default and works in both the email and the in-app message.']},
  {v:'6.34', d:'2026-12-26', t:'Payment history as In and Out; account money in Prepaid', items:[
    '<b>The customer view stays short</b>: the top shows what they owe, money on account, credits left and total paid in. The full history opens from <b>📜 Payment history</b>.',
    '<b>Payment history is an In / Out ledger.</b> <b>⬇ In</b> is what the family paid: prepaid sessions bought, cash added to their account, and cash for a session. <b>⬆ Out</b> is each session or event they used, and how it was paid (from account, prepaid credit or cash). Totals sit at the bottom, with All / In / Out filters. A cash-paid session shows in both columns.',
@@ -10758,6 +10761,33 @@ function custPayHistory(c){
   });
   return out.sort((a,b)=>((b.date||'')+(b.time||'')).localeCompare((a.date||'')+(a.time||'')));
 }
+/* A family's statement: every completed session and past event, oldest first, with its price, how
+   it was paid (or UNPAID), and the running total still owed. This is the view that makes an
+   amount owed self-explanatory — "these 8 of your 42 sessions are the $280" — and it is what the
+   reminder can carry. `since` (YYYY-MM-DD) trims the start; the owed total still counts everything. */
+function custStatement(c,since){
+  if(!c)return {rows:[],total:0,paid:0,owed:0};
+  const all=[];
+  const via=(pv,pool)=>pv==='package'?(pool===POOL_ACCOUNT?'From account':'Prepaid credit'):(pv==='cash'?'Paid':(pv?'Paid · '+pv:'Paid'));
+  (DB.sessions||[]).forEach(s=>{
+    if(!(s.customerIds||[]).includes(c.id)||!sessionOwed(s)||!sessionPriced(s))return;
+    const n=Math.max(1,s.customerIds.length), p=custPay(s,c.id);
+    all.push({date:s.date,time:s.time||'',item:typeDef(s.type).label+(s.type!=='1on1'&&n>1?' ('+n+' players)':''),coach:coachName(s.coachId),where:s.location||'',
+      amt:(s.type!=='1on1'&&n>1)?priceOf(s)/n:priceOf(s),paid:!!p.paid,how:p.paid?via(p.paidVia,sessPoolKey(s,c.id)):'UNPAID'});
+  });
+  (DB.eventRegs||[]).forEach(r=>{
+    if(r.customerId!==c.id||!isEventPlace(r))return;
+    const ev=eventById(r.eventId); if(!ev||!ev.price||!ev.date||eventUpcoming(ev))return;
+    all.push({date:ev.date,time:ev.time||'',item:mlText(ev.title),coach:eventCoachIds(ev).map(coachName).join(', '),where:ev.location||'',
+      amt:Number(ev.price)||0,paid:!!r.paid,how:r.paid?via(r.paidVia,regPoolKey(r)):'UNPAID'});
+  });
+  all.sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));
+  let run=0;
+  all.forEach(x=>{ if(!x.paid)run+=x.amt; x.owedSoFar=Math.round(run*100)/100; });
+  const rows=since?all.filter(x=>x.date>=since):all;
+  const sum=f=>Math.round(rows.filter(f).reduce((a,x)=>a+x.amt,0)*100)/100;
+  return {rows,total:sum(()=>true),paid:sum(x=>x.paid),owed:Math.round(all.filter(x=>!x.paid).reduce((a,x)=>a+x.amt,0)*100)/100,count:rows.length,from:rows.length?rows[0].date:''};
+}
 /* The money panel at the top of a client's profile: what they owe (with Remind), what is on their
    account, credits left and what they have paid in. The history itself opens from a button. */
 function custMoneyHtml(c){
@@ -10780,7 +10810,26 @@ function custMoneyHtml(c){
 }
 function openPayHistory(cid,filter){
   const c=custById(cid); if(!c)return;
-  const f=filter||'all';
+  const f=filter||'statement';
+  if(f==='statement'){
+    const st=custStatement(c);
+    const chip=(k,l)=>`<button class="btn sm ${f===k?'':'ghost'}" onclick="openPayHistory('${cid}','${k}')">${l}</button>`;
+    openModal('📜 Payment history — '+c.name,`
+      <div style="display:flex;flex-wrap:wrap;gap:14px;margin-bottom:10px" class="small">
+        <div>${st.count} sessions &amp; events since ${st.from?fmtDate(st.from):'—'}</div><div>Total <b>${money(st.total)}</b></div>
+        <div>Paid <b style="color:var(--a6)">${money(st.paid)}</b></div><div>Still owed <b style="color:${st.owed>0?'var(--red)':'var(--a6)'}">${money(st.owed)}</b></div>
+        <div>💳 On account <b>${money(accountLeft(c))}</b></div></div>
+      <div class="actions" style="margin-bottom:8px">${chip('statement','📄 Statement (every session)')}${chip('all','In / Out')}${chip('in','⬇ In — what they paid')}${chip('out','⬆ Out — sessions used')}</div>
+      <div class="tblscroll"><table><thead><tr><th>Date</th><th>Training</th><th>Coach</th><th class="right">Amount</th><th>Paid?</th><th class="right">Owed so far</th></tr></thead><tbody>
+        ${st.rows.map(x=>`<tr${x.paid?'':' style="background:rgba(196,31,49,.06)"'}><td>${x.time?fmtDT(x.date,x.time):fmtDate(x.date)}</td><td>${escapeHtml(x.item)}</td><td>${escapeHtml(x.coach)}</td>
+          <td class="right">${money(x.amt)}</td><td>${x.paid?`<span class="pill green">${escapeHtml(x.how)}</span>`:'<span class="pill red">UNPAID</span>'}</td>
+          <td class="right" style="${x.owedSoFar>0?'font-weight:800;color:var(--red)':''}">${money(x.owedSoFar)}</td></tr>`).join('')||'<tr><td colspan="6"><div class="empty">No sessions yet.</div></td></tr>'}
+        <tr><td colspan="3"><b>Total</b></td><td class="right"><b>${money(st.total)}</b></td><td><b>Paid ${money(st.paid)}</b></td><td class="right"><b style="color:${st.owed>0?'var(--red)':'var(--a6)'}">${money(st.owed)}</b></td></tr>
+      </tbody></table></div>
+      <p class="clienttag" style="margin-top:8px">Every completed session and past event, oldest first. <b>Owed so far</b> adds up the unpaid ones as it goes, so the last line is what they owe today. Sessions not yet held are not counted.</p>`,
+      `${st.owed>0?`<button class="btn ghost" onclick="openRemind('${cid}')">🔔 Remind</button>`:''}<button class="btn ghost" onclick="viewCustomer('${cid}')">Back</button><button class="btn" onclick="closeModal()">Close</button>`,{full:true});
+    return;
+  }
   const all=custPayHistory(c);
   const rows=all.filter(x=>f==='all'||(f==='in'?x.inAmt>0:x.outAmt>0));
   const tin=all.reduce((a,x)=>a+x.inAmt,0), tout=all.reduce((a,x)=>a+x.outAmt,0);
@@ -10790,7 +10839,7 @@ function openPayHistory(cid,filter){
     <div style="display:flex;flex-wrap:wrap;gap:14px;margin-bottom:10px" class="small">
       <div>⬇ In <b style="color:var(--a6)">${money(tin)}</b></div><div>⬆ Out <b>${money(tout)}</b></div>
       <div>💳 On account <b>${money(accountLeft(c))}</b></div>${owed>0?`<div>Owes <b style="color:var(--red)">${money(owed)}</b></div>`:''}</div>
-    <div class="actions" style="margin-bottom:8px">${chip('all','All')}${chip('in','⬇ In — what they paid')}${chip('out','⬆ Out — sessions used')}</div>
+    <div class="actions" style="margin-bottom:8px">${chip('statement','📄 Statement (every session)')}${chip('all','In / Out')}${chip('in','⬇ In — what they paid')}${chip('out','⬆ Out — sessions used')}</div>
     <div class="tblscroll"><table><thead><tr><th>Date</th><th>Item</th><th>How</th><th class="right">⬇ In</th><th class="right">⬆ Out</th></tr></thead><tbody>
       ${rows.map(x=>`<tr><td>${x.date?(x.time?fmtDT(x.date,x.time):fmtDate(x.date)):'—'}</td><td>${escapeHtml(x.item)}</td><td>${escapeHtml(x.how)}</td>
         <td class="right" style="color:var(--a6);font-weight:800">${x.inAmt?'+'+money(x.inAmt):''}</td><td class="right">${x.outAmt?'−'+money(x.outAmt):''}</td></tr>`).join('')
@@ -10798,7 +10847,7 @@ function openPayHistory(cid,filter){
       <tr><td colspan="3"><b>Total</b></td><td class="right"><b style="color:var(--a6)">${money(rows.reduce((a,x)=>a+x.inAmt,0))}</b></td><td class="right"><b>${money(rows.reduce((a,x)=>a+x.outAmt,0))}</b></td></tr>
     </tbody></table></div>
     <p class="clienttag" style="margin-top:8px"><b>In</b> is money they paid: prepaid sessions bought, cash added to their account, and cash for a session. <b>Out</b> is each session or event they used, however it was paid. A cash-paid session shows in both. Unpaid sessions are counted under <b>Owes</b>, not here.</p>`,
-    `<button class="btn ghost" onclick="viewCustomer('${cid}')">Back</button><button class="btn" onclick="closeModal()">Close</button>`);
+    `<button class="btn ghost" onclick="viewCustomer('${cid}')">Back</button><button class="btn" onclick="closeModal()">Close</button>`,{full:true});
 }
 /* Money put on a client's account is a cash entry of type 'account'. It gets its own small editor:
    the general cash form rewrites the entry's type from its session-type list on save, which would
@@ -10842,17 +10891,35 @@ function remindPayLine(){
   const z=(DB.settings.zellePhone||'').trim();
   return z?'Please Zelle payment to RX.TRAINING at '+z+'. Thank you!':'Please arrange payment with RX.TRAINING. Thank you!';
 }
-function remindText(c,items,note){
+/* The statement section of a reminder: a summary line and every session in the period, paid or
+   not, with the running total owed — so the family can see exactly which sessions make up the
+   amount. */
+const STMT_HEAD=['Date','Training','Amount','Paid?','Owed so far'];
+function stmtRows(st){
+  const cell=v=>String(v==null?'':v).replace(/\|/g,'/').replace(/\s+/g,' ').trim();
+  return st.rows.map(x=>[x.time?fmtDT(x.date,x.time):fmtDate(x.date),x.item+' · '+x.coach,money(x.amt),x.paid?x.how:'UNPAID',money(x.owedSoFar)].map(cell));
+}
+function stmtSummary(st){
+  return 'Since '+fmtDate(st.from)+': '+st.count+' sessions & events, '+money(st.total)+' in total — '+money(st.paid)+' paid, '+money(st.owed)+' still owed.';
+}
+function remindText(c,items,note,st){
   const tot=items.reduce((a,x)=>a+x.amt,0);
   const lines=['| '+REMIND_HEAD.join(' | ')+' |','|'+REMIND_HEAD.map(()=>'---').join('|')+'|']
     .concat(remindRows(items).map(r=>'| '+r.join(' | ')+' |'))
     .concat(['| Total | | | | | '+money(tot)+' |']);
+  const stmt=st&&st.rows.length?'\n\nYour full statement. '+stmtSummary(st)+'\n\n'
+    +['| '+STMT_HEAD.join(' | ')+' |','|'+STMT_HEAD.map(()=>'---').join('|')+'|'].concat(stmtRows(st).map(r=>'| '+r.join(' | ')+' |')).join('\n'):'';
   return 'Hi '+firstName(c.parent||c.name)+'! This is a friendly reminder of the RX.TRAINING training that is still unpaid for '+c.name+':\n\n'
-    +lines.join('\n')+'\n\n'+(note?note.trim()+'\n\n':'')+remindPayLine();
+    +lines.join('\n')+stmt+'\n\n'+(note?note.trim()+'\n\n':'')+remindPayLine();
 }
-function remindHtml(c,items,note){
+function remindHtml(c,items,note,st){
   const tot=items.reduce((a,x)=>a+x.amt,0);
   const td='padding:6px 10px;border-bottom:1px solid #dde9cf;text-align:left';
+  const stmt=st&&st.rows.length?`<p style="margin-top:18px"><b>Your full statement.</b> ${escapeHtml(stmtSummary(st))}</p>
+    <table style="border-collapse:collapse;border:1px solid #dde9cf;min-width:420px">
+      <tr style="background:#edf6e2">${STMT_HEAD.map(h=>`<th style="${td}">${h}</th>`).join('')}</tr>
+      ${stmtRows(st).map((r,i)=>`<tr${st.rows[i].paid?'':' style="background:#fdecee"'}>${r.map((v,j)=>`<td style="${td}${j===2||j===4?';text-align:right':''}">${escapeHtml(v)}</td>`).join('')}</tr>`).join('')}
+    </table>`:'';
   return `<div style="font-family:Arial,sans-serif;color:#131a10;font-size:14px">
     <p>Hi ${escapeHtml(firstName(c.parent||c.name))},</p>
     <p>This is a friendly reminder of the RX.TRAINING training that is still unpaid for <b>${escapeHtml(c.name)}</b>:</p>
@@ -10861,6 +10928,7 @@ function remindHtml(c,items,note){
       ${remindRows(items).map(r=>`<tr>${r.map((v,i)=>`<td style="${td}${i===5?';text-align:right':''}">${escapeHtml(v)}</td>`).join('')}</tr>`).join('')}
       <tr><td style="${td};font-weight:bold" colspan="5">Total</td><td style="${td};font-weight:bold;text-align:right">${money(tot)}</td></tr>
     </table>
+    ${stmt}
     ${note?`<p>${escapeHtml(note.trim())}</p>`:''}
     <p>${escapeHtml(remindPayLine())}</p><p>— RX.TRAINING</p></div>`;
 }
@@ -10879,6 +10947,11 @@ function openRemind(cid){
     <label class="f" style="display:flex;align-items:center;gap:8px;margin-top:6px"><input type="checkbox" id="rEmail" style="width:auto" ${emails.length?'checked':'disabled'}>
       📧 Email${emails.length?' to '+escapeHtml(emails.join(', ')):' — no email on file'}</label>
     <label class="f" style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="rMsg" style="width:auto" checked> 💬 Message in the app (their Messages tab)</label>
+    <div class="row" style="align-items:center;gap:8px;margin-top:4px;flex-wrap:wrap">
+      <label class="f" style="display:flex;align-items:center;gap:8px;margin:0"><input type="checkbox" id="rStmt" style="width:auto" checked> 📄 Also include the statement — every session, paid or unpaid, with the running total owed</label>
+      <select id="rSince" style="width:auto">${(()=>{const first=items[0].date.slice(0,7)+'-01';return `<option value="${first}">since ${fmtDate(first)}</option><option value="">all history</option>`;})()}</select>
+      <button class="btn sm ghost" type="button" onclick="openPayHistory('${cid}','statement')">Preview statement</button>
+    </div>
     <p class="clienttag">${escapeHtml(remindPayLine())}</p>`,
     `<button class="btn ghost" onclick="viewCustomer('${cid}')">Back</button><button class="btn" onclick="sendRemind('${cid}')">Send reminder</button>`);
 }
@@ -10888,8 +10961,9 @@ function sendRemind(cid){
   const note=($('#rNote')&&$('#rNote').value)||'';
   const byEmail=!!($('#rEmail')&&$('#rEmail').checked), byMsg=!!($('#rMsg')&&$('#rMsg').checked);
   if(!byEmail&&!byMsg)return flash('Pick email, message or both',true);
-  const tot=items.reduce((a,x)=>a+x.amt,0), text=remindText(c,items,note);
-  if(byEmail)emailClient(c,'RX.TRAINING — payment reminder for '+c.name+' ('+money(tot)+')',text,remindHtml(c,items,note));
+  const st=($('#rStmt')&&$('#rStmt').checked)?custStatement(c,($('#rSince')&&$('#rSince').value)||''):null;
+  const tot=items.reduce((a,x)=>a+x.amt,0), text=remindText(c,items,note,st);
+  if(byEmail)emailClient(c,'RX.TRAINING — payment reminder for '+c.name+' ('+money(tot)+')',text,remindHtml(c,items,note,st));
   if(byMsg){
     const m={id:uid(),peerType:'client',clientId:c.id,coachId:'',sender:'owner',text,media:[],
       created:new Date().toISOString(),readOwner:true,readClient:false,readCoach:false};
