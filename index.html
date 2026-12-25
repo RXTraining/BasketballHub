@@ -2615,7 +2615,9 @@ function localData(){let d;try{const r=localStorage.getItem(DB_KEY);if(r)d=JSON.
 /* ----- relational mapping (separate tables in Supabase) ----- */
 function assemble(st,loc,cus,pkg,ses,exp,cash,avail,coa,evs,regs,msgs,acts,sk,sl,hl,cbs,cbl){
   const d={};
-  d.settings={rate1on1:st?Number(st.rate1on1):30,rateGroup:st?Number(st.rate_group):20,rateCond:(st&&st.rate_cond!=null)?Number(st.rate_cond):'',defaultClientPwd:'',ownerPwd:'',   /* passwords live in rx_credentials now — see applyPwds */notifyEmails:st?(st.notify_emails||''):'',ejService:st?(st.ej_service||''):'',ejTemplate:st?(st.ej_template||''):'',ejKey:st?(st.ej_key||''):'',zellePhone:st?(st.zelle_phone||''):'',activityPush:(st&&st.activity_push)||'important',activitySeenAt:(st&&st.activity_seen_at)||'',sports:(st&&st.sports)||'Basketball, Soccer, Tennis, Golf, Track',slogan:(st&&st.slogan)||'',highlightVideo:(st&&st.highlight_video)||'',highlightTitle:(st&&st.highlight_title)||'',aboutText:(st&&st.about_text)||'',aboutCards:(st&&st.about_cards)||'',quoteText:(st&&st.quote_text)||'',quoteBy:(st&&st.quote_by)||'',groupMinPlayers:(st&&st.group_min_players)||2,groupFormHours:(st&&st.group_form_hours)||48,homeAddress:st?(st.home_address||'1 Granger Pond Way'):'1 Granger Pond Way',mileageRate:st&&st.mileage_rate!=null?Number(st.mileage_rate):0.70,payRates:((st&&st.pay_rates&&typeof st.pay_rates==='object')?st.pay_rates:{}),waiverText:((st&&st.waiver_text)||''),waiverVersion:((st&&st.waiver_version)||1),payoutsSettled:(Array.isArray(st&&st.payouts_settled)?st.payouts_settled:[])};
+  d.settings={rate1on1:st?Number(st.rate1on1):30,rateGroup:st?Number(st.rate_group):20,rateCond:(st&&st.rate_cond!=null)?Number(st.rate_cond):'',defaultClientPwd:'',ownerPwd:'',   /* passwords live in rx_credentials now — see applyPwds */notifyEmails:st?(st.notify_emails||''):'',ejService:st?(st.ej_service||''):'',ejTemplate:st?(st.ej_template||''):'',ejKey:st?(st.ej_key||''):'',zellePhone:st?(st.zelle_phone||''):'',activityPush:(st&&st.activity_push)||'important',activitySeenAt:(st&&st.activity_seen_at)||'',sports:(st&&st.sports)||'Basketball, Soccer, Tennis, Golf, Track',slogan:(st&&st.slogan)||'',highlightVideo:(st&&st.highlight_video)||'',highlightTitle:(st&&st.highlight_title)||'',aboutText:(st&&st.about_text)||'',aboutCards:(st&&st.about_cards)||'',quoteText:(st&&st.quote_text)||'',quoteBy:(st&&st.quote_by)||'',groupMinPlayers:(st&&st.group_min_players)||2,groupFormHours:(st&&st.group_form_hours)||48,homeAddress:st?(st.home_address||'1 Granger Pond Way'):'1 Granger Pond Way',mileageRate:st&&st.mileage_rate!=null?Number(st.mileage_rate):0.70,payRates:((st&&st.pay_rates&&typeof st.pay_rates==='object')?st.pay_rates:{}),waiverText:((st&&st.waiver_text)||''),waiverVersion:((st&&st.waiver_version)||1),payoutsSettled:(Array.isArray(st&&st.payouts_settled)?st.payouts_settled:[]),coachPayments:(Array.isArray(st&&st.coach_payments)?st.coach_payments:[])};
+  /* Only save coach_payments once the column exists - an unknown column fails the whole settings save. */
+  if(st)window.HAS_CP_COL=Object.prototype.hasOwnProperty.call(st,'coach_payments');
   d.coaches=(coa||[]).map(c=>({id:c.id,name:c.name,tagline:c.tagline||'',bio:c.bio||'',affiliation:c.affiliation||'',affiliationSub:c.affiliation_sub||'',photo:c.photo||'',pwd:'',active:c.active!==false,phone:c.phone||'',carrier:c.carrier||'',email:c.email||'',
     sport:(c.sport||'Basketball'),family:(c.family==null?undefined:c.family===true),shareType:(c.share_type||'pct'),shareVal:(c.share_val!=null?Number(c.share_val):0),payRates:(c.pay_rates&&typeof c.pay_rates==='object'?c.pay_rates:{}),
     rate1on1:(c.rate_1on1!=null?Number(c.rate_1on1):undefined),rateGroup:(c.rate_group!=null?Number(c.rate_group):undefined),rateCond:(c.rate_cond!=null?Number(c.rate_cond):undefined),rateTbc:(c.rate_tbc||''),
@@ -3532,7 +3534,7 @@ async function cloudPush(){
       syncFails[name]=(e&&e.message)||'unknown error';
       console.warn('sync failed:',name,e&&e.message);
     }};
-    await push('settings',async()=>{const {error}=await supa.from('settings').upsert({id:'main',rate1on1:DB.settings.rate1on1,rate_group:DB.settings.rateGroup,rate_cond:(DB.settings.rateCond!==''&&DB.settings.rateCond!=null)?DB.settings.rateCond:null,notify_emails:DB.settings.notifyEmails||null,ej_service:DB.settings.ejService||null,ej_template:DB.settings.ejTemplate||null,ej_key:DB.settings.ejKey||null,zelle_phone:DB.settings.zellePhone||null,activity_push:DB.settings.activityPush||'important',activity_seen_at:DB.settings.activitySeenAt||null,sports:DB.settings.sports||null,slogan:DB.settings.slogan||null,highlight_video:DB.settings.highlightVideo||null,highlight_title:DB.settings.highlightTitle||null,about_text:DB.settings.aboutText||null,about_cards:DB.settings.aboutCards||null,quote_text:DB.settings.quoteText||null,quote_by:DB.settings.quoteBy||null,group_min_players:DB.settings.groupMinPlayers||2,group_form_hours:DB.settings.groupFormHours||48,home_address:DB.settings.homeAddress||null,mileage_rate:DB.settings.mileageRate!=null?DB.settings.mileageRate:null,pay_rates:(DB.settings.payRates||{}),payouts_settled:(DB.settings.payoutsSettled||[]),waiver_text:(DB.settings.waiverText||null),waiver_version:(DB.settings.waiverVersion||1)});if(error)throw error;});
+    await push('settings',async()=>{const {error}=await supa.from('settings').upsert({id:'main',rate1on1:DB.settings.rate1on1,rate_group:DB.settings.rateGroup,rate_cond:(DB.settings.rateCond!==''&&DB.settings.rateCond!=null)?DB.settings.rateCond:null,notify_emails:DB.settings.notifyEmails||null,ej_service:DB.settings.ejService||null,ej_template:DB.settings.ejTemplate||null,ej_key:DB.settings.ejKey||null,zelle_phone:DB.settings.zellePhone||null,activity_push:DB.settings.activityPush||'important',activity_seen_at:DB.settings.activitySeenAt||null,sports:DB.settings.sports||null,slogan:DB.settings.slogan||null,highlight_video:DB.settings.highlightVideo||null,highlight_title:DB.settings.highlightTitle||null,about_text:DB.settings.aboutText||null,about_cards:DB.settings.aboutCards||null,quote_text:DB.settings.quoteText||null,quote_by:DB.settings.quoteBy||null,group_min_players:DB.settings.groupMinPlayers||2,group_form_hours:DB.settings.groupFormHours||48,home_address:DB.settings.homeAddress||null,mileage_rate:DB.settings.mileageRate!=null?DB.settings.mileageRate:null,pay_rates:(DB.settings.payRates||{}),payouts_settled:(DB.settings.payoutsSettled||[]),...(window.HAS_CP_COL?{coach_payments:(DB.settings.coachPayments||[])}:{}),waiver_text:(DB.settings.waiverText||null),waiver_version:(DB.settings.waiverVersion||1)});if(error)throw error;});
     await push('coaches',()=>syncTable('coaches',(DB.coaches||[]).map(coachRow)));
     await push('locations',()=>syncTable('locations',DB.locations.map(l=>({id:l.id,name:l.name,address:l.address||'',miles:l.miles||0}))));
     await push('customers',()=>syncTable('customers',DB.customers.map(custRow)));
@@ -6875,6 +6877,11 @@ $('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal();}
    ============================================================================ */
 const BUILD='2026-12-26 10:00 UTC';
 const CHANGELOG=[
+ {v:'6.40', d:'2026-12-26', t:'Payments sent to coaches', items:[
+   'A coach\'s <b>Payouts</b> now has <b>💸 Payments sent</b>: record each transfer (date, amount, Zelle / Cash App / cash, note). Once a coach has any, the money sent is set against their pay <b>oldest first</b>, so each row reads Paid, Part paid or Awaiting by itself, with no ticking. Money sent beyond what is earned shows as <b>Paid ahead</b>.',
+   'Coaches see the same transfers under <b>Payments to you</b> on My Earnings, with Received and RX owes you (or Paid ahead) worked out from them.',
+   'Needs one Supabase column: <span class="mono">alter table settings add column if not exists coach_payments jsonb default \'[]\'::jsonb;</span> Until it exists the app will not save transfers, and says so.'
+ ]},
  {v:'6.39', d:'2026-12-26', t:'Payment history matches the account', items:[
    'An event place one family paid for another player from their account now shows in the payer\'s <b>Payment history</b> as "· for <i>name</i>". The account balance always took it off; the history missed it, so the two disagreed by that place\'s price. The player whose place it was sees "Paid by <i>name</i>".'
  ]},
@@ -12586,13 +12593,14 @@ function clientSessionStatus(id){
 function renderMoney(){
   const isCoach=AUTH==='coach';
   const targetId=isCoach?coachAs:clientAs;
+  const _alloc=(isCoach&&usesTransfers(targetId))?coachAlloc(targetId):null;
   /* For a coach these are now their OWN earnings, not money collected from clients — the whole
      page is about what they are paid, so a "by period" chart of client receipts had no business
      being here. */
   const items=(isCoach
       ? coachPayoutRows(targetId).map(r=>({date:r.date,amount:r.amount,
           type:(r.kind==='evpay'?t('Event'):r.kind==='gas'?'Mileage':(r.what||'Session')),
-          label:(r.what||'Session')+(r.who?' · '+r.who:'')+(isSettled(r.id)?'':' · awaiting payment')}))
+          label:(r.what||'Session')+(r.who?' · '+r.who:'')+(payoutRowState(targetId,r,_alloc)==='paid'?'':' · awaiting payment')}))
       : clientPayments(targetId)).slice().sort((a,b)=>(b.date||'').localeCompare(a.date||''));
   const inType=i=>!payTypeFilter||(i.type||'—')===payTypeFilter;
   const inPeriod=i=>!payPeriodFilter||(i.date&&periodKey(i.date,payRange).key===payPeriodFilter);
@@ -12672,8 +12680,10 @@ function renderMoney(){
     <div class="stats">
       ${isCoach?`
       <div class="stat"><div class="k">Earned</div><div class="v" style="color:var(--green)">${money(myPay)}</div><div class="d muted">${myEventPay>0?money(myEventPay)+' of it from events':'all completed work'}</div></div>
-      <div class="stat"><div class="k">RX owes you</div><div class="v" style="color:${myOwed>0?'var(--red)':'var(--muted)'}">${money(myOwed)}</div><div class="d muted">not paid over yet</div></div>
-      <div class="stat"><div class="k">Received</div><div class="v">${money(myPaid)}</div><div class="d muted">already paid to you</div></div>
+      ${coachAheadTotal(targetId)>0
+        ?`<div class="stat"><div class="k">Paid ahead</div><div class="v" style="color:var(--a6)">${money(coachAheadTotal(targetId))}</div><div class="d muted">received beyond what you have earned — covers your next sessions</div></div>`
+        :`<div class="stat"><div class="k">RX owes you</div><div class="v" style="color:${myOwed>0?'var(--red)':'var(--muted)'}">${money(myOwed)}</div><div class="d muted">not paid over yet</div></div>`}
+      <div class="stat"><div class="k">Received</div><div class="v">${money(myPaid)}</div><div class="d muted">${usesTransfers(targetId)?coachTransfers(targetId).length+' payment(s) to you':'already paid to you'}</div></div>
       `:(()=>{
         /* What a family asks first: how much training, how much of it is paid, and what is left —
            the same figures the owner sees on their statement, so both sides read one number. */
@@ -12742,6 +12752,10 @@ function renderMoney(){
         <div class="clienttag" style="margin-top:10px">${t('Tap either chart to filter the other.')}</div>
       </div>
     </div>
+    ${(isCoach&&usesTransfers(targetId))?`<div class="panel" style="margin-top:16px;padding:6px 14px;overflow-x:auto">
+      <h3 style="padding:12px 6px 4px">💸 Payments to you</h3>
+      ${coachTransfersHtml(targetId,true)}
+    </div>`:''}
     ${isCoach?`<div class="panel" style="margin-top:16px;padding:6px 14px;overflow-x:auto">
       <h3 style="padding:12px 6px 4px">Your pay, session by session</h3>
       ${coachPayoutTableHtml(targetId,{mine:true})}
@@ -15321,11 +15335,87 @@ function settleAllPayouts(coachId){
   flash('Marked '+rows.length+' payout'+(rows.length>1?'s':'')+' paid — '+money(total)+' to '+coachName(coachId));
   if(AUTH==='owner'){ refreshOwner(); openCoachPayouts(coachId); } else renderMoney();
 }
+/* ---- Money actually sent to a coach ------------------------------------------
+   Ticking rows records "this session is paid for". A bank transfer is a different fact: $160 on
+   Oct 5 by Zelle, which covers whatever was owed at the time and rarely lines up with one row.
+   Transfers live in settings.coach_payments as {id, coachId, date, amount, method, note}. Once a
+   coach has any, they are the record: the money sent is set against the payout rows oldest first,
+   so a row reads Paid, Part paid or Awaiting by itself, and money sent beyond what was earned shows
+   as paid ahead instead of vanishing. A coach with no transfers keeps the hand-ticked rows. */
+function coachTransfers(coachId){
+  return ((DB.settings&&DB.settings.coachPayments)||[]).filter(x=>x&&x.coachId===coachId)
+    .slice().sort((a,b)=>(a.date||'').localeCompare(b.date||''));
+}
+function coachTransferTotal(coachId){ return Math.round(coachTransfers(coachId).reduce((a,x)=>a+(Number(x.amount)||0),0)*100)/100; }
+function usesTransfers(coachId){ return coachTransfers(coachId).length>0; }
+/* row id -> dollars of that row covered by transfers, oldest work first */
+function coachAlloc(coachId){
+  const rows=coachPayoutRows(coachId).slice().sort((a,b)=>(a.date||'').localeCompare(b.date||'')||String(a.id).localeCompare(String(b.id)));
+  let left=coachTransferTotal(coachId); const m={};
+  rows.forEach(r=>{const a=Math.max(0,Math.min(r.amount,left)); m[r.id]=Math.round(a*100)/100; left-=a;});
+  return m;
+}
+/* 'paid' | 'part' | 'open' for one payout row; alloc may be passed in to avoid recomputing */
+function payoutRowState(coachId,r,alloc){
+  if(!usesTransfers(coachId))return isSettled(r.id)?'paid':'open';
+  const a=(alloc||coachAlloc(coachId))[r.id]||0;
+  return a>=r.amount-0.005?'paid':(a>0?'part':'open');
+}
 function coachOwedTotal(coachId){
+  if(usesTransfers(coachId))return Math.max(0,Math.round((coachPayoutTotal(coachId)-coachTransferTotal(coachId))*100)/100);
   return coachPayoutRows(coachId).filter(r=>!isSettled(r.id)).reduce((a,r)=>a+r.amount,0);
 }
 function coachPaidTotal(coachId){
+  if(usesTransfers(coachId))return coachTransferTotal(coachId);
   return coachPayoutRows(coachId).filter(r=>isSettled(r.id)).reduce((a,r)=>a+r.amount,0);
+}
+/* sent beyond what has been earned so far — it covers the next sessions */
+function coachAheadTotal(coachId){
+  return usesTransfers(coachId)?Math.max(0,Math.round((coachTransferTotal(coachId)-coachPayoutTotal(coachId))*100)/100):0;
+}
+function coachTransfersHtml(coachId,mine){
+  const list=coachTransfers(coachId).slice().reverse();
+  if(!list.length&&mine)return '';
+  return `<table><thead><tr><th>Date</th><th>How</th><th>Note</th><th class="right">Amount</th>${mine?'':'<th></th>'}</tr></thead><tbody>
+    ${list.map(x=>`<tr><td>${fmtDate(x.date)}</td><td>${escapeHtml(x.method||'—')}</td><td>${escapeHtml(x.note||'')}</td>
+      <td class="right"><b>${money(Number(x.amount)||0)}</b></td>${mine?'':`<td class="right"><button class="iconbtn" title="Edit" onclick="openCoachTransfer('${coachId}','${x.id}')">✎</button></td>`}</tr>`).join('')
+      ||`<tr><td colspan="${mine?4:5}"><div class="empty">No payments recorded yet. Record each transfer and the rows below tick themselves, oldest first.</div></td></tr>`}
+    ${list.length?`<tr style="border-top:2px solid var(--line)"><td colspan="3"><b>Total sent</b></td><td class="right"><b>${money(coachTransferTotal(coachId))}</b></td>${mine?'':'<td></td>'}</tr>`:''}
+  </tbody></table>`;
+}
+function cpColMissing(){
+  if(window.HAS_CP_COL)return false;
+  flash('Coach payments need one new column first. In Supabase SQL run: alter table settings add column if not exists coach_payments jsonb default \'[]\'::jsonb; then reload.',true);
+  return true;
+}
+function openCoachTransfer(coachId,id){
+  if(cpColMissing())return;
+  const x=id?((DB.settings.coachPayments||[]).find(y=>y.id===id)||null):{date:todayISO(),amount:'',method:'Zelle',note:''};
+  if(!x)return;
+  const methods=['Zelle','Cash App','Venmo','Cash','Check','Other'];
+  openModal((id?'Edit':'Record')+' payment to '+coachName(coachId),`
+    <div class="row"><div class="field"><label class="f">Date sent</label><input type="date" id="ctDate" value="${x.date||todayISO()}"></div>
+      <div class="field"><label class="f">Amount ($)</label><input type="number" id="ctAmt" min="0" step="0.01" value="${x.amount}"></div>
+      <div class="field"><label class="f">How</label><select id="ctMethod">${methods.map(m=>`<option${m===x.method?' selected':''}>${m}</option>`).join('')}</select></div></div>
+    <div class="field"><label class="f">Note</label><input id="ctNote" value="${attrEsc(x.note||'')}" placeholder="e.g. bank confirmation number"></div>
+    <p class="clienttag">The coach sees this under <b>Payments to you</b>. It is set against their pay oldest first.</p>`,
+    `${id?`<button class="btn danger" onclick="delCoachTransfer('${coachId}','${id}')">Delete</button>`:''}<button class="btn ghost" onclick="openCoachPayouts('${coachId}')">Cancel</button><button class="btn" onclick="saveCoachTransfer('${coachId}','${id||''}')">Save</button>`);
+}
+function saveCoachTransfer(coachId,id){
+  if(cpColMissing())return;
+  const amt=+$('#ctAmt').value; if(!(amt>0))return flash('Enter an amount',true);
+  if(!Array.isArray(DB.settings.coachPayments))DB.settings.coachPayments=[];
+  let x=id?DB.settings.coachPayments.find(y=>y.id===id):null;
+  if(!x){x={id:uid(),coachId};DB.settings.coachPayments.push(x);}
+  x.date=$('#ctDate').value||todayISO(); x.amount=Math.round(amt*100)/100; x.method=$('#ctMethod').value; x.note=$('#ctNote').value||'';
+  save(); logAct('coach_payment',coachName(coachId)+' · '+money(x.amount)+' · '+x.method+' · '+x.date);
+  flash(money(x.amount)+' to '+coachName(coachId)+' recorded'); openCoachPayouts(coachId);
+}
+function delCoachTransfer(coachId,id){
+  const x=(DB.settings.coachPayments||[]).find(y=>y.id===id); if(!x)return;
+  if(!confirm('Delete the '+money(x.amount)+' payment of '+fmtDate(x.date)+'?'))return;
+  DB.settings.coachPayments=DB.settings.coachPayments.filter(y=>y.id!==id); save();
+  flash('Payment removed'); openCoachPayouts(coachId);
 }
 /* The mirror of Outstanding: that is what clients owe the business, this is what the business owes
    its coaches. Both are debts; only one of them was on the dashboard. */
@@ -15357,8 +15447,18 @@ function showCoachesOwed(){
    they earned. The coach's view deliberately omits what the client was charged. */
 function coachPayoutTableHtml(coachId,opts){
   const rows=coachPayoutRows(coachId), mine=opts&&opts.mine;
-  const owed=rows.filter(r=>!isSettled(r.id)).reduce((a,r)=>a+r.amount,0);
-  const paid=rows.filter(r=>isSettled(r.id)).reduce((a,r)=>a+r.amount,0);
+  const tx=usesTransfers(coachId), alloc=tx?coachAlloc(coachId):null;
+  const owed=coachOwedTotal(coachId), paid=coachPaidTotal(coachId), ahead=coachAheadTotal(coachId);
+  const stateCell=r=>{
+    if(!tx)return isSettled(r.id)
+      ? `<span class="pill green">${mine?'✓ Received':'✓ Paid'}</span>${mine?'':`<button class="iconbtn" title="Undo" onclick="togglePayoutSettled('${r.id}','${coachId}')">↩</button>`}`
+      : (mine?'<span class="pill yellow">Awaiting payment</span>'
+             :`<button class="btn sm" onclick="togglePayoutSettled('${r.id}','${coachId}')">Mark paid</button>`);
+    const s=payoutRowState(coachId,r,alloc);
+    return s==='paid'?`<span class="pill green">${mine?'✓ Received':'✓ Paid'}</span>`
+      :s==='part'?`<span class="pill yellow">Part paid · ${money(alloc[r.id])}</span>`
+      :'<span class="pill yellow">Awaiting payment</span>';
+  };
   return `<table><thead><tr><th>Date</th><th>Session</th><th>${mine?'Player(s)':'Client(s)'}</th>
       <th class="right">${mine?'You earned':'Owed to coach'}</th><th>${mine?'Paid to you':'Paid'}</th></tr></thead><tbody>
     ${rows.map(r=>`<tr>
@@ -15366,27 +15466,28 @@ function coachPayoutTableHtml(coachId,opts){
       <td>${escapeHtml(r.what)}${r.note?`<div class="clienttag">${escapeHtml(r.note)}</div>`:''}</td>
       <td>${escapeHtml(r.who||'—')}</td>
       <td class="right"><b>${money(r.amount)}</b></td>
-      <td>${isSettled(r.id)
-        ? `<span class="pill green">${mine?'✓ Received':'✓ Paid'}</span>${mine?'':`<button class="iconbtn" title="Undo" onclick="togglePayoutSettled('${r.id}','${coachId}')">↩</button>`}`
-        : (mine?'<span class="pill yellow">Awaiting payment</span>'
-               :`<button class="btn sm" onclick="togglePayoutSettled('${r.id}','${coachId}')">Mark paid</button>`)}</td></tr>`).join('')
+      <td>${stateCell(r)}</td></tr>`).join('')
       ||`<tr><td colspan="5"><div class="empty">${mine?'Nothing yet. Pay appears as soon as a session or event you ran is marked completed.':'No payouts yet for this coach.'}</div></td></tr>`}
     <tr style="border-top:2px solid var(--line)">
       <td><b>Still owed</b></td><td></td><td></td>
       <td class="right"><b style="color:${owed>0?'var(--red)':'var(--muted)'}">${money(owed)}</b></td>
-      <td class="clienttag">${money(paid)} already ${mine?'received':'paid'}</td></tr>
+      <td class="clienttag">${money(paid)} already ${mine?'received':'paid'}${ahead>0?` · <b style="color:var(--a6)">${money(ahead)} paid ahead</b>`:''}</td></tr>
   </tbody></table>
-  <p class="muted small" style="margin-top:8px">Pay is earned the moment a session or event is marked <b>completed</b>${mine?'':' — whether or not the client has paid'}.</p>`;
+  <p class="muted small" style="margin-top:8px">Pay is earned the moment a session or event is marked <b>completed</b>${mine?'':' — whether or not the client has paid'}.${tx?' Payments sent are set against the oldest pay first.':''}</p>`;
 }
 function openCoachPayouts(coachId){
-  const owed=coachOwedTotal(coachId);
+  const owed=coachOwedTotal(coachId), tx=usesTransfers(coachId), ahead=coachAheadTotal(coachId);
   openModal(coachName(coachId)+' — payouts',
     `<div class="stats" style="margin-bottom:12px">
-      <div class="stat"><div class="k">You owe</div><div class="v" style="color:${owed>0?'var(--red)':'var(--green)'}">${money(owed)}</div><div class="d muted">${owed>0?'not handed over yet':'all settled'}</div></div>
-      <div class="stat"><div class="k">Already paid</div><div class="v">${money(coachPaidTotal(coachId))}</div><div class="d muted">ticked off below</div></div>
+      <div class="stat"><div class="k">${ahead>0?'Paid ahead':'You owe'}</div><div class="v" style="color:${owed>0?'var(--red)':'var(--green)'}">${money(ahead>0?ahead:owed)}</div><div class="d muted">${ahead>0?'sent beyond what is earned — covers the next sessions':owed>0?'not handed over yet':'all settled'}</div></div>
+      <div class="stat"><div class="k">Already paid</div><div class="v">${money(coachPaidTotal(coachId))}</div><div class="d muted">${tx?coachTransfers(coachId).length+' payment(s) sent':'ticked off below'}</div></div>
       <div class="stat"><div class="k">Earned</div><div class="v">${money(coachPayoutTotal(coachId))}</div><div class="d muted">all completed work</div></div>
-    </div>`+coachPayoutTableHtml(coachId),
-    `${owed>0?`<button class="btn" onclick="settleAllPayouts('${coachId}')">✓ Mark everything paid — ${money(owed)}</button>`:''}
+    </div>
+    <div class="row" style="justify-content:space-between;align-items:center;margin:4px 0 6px"><h3 style="margin:0">💸 Payments sent</h3>
+      <button class="btn sm" onclick="openCoachTransfer('${coachId}')">+ Record payment</button></div>
+    ${coachTransfersHtml(coachId,false)}
+    <h3 style="margin:16px 0 6px">Pay, session by session</h3>`+coachPayoutTableHtml(coachId),
+    `${(owed>0&&!tx)?`<button class="btn" onclick="settleAllPayouts('${coachId}')">✓ Mark everything paid — ${money(owed)}</button>`:''}
      <button class="btn ghost" onclick="closeModal()">Close</button>`,{full:AUTH==='owner'});
 }
 /* ---- Unpaid family time: people, rates, and the log ---------------------- */
