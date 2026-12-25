@@ -3993,6 +3993,15 @@ function creditBadge(c){
 }
 /* Includes money on account, because that pays too — a rule the owner cannot press is not a
    rule, and this is the test that decides whether the button is drawn at all. */
+/* What the "credit" button will actually spend, said on the button. With no prepaid credit left it
+   pays from the money on the client's account — the button used to say "Credit" either way, so a
+   family who had added $1,000 looked as though they could only pay cash. */
+function creditBtnText(s,cid){
+  const c=custById(cid||(s.customerIds||[])[0]); if(!c)return '🎟️ Credit';
+  if(creditsFor(c,s.type)>0)return '🎟️ Credit';
+  const price=headPrice(s);
+  return (price>0&&accountLeft(c)>=price)?'💳 Account ('+money(accountLeft(c))+')':'🎟️ Credit';
+}
 function sessionHasCredit(s){
   return (s.customerIds||[]).some(id=>{
     const c=custById(id); if(!c)return false;
@@ -6719,8 +6728,13 @@ $('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal();}
    does, and several entries below exist because a bug was found in production. When you ship a
    change, add an entry here rather than relying on memory.
    ============================================================================ */
-const BUILD='2026-12-25 21:00 UTC';
+const BUILD='2026-12-25 23:30 UTC';
 const CHANGELOG=[
+ {v:'6.33', d:'2026-12-25', t:'Customer money at a glance, and payment reminders', items:[
+   '<b>💰 Credit &amp; payments at the top of every customer.</b> Opening a customer now starts with what they owe, the money on their account, prepaid credits left and the total paid in. Below that is their payment history, newest first: packages bought, money added to the account, and each session or event place with how it was paid (cash, from account or prepaid credit).',
+   '<b>🔔 Remind</b> appears on any customer who owes money, both on their profile and in the Customers list. It shows the unpaid table (when, training, coach, where, players, amount and the total), with an optional note. One tap sends it by <b>email</b> and as a <b>message in the app</b>, where the family sees it as a table in their Messages tab. Every reminder is recorded in Activity.',
+   '<b>Pay from the account, clearly labelled.</b> When a client has no prepaid credits but has money on their account, the payment button now says <b>💳 Account ($…)</b> instead of “Credit”, so it is clear their balance can settle the session.',
+   'Messages now keep their line breaks; before, everything ran together in one paragraph.']},
  {v:'6.32', d:'2026-12-25', t:'Dana Center group rate', items:[
    '<b>Group sessions at Dana Center are $35 per player per hour, whoever coaches</b>, Raymond included. Two players for an hour is $70, three is $105. Every place a price is worked out uses it: the session editor (with a note under the price when Dana Center is picked), booking requests and players joining a group. 1:1 sessions and weekend clinics/conditioning keep each coach’s own rate.',
    '<b>Existing sessions</b>: the next time the owner opens RX.TRAINING, a one-time list shows the unpaid Dana Center group sessions priced differently (for example Nov 21 with Raymond, $40 → $70) with an <b>Apply</b> button. Sessions where a player has already paid, and cancelled sessions, are not changed.']},
@@ -7696,7 +7710,7 @@ function renderBookingTable(){
     else if(s.paid){payCell='<span class="pill green">Paid</span><div class="clienttag">'+(s.paidVia==='package'?'package':'cash')+'</div>';}
     else if(AUTH==='coach'){payCell='<div class="actions" style="justify-content:flex-start"><span class="pill red">Unpaid</span><button class="iconbtn" title="Mark paid (cash)" onclick="coachSetPaid(\''+s.id+'\',true)">Cash</button></div>';}
     else{payCell=`<div class="actions" style="justify-content:flex-start">
-        ${sessionHasCredit(s)?`<button class="iconbtn" title="Use a prepaid ${typeShort(s.type)} credit" onclick="payCredit('${s.id}')">🎟️ Credit</button>`
+        ${sessionHasCredit(s)?`<button class="iconbtn" title="Use a prepaid ${typeShort(s.type)} credit, or the money on their account" onclick="payCredit('${s.id}')">${creditBtnText(s)}</button>`
           :(AUTH==='owner'?`<button class="iconbtn" style="opacity:.5" title="No prepaid ${typeShort(s.type)} credit — tap to sell a package" onclick="openSellPackage('${s.customerIds[0]||''}','${s.type}')">🎟️ Sell credit</button>`:'')}
         <button class="iconbtn" onclick="payCash('${s.id}')">Cash</button></div>`;}
     const actionCell = AUTH==='coach'
@@ -9083,11 +9097,12 @@ function textConfirm(s){
 /* email a single client via the Edge Function (replies route to rx@rxtraining.org) */
 /* `to` may be one address or a client. A client means every parent on the record: a message that
    reaches Mum and not Dad is how half a family finds out late. */
-function emailClient(to,subject,text){
+function emailClient(to,subject,text,html){
   const list=(to&&typeof to==='object')?custEmails(to):(to?[to]:[]);
   if(!list.length)return flash('Client has no email on file',true);
   if(!(supa&&SUPA_OK))return flash('Connect Supabase to send email',true);
-  supa.functions.invoke('send-request-email',{body:{to:list,subject,text,replyTo:ownerReplyTo()}})
+  // html is optional: the function sends it when it is given (formatted tables), else plain text
+  supa.functions.invoke('send-request-email',{body:Object.assign({to:list,subject,text,replyTo:ownerReplyTo()},html?{html}:{})})
     .then(({error})=>{if(error)throw error;flash('Email sent to client 📧');},()=>flash('Email failed — check the function',true));
 }
 /* Auto-notify the client to pay once a session is marked completed and it's still unpaid
@@ -10583,6 +10598,7 @@ function renderCustomers(){
       <td>${lastSeenHtml(c)}</td>
       <td>${next?fmtDT(next.date,next.time):'<span class="muted">—</span>'}</td>
       <td class="right"><div class="actions">
+        ${(()=>{const o=custOwedTotal(c);return o>0?`<button class="iconbtn" style="color:var(--red);font-weight:800" title="Send a payment reminder with every unpaid session" onclick="openRemind('${c.id}')">🔔 ${money(o)}</button>`:'';})()}
         <button class="iconbtn" title="Copy personal login link" onclick="copyClientLink('${c.id}')">🔗 Link</button>
         <button class="iconbtn" onclick="openCashEntry('','${c.id}')">Sell cash</button>
         <button class="iconbtn" onclick="openSellPackage('${c.id}')">Sell pkg</button>
@@ -10679,6 +10695,153 @@ async function shotCustomerHistory(id){
     if(btn){btn.disabled=false;btn.innerHTML=restore;}
   }
 }
+/* ---- What a client owes, and what they have paid ------------------------------------------
+   Same rules as Finance › Unpaid: a session counts once it is completed, an event once it has
+   happened; cancelled and unpriced ones never do. Across every coach — not the coach picker's
+   scope — because a family owes what it owes. */
+function custUnpaidItems(c){
+  if(!c)return [];
+  const out=[];
+  (DB.sessions||[]).forEach(s=>{
+    if(!(s.customerIds||[]).includes(c.id)||!sessionOwed(s)||!sessionPriced(s))return;
+    if(custPay(s,c.id).paid)return;
+    const n=Math.max(1,(s.customerIds||[]).length), group=s.type!=='1on1'&&n>1;
+    out.push({kind:'session',id:s.id,date:s.date,time:s.time||'',what:typeDef(s.type).label+(group?' · '+n+' players':''),
+      coach:coachName(s.coachId),where:s.location||'',who:custNames(s.customerIds),amt:group?priceOf(s)/n:priceOf(s)});
+  });
+  (DB.eventRegs||[]).forEach(r=>{
+    if(r.customerId!==c.id||r.paid||!isEventPlace(r))return;
+    const ev=eventById(r.eventId); if(!ev||!ev.price||!ev.date||eventUpcoming(ev))return;
+    out.push({kind:'event',id:r.id,date:ev.date,time:ev.time||'',what:mlText(ev.title),
+      coach:eventCoachIds(ev).map(coachName).join(', '),where:ev.location||'',who:c.name,amt:Number(ev.price)||0});
+  });
+  return out.sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));
+}
+function custOwedTotal(c){ return Math.round(custUnpaidItems(c).reduce((a,x)=>a+x.amt,0)*100)/100; }
+/* Every payment, newest first: packages bought, money added to the account, cash income, and each
+   session or event place as it was settled (cash, from the account, or with a prepaid credit). */
+function custPayHistory(c){
+  if(!c)return [];
+  const out=[];
+  const via=(pv,pool)=>pv==='package'?(pool===POOL_ACCOUNT?'From account':'Prepaid credit'):(pv==='cash'?'Cash':(pv||'Paid'));
+  (c.packages||[]).forEach(p=>out.push({date:p.date||'',time:'',what:(p.qty||'')+'× '+typeShort(p.type)+' package · '+coachName(p.coachId),how:'Package bought',amt:Number(p.amount)||0,inflow:true}));
+  (DB.cashEntries||[]).filter(e=>e.customerId===c.id).forEach(e=>out.push({date:e.date||'',time:'',
+    what:e.type===POOL_ACCOUNT?'Money added to account':(e.note||'Cash income'),how:e.type===POOL_ACCOUNT?'Account top-up':'Cash',amt:Number(e.amount)||0,inflow:true}));
+  (DB.sessions||[]).forEach(s=>{
+    if(!(s.customerIds||[]).includes(c.id)||s.status==='cancelled')return;
+    const p=custPay(s,c.id); if(!p.paid)return;
+    const n=Math.max(1,(s.customerIds||[]).length), how=via(p.paidVia,sessPoolKey(s,c.id));
+    const by=p.payer&&p.payer!==c.id?' · paid by '+((custById(p.payer)||{}).name||'another client'):'';
+    out.push({date:s.date,time:s.time||'',what:typeShort(s.type)+' · '+coachName(s.coachId)+(s.location?' · '+s.location:''),how:how+by,
+      amt:(s.type!=='1on1'&&n>1)?priceOf(s)/n:priceOf(s),inflow:how==='Cash'&&!by});
+  });
+  (DB.eventRegs||[]).forEach(r=>{
+    if(r.customerId!==c.id||!r.paid||!isEventPlace(r))return;
+    const ev=eventById(r.eventId); if(!ev)return;
+    const how=via(r.paidVia,regPoolKey(r));
+    out.push({date:ev.date||'',time:ev.time||'',what:mlText(ev.title),how,amt:Number(ev.price)||0,inflow:how==='Cash'});
+  });
+  return out.sort((a,b)=>((b.date||'')+(b.time||'')).localeCompare((a.date||'')+(a.time||'')));
+}
+/* The money panel at the top of a client's profile: what they owe (with Remind), what is on their
+   account, credits left, what they have paid in, and the payment history. */
+function custMoneyHtml(c){
+  const due=custUnpaidItems(c), owed=Math.round(due.reduce((a,x)=>a+x.amt,0)*100)/100;
+  const hist=custPayHistory(c), paidIn=hist.filter(x=>x.inflow).reduce((a,x)=>a+x.amt,0);
+  const creds=CREDIT_POOLS.map(pl=>[poolLabel(pl[0]),creditsFor(c,pl[0])]).filter(x=>x[1]>0);
+  const tile=(lab,val,sub,col)=>`<div style="flex:1;min-width:130px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px">
+    <div class="clienttag" style="font-weight:700">${lab}</div><div style="font-size:20px;font-weight:900;color:${col||'var(--txt)'}">${val}</div>${sub?`<div class="clienttag">${sub}</div>`:''}</div>`;
+  const row=x=>`<tr><td>${x.date?fmtDT(x.date,x.time):'—'}</td><td>${escapeHtml(x.what)}</td><td>${escapeHtml(x.how)}</td>
+    <td class="right" style="${x.inflow?'color:var(--a6);font-weight:800':''}">${x.inflow?'+':''}${money(x.amt)}</td></tr>`;
+  const head='<thead><tr><th>Date</th><th>What</th><th>How</th><th class="right">Amount</th></tr></thead>';
+  return `<div class="panel" style="background:var(--panel2);margin:0 0 14px">
+    <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:8px"><b>💰 Credit &amp; payments</b>
+      <div class="actions">${owed>0?`<button class="btn sm" style="background:var(--red);border-color:var(--red)" onclick="openRemind('${c.id}')">🔔 Remind · ${money(owed)}</button>`:''}
+        <button class="btn sm ghost" onclick="openCashEntry('','${c.id}')">+ Cash / account</button><button class="btn sm ghost" onclick="openSellPackage('${c.id}')">+ Package</button></div></div>
+    <div style="display:flex;flex-wrap:wrap;gap:8px">
+      ${tile('Owes',money(owed),owed>0?due.length+' unpaid item'+(due.length>1?'s':''):'nothing outstanding',owed>0?'var(--red)':'var(--a6)')}
+      ${tile('On account',money(accountLeft(c)),accountLeft(c)>0?'spends on any session or event':'')}
+      ${tile('Credits left',creds.length?creds.map(x=>x[1]).reduce((a,b)=>a+b,0):'0',creds.map(x=>x[0]+': '+x[1]).join(' · '))}
+      ${tile('Paid in',money(paidIn),'cash, packages and top-ups')}
+    </div>
+    ${hist.length?`<div style="margin-top:10px"><b class="small">Payment history</b>
+      <div style="overflow-x:auto"><table style="margin-top:4px">${head}<tbody>${hist.slice(0,8).map(row).join('')}</tbody></table></div>
+      ${hist.length>8?`<details style="margin-top:4px"><summary class="clienttag" style="cursor:pointer">Show all ${hist.length} payments</summary>
+        <div style="overflow-x:auto"><table>${head}<tbody>${hist.slice(8).map(row).join('')}</tbody></table></div></details>`:''}</div>`
+      :'<div class="clienttag" style="margin-top:8px">No payments recorded yet.</div>'}
+  </div>`;
+}
+/* ---- Payment reminder ---------------------------------------------------------------------
+   One table of everything still unpaid — when, where, who, how much — sent by email and/or as an
+   in-app message to the client. The message carries the table as Markdown-style rows; chat draws
+   those rows as a real table (msgTextHtml), and an older copy of the app still shows them as
+   readable lines. */
+function remindRows(items){
+  const cell=v=>String(v==null?'':v).replace(/\|/g,'/').replace(/\s+/g,' ').trim();
+  return items.map(x=>[fmtDT(x.date,x.time),x.what,x.coach,x.where||'—',x.who,money(x.amt)].map(cell));
+}
+const REMIND_HEAD=['When','Training','Coach','Where','Players','Amount'];
+function remindPayLine(){
+  const z=(DB.settings.zellePhone||'').trim();
+  return z?'Please Zelle payment to RX.TRAINING at '+z+'. Thank you!':'Please arrange payment with RX.TRAINING. Thank you!';
+}
+function remindText(c,items,note){
+  const tot=items.reduce((a,x)=>a+x.amt,0);
+  const lines=['| '+REMIND_HEAD.join(' | ')+' |','|'+REMIND_HEAD.map(()=>'---').join('|')+'|']
+    .concat(remindRows(items).map(r=>'| '+r.join(' | ')+' |'))
+    .concat(['| Total | | | | | '+money(tot)+' |']);
+  return 'Hi '+firstName(c.parent||c.name)+'! This is a friendly reminder of the RX.TRAINING training that is still unpaid for '+c.name+':\n\n'
+    +lines.join('\n')+'\n\n'+(note?note.trim()+'\n\n':'')+remindPayLine();
+}
+function remindHtml(c,items,note){
+  const tot=items.reduce((a,x)=>a+x.amt,0);
+  const td='padding:6px 10px;border-bottom:1px solid #dde9cf;text-align:left';
+  return `<div style="font-family:Arial,sans-serif;color:#131a10;font-size:14px">
+    <p>Hi ${escapeHtml(firstName(c.parent||c.name))},</p>
+    <p>This is a friendly reminder of the RX.TRAINING training that is still unpaid for <b>${escapeHtml(c.name)}</b>:</p>
+    <table style="border-collapse:collapse;border:1px solid #dde9cf;min-width:420px">
+      <tr style="background:#edf6e2">${REMIND_HEAD.map(h=>`<th style="${td}">${h}</th>`).join('')}</tr>
+      ${remindRows(items).map(r=>`<tr>${r.map((v,i)=>`<td style="${td}${i===5?';text-align:right':''}">${escapeHtml(v)}</td>`).join('')}</tr>`).join('')}
+      <tr><td style="${td};font-weight:bold" colspan="5">Total</td><td style="${td};font-weight:bold;text-align:right">${money(tot)}</td></tr>
+    </table>
+    ${note?`<p>${escapeHtml(note.trim())}</p>`:''}
+    <p>${escapeHtml(remindPayLine())}</p><p>— RX.TRAINING</p></div>`;
+}
+function openRemind(cid){
+  if(AUTH!=='owner')return;
+  const c=custById(cid); if(!c)return;
+  const items=custUnpaidItems(c);
+  if(!items.length)return flash('Nothing unpaid for '+c.name+' 🎉');
+  const emails=custEmails(c), tot=items.reduce((a,x)=>a+x.amt,0);
+  openModal('🔔 Payment reminder — '+c.name,`
+    <p class="small" style="margin-top:0">${items.length} unpaid item${items.length>1?'s':''}, <b>${money(tot)}</b> in total. This table goes to the family:</p>
+    <div class="tblscroll"><table><thead><tr>${REMIND_HEAD.map(h=>`<th${h==='Amount'?' class="right"':''}>${h}</th>`).join('')}</tr></thead><tbody>
+      ${remindRows(items).map(r=>`<tr>${r.map((v,i)=>`<td${i===5?' class="right"':''}>${escapeHtml(v)}</td>`).join('')}</tr>`).join('')}
+      <tr><td colspan="5"><b>Total</b></td><td class="right"><b>${money(tot)}</b></td></tr></tbody></table></div>
+    <div class="field" style="margin-top:10px"><label class="f">Add a note (optional)</label><input id="rNote" placeholder="e.g. Happy holidays — thanks for training with us!"></div>
+    <label class="f" style="display:flex;align-items:center;gap:8px;margin-top:6px"><input type="checkbox" id="rEmail" style="width:auto" ${emails.length?'checked':'disabled'}>
+      📧 Email${emails.length?' to '+escapeHtml(emails.join(', ')):' — no email on file'}</label>
+    <label class="f" style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="rMsg" style="width:auto" checked> 💬 Message in the app (their Messages tab)</label>
+    <p class="clienttag">${escapeHtml(remindPayLine())}</p>`,
+    `<button class="btn ghost" onclick="viewCustomer('${cid}')">Back</button><button class="btn" onclick="sendRemind('${cid}')">Send reminder</button>`);
+}
+function sendRemind(cid){
+  const c=custById(cid); if(!c)return;
+  const items=custUnpaidItems(c); if(!items.length)return flash('Nothing unpaid any more',true);
+  const note=($('#rNote')&&$('#rNote').value)||'';
+  const byEmail=!!($('#rEmail')&&$('#rEmail').checked), byMsg=!!($('#rMsg')&&$('#rMsg').checked);
+  if(!byEmail&&!byMsg)return flash('Pick email, message or both',true);
+  const tot=items.reduce((a,x)=>a+x.amt,0), text=remindText(c,items,note);
+  if(byEmail)emailClient(c,'RX.TRAINING — payment reminder for '+c.name+' ('+money(tot)+')',text,remindHtml(c,items,note));
+  if(byMsg){
+    const m={id:uid(),peerType:'client',clientId:c.id,coachId:'',sender:'owner',text,media:[],
+      created:new Date().toISOString(),readOwner:true,readClient:false,readCoach:false};
+    DB.messages.push(m); save(); pushRows('messages',[messageRow(m)]);
+  }
+  try{logAct('remind','Payment reminder · '+c.name+' · '+money(tot)+' ('+[byEmail?'email':'',byMsg?'message':''].filter(Boolean).join(' + ')+')',c.id);}catch(e){}
+  flash('Reminder sent'+(byMsg?' · message posted':'')+(byEmail?' · email on its way':''));
+  viewCustomer(cid);
+}
 function viewCustomer(id){
   const c=custById(id);
   const sess=sortSessions(DB.sessions.filter(s=>s.customerIds.includes(c.id))).reverse();
@@ -10709,6 +10872,7 @@ function viewCustomer(id){
       +(over?`<span style="color:var(--red)">${over} session(s) beyond the package — still to be paid</span>`
              :`<span style="color:var(--accent)">${creditsFor(c,ty)} left</span>`)+'</div>';};
   openModal(c.name,`
+    ${custMoneyHtml(c)}
     <div class="row" style="margin-bottom:8px">
       <div class="field"><label class="f">Phone</label><div>${c.phone||'—'}</div></div>
       <div class="field"><label class="f">Email</label><div>${c.email||'—'}</div></div>
@@ -14248,6 +14412,29 @@ function markThreadRead(type,id){
   if(rows.length){save();pushRows('messages',rows.map(messageRow));}
 }
 function scrollChat(){setTimeout(()=>{const l=document.getElementById('chatList');if(l)l.scrollTop=l.scrollHeight;},30);}
+/* A message's text as HTML: line breaks kept (they used to collapse into one paragraph), and a run
+   of lines written as | a | b | rows drawn as a table — that is how a payment reminder carries its
+   list of unpaid sessions. Everything is escaped first; only the table markup is ours. */
+function msgTextHtml(text){
+  const lines=String(text||'').split('\n'), out=[];
+  let i=0;
+  const isRow=l=>/^\s*\|.*\|\s*$/.test(l);
+  const cells=l=>l.trim().replace(/^\||\|$/g,'').split('|').map(x=>x.trim());
+  while(i<lines.length){
+    if(isRow(lines[i])){
+      const rows=[];while(i<lines.length&&isRow(lines[i])){rows.push(lines[i]);i++;}
+      const body=rows.filter(r=>!/^\s*\|(\s*:?-{2,}:?\s*\|)+\s*$/.test(r)).map(cells);
+      const [head,...rest]=body;
+      const td='padding:3px 6px;border-bottom:1px solid rgba(0,0,0,.12);text-align:left;white-space:nowrap';
+      out.push(`<div style="overflow-x:auto;margin:4px 0"><table style="border-collapse:collapse;font-size:12px;min-width:100%">
+        <tr>${(head||[]).map(h=>`<th style="${td};font-weight:800">${escapeHtml(h)}</th>`).join('')}</tr>
+        ${rest.map(r=>`<tr>${r.map(v=>`<td style="${td}">${escapeHtml(v)}</td>`).join('')}</tr>`).join('')}</table></div>`);
+      continue;
+    }
+    out.push(escapeHtml(lines[i])+(i<lines.length-1&&!isRow(lines[i+1]||'')?'<br>':''));i++;
+  }
+  return out.join('');
+}
 function chatBubble(m,mine){
   const media=(m.media||[]).map(x=>{
     if(x.type==='link')return videoHtml(x.url,'260px');
@@ -14260,7 +14447,7 @@ function chatBubble(m,mine){
   return `<div style="display:flex;justify-content:${mine?'flex-end':'flex-start'};margin:6px 0">
     ${mine?del:''}
     <div style="max-width:78%;background:${mine?'var(--accent)':'var(--panel2)'};color:${mine?'var(--onaccent)':'var(--txt)'};padding:8px 12px;border-radius:14px;word-break:break-word">
-      ${m.text?`<div>${escapeHtml(m.text)}</div>`:''}${media}
+      ${m.text?`<div>${msgTextHtml(m.text)}</div>`:''}${media}
       <div style="font-size:10px;opacity:.65;margin-top:3px;text-align:right">${fmtChatTime(m.created)}</div>
     </div>
     ${mine?'':del}</div>`;
@@ -15181,13 +15368,13 @@ function renderFinance(){
           out.push({date:s.date,time:s.time||'',cid,amt:sessionPriced(s)?priceOf(s)/n:0,html:`<tr>
             <td>${fmtDate(s.date)}${s.time?`<div class="clienttag">${fmtT(s.time)}</div>`:''}</td><td>${coachIcon(s.coachId)} ${coachName(s.coachId)}</td><td>${c?c.name:'—'}<div class="clienttag">Group w/ ${custNames(s.customerIds.filter(x=>x!==cid))}</div></td>
             <td>Group</td><td class="right">${shareLabel(s)}</td>
-            <td class="right"><div class="actions">${c&&creditsFor(c,s.type)>0?`<button class="btn sm ghost" onclick="setGroupPay('${s.id}','${cid}',true,'package')">Credit</button>`:''}<button class="btn sm" onclick="setGroupPay('${s.id}','${cid}',true,'cash')">Cash</button></div></td></tr>`});
+            <td class="right"><div class="actions">${c&&(creditsFor(c,s.type)>0||accountLeft(c)>=headPrice(s))?`<button class="btn sm ghost" onclick="setGroupPay('${s.id}','${cid}',true,'package')">${creditBtnText(s,cid)}</button>`:''}<button class="btn sm" onclick="setGroupPay('${s.id}','${cid}',true,'cash')">Cash</button></div></td></tr>`});
         });
       } else if(!s.paid){
         out.push({date:s.date,time:s.time||'',cid:(s.customerIds[0]||''),amt:sessionPriced(s)?priceOf(s):0,html:`<tr>
           <td>${fmtDate(s.date)}${s.time?`<div class="clienttag">${fmtT(s.time)}</div>`:''}</td><td>${coachIcon(s.coachId)} ${coachName(s.coachId)}</td><td>${custNames(s.customerIds)}</td>
           <td>${typeShort(s.type)}</td><td class="right">${priceLabel(s)}</td>
-          <td class="right"><div class="actions">${sessionHasCredit(s)?`<button class="btn sm ghost" onclick="payCredit('${s.id}')">🎟️ Credit</button>`:`<button class="btn sm ghost" style="opacity:.5" title="No prepaid ${typeShort(s.type)} credit — tap to sell a package" onclick="openSellPackage('${s.customerIds[0]||''}','${s.type}')">🎟️ Sell credit</button>`}<button class="btn sm" onclick="payCash('${s.id}')">Cash</button></div></td></tr>`});
+          <td class="right"><div class="actions">${sessionHasCredit(s)?`<button class="btn sm ghost" onclick="payCredit('${s.id}')">${creditBtnText(s)}</button>`:`<button class="btn sm ghost" style="opacity:.5" title="No prepaid ${typeShort(s.type)} credit — tap to sell a package" onclick="openSellPackage('${s.customerIds[0]||''}','${s.type}')">🎟️ Sell credit</button>`}<button class="btn sm" onclick="payCash('${s.id}')">Cash</button></div></td></tr>`});
       }
     });
     /* Event registrations owe money too, and until now that was invisible: an event with 10
