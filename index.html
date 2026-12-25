@@ -2943,6 +2943,8 @@ document.addEventListener('click',e=>{
   const t=e.target;
   if(t&&t.tagName==='INPUT'&&(t.type||'').toLowerCase()==='file')markPickerOpen();
 },true);
+let userScrollAt=0;
+try{['scroll','touchstart','touchmove','wheel'].forEach(ev=>document.addEventListener(ev,()=>{userScrollAt=Date.now();},{capture:true,passive:true}));}catch(e){}
 async function pollSync(){
   if(!supa||!SUPA_OK||cloudTimer||pushing)return;              // skip if a local save/push is in flight
   // unsent changes on this device: send them first, and never pull the server copy over them
@@ -2954,6 +2956,11 @@ async function pollSync(){
   const sig=dataSig(fresh);
   if(sig===lastSig)return;                                     // nothing changed
   if(pickerBusy())return;                                      // still holding a picker open
+  /* Someone is scrolling or touching the page (or a table) right now. Rebuilding the table under a
+     moving finger cancels the scroll and snaps it back — and this fires a few seconds after every
+     save, when the saved copy comes back from the server. Wait for the next tick; lastSig is left
+     alone so the refresh happens as soon as they stop. */
+  if(Date.now()-userScrollAt<1500)return;
   if(isTextEntry(document.activeElement)){
     // someone is typing — don't blow away their text. A client on the booking page
     // still gets a non-destructive status-panel refresh; owner/coach retry next tick.
@@ -6533,12 +6540,22 @@ function wrapTables(root){
 const FREEZE_PRIMARY=/^(player|client|client\(s\)|clients|name)$/i;
 const FREEZE_FALLBACK=/^(who|title|event|coach|table)$/i;
 function freezeCols(box){
+  /* This runs after nearly every change on the page (a "Marked paid" toast is enough). It used to
+     strip and re-add the frozen styling on every table every time, which Safari answers by throwing
+     the table's sideways scroll back to the first column — so marking one registration Cash in a
+     wide list jumped you back to the names. Now a table whose layout has not changed is left
+     untouched, and the scroll position is put back if the browser moved it anyway. */
+  const sl=box.scrollLeft, stp=box.scrollTop;
   try{
     const t=box.querySelector('table'); if(!t)return;
-    // always start clean: widths change with the data and the window
+    const heads0=[...t.querySelectorAll('thead > tr > th')];
+    const sig=[t.rows.length,box.clientWidth,t.scrollWidth,heads0.map(h=>Math.round(h.getBoundingClientRect().width)+':'+(h.textContent||'').trim().slice(0,12)).join(',')].join('|');
+    if(box._frzT===t&&box._frzSig===sig)return;                // same table, same layout: nothing to do
+    box._frzT=t; box._frzSig=sig;
+    // start clean: widths change with the data and the window
     t.querySelectorAll('.frz').forEach(c=>{ c.classList.remove('frz','frz-edge'); c.style.left=''; });
     box.classList.remove('has-frozen');
-    const heads=[...t.querySelectorAll('thead > tr > th')];
+    const heads=heads0;
     if(heads.length<3)return;                                  // nothing worth freezing
     if(t.scrollWidth<=box.clientWidth+2)return;                // it fits — leave it alone
     const label=i=>(heads[i].textContent||'').trim();
@@ -6568,6 +6585,7 @@ function freezeCols(box){
     } else return;                                             // even the name column is too wide
     box.classList.add('has-frozen');
   }catch(e){}
+  finally{ try{ if(box.scrollLeft!==sl)box.scrollLeft=sl; if(box.scrollTop!==stp)box.scrollTop=stp; }catch(e){} }
 }
 function freezeAll(){ document.querySelectorAll('.tblscroll').forEach(freezeCols); }
 let _frzT=null;
@@ -6597,7 +6615,21 @@ try{
   new MutationObserver(()=>{ clearTimeout(_wrapT); _wrapT=setTimeout(()=>{wrapTables();freezeAll();},40); })
     .observe(document.documentElement,{childList:true,subtree:true});
 }catch(e){}
-function openModal(title,body,foot,opts){$('#mTitle').textContent=title;$('#mBody').innerHTML=body;
+function openModal(title,body,foot,opts){
+  /* The SAME dialog drawn again — marking a registration Cash, checking someone in, approving a
+     row — used to replace its whole body, so a wide table snapped back to its first column and a
+     long list to its top. Keep the reader's place: the dialog's own scroll, and each table's
+     sideways and downward scroll (matched by position and first column heading). */
+  let keep=null;
+  try{
+    const m=$('#modal');
+    if(m.classList.contains('show')&&$('#mTitle').textContent===title){
+      const outer=[];for(let e=$('#mBody');e&&e!==document.body;e=e.parentElement){if(e.scrollTop)outer.push([e,e.scrollTop]);if(e===m)break;}
+      const hd=e=>{const th=e.querySelector('th');return th?th.textContent.trim().slice(0,24):'';};
+      keep={outer,hd,tbl:[...$('#mBody').querySelectorAll('.tblscroll')].map(e=>[hd(e),e.scrollLeft,e.scrollTop])};
+    }
+  }catch(e){}
+  $('#mTitle').textContent=title;$('#mBody').innerHTML=body;
   $('#mFoot').innerHTML=foot||'';
   // above the landing page when that is what is on screen — see .modal.overland
   try{ $('#modal').classList.toggle('overland', !!($('#login')&&$('#login').classList.contains('show'))); }catch(e){}
@@ -6605,7 +6637,13 @@ function openModal(title,body,foot,opts){$('#mTitle').textContent=title;$('#mBod
   // sitting in a small box — otherwise half of it is behind a scrollbar on a laptop.
   $('#modal').classList.toggle('full',!!(opts&&opts.full));
   $('#modal').classList.add('show');
-  wrapTables($('#mBody')); setTimeout(()=>freezeAll(),0);}
+  wrapTables($('#mBody'));
+  const put=()=>{ if(!keep)return; try{
+    keep.outer.forEach(([e,t])=>{if(e.scrollTop!==t)e.scrollTop=t;});
+    [...$('#mBody').querySelectorAll('.tblscroll')].forEach((e,i)=>{const k=keep.tbl[i];
+      if(k&&k[0]===keep.hd(e)){ if(e.scrollLeft!==k[1])e.scrollLeft=k[1]; if(e.scrollTop!==k[2])e.scrollTop=k[2]; }});
+  }catch(e){} };
+  put(); requestAnimationFrame(put); setTimeout(()=>{freezeAll();put();},0);}
 function closeModal(){$('#modal').classList.remove('show');$('#modal').classList.remove('full');}
 let __delTarget='',__delYes=null;
 function confirmByName(kind,name,onYes,extraWarn){
@@ -6632,8 +6670,12 @@ $('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal();}
    does, and several entries below exist because a bug was found in production. When you ship a
    change, add an entry here rather than relying on memory.
    ============================================================================ */
-const BUILD='2026-12-22 03:00 UTC';
+const BUILD='2026-12-25 18:00 UTC';
 const CHANGELOG=[
+ {v:'6.31', d:'2026-12-25', t:'Tables keep their place', items:[
+   '<b>Editing no longer throws a table back to its start.</b> After saving a session, marking an event registration <b>💵 Cash</b>, checking someone in or approving a row, the page, the table’s sideways position (which column you were on) and its downward position stay where they were. That holds in dialogs too, such as an event’s registration list.',
+   'Why it jumped: each table’s scroll box was rebuilt a moment after the restore had already run. Tables were also matched by their place on the whole page, so a table behind a dialog could hand its position to the dialog’s table. And the frozen-name-column step re-styled every table after every change, which Safari answers by scrolling back to the first column. All three are fixed.',
+   '<b>On phones</b>: the address bar hiding or showing (or the keyboard opening) no longer rebuilds the Booking, Customers and Finance tables under your finger; only a real width change does. The background sync also waits until you stop scrolling before it refreshes the screen.']},
  {v:'6.30', d:'2026-12-22', t:'Team Master: the User Guide is for signed-in people, by role', items:[
    '<b>The User Guide now lives inside Team Master</b> and opens only after signing in, from <b>📘 Guide</b> in the top bar or the card on the Teams screen. The public page at /guides/user-guide now sends people to Team Master.',
    '<b>Each person sees only what their role can use.</b> A player gets what they can see, watching game video, ratings and a few tips. A team manager adds recording practices and games, adding game video and reviewing camera events. A coach adds the roster, drills, rating weights and cameras. The owner sees all of it and can read the guide as each role does.',
@@ -16738,7 +16780,13 @@ function drawCashChart(labels,rev,exp,prof){
   prof.forEach((v,i)=>{const x=xfor(i),y=yfor(v);i?ctx.lineTo(x,y):ctx.moveTo(x,y);});ctx.stroke();
   ctx.fillStyle='#39d98a';prof.forEach((v,i)=>{ctx.beginPath();ctx.arc(xfor(i),yfor(v),3,0,7);ctx.fill();});
 }
-window.addEventListener('resize',()=>{if(AUTH==='owner'&&['finance','pl','booking','customers','coaches'].includes(TAB))refreshOwner();});
+/* Re-render the wide tables only when the WIDTH changes. On a phone the address bar hides and shows
+   as you scroll, and the keyboard opens for every field: each of those fires 'resize' with only the
+   height changed, and re-rendering then rebuilt the table under your finger. */
+let _rzW=window.innerWidth,_rzT=null;
+window.addEventListener('resize',()=>{clearTimeout(_rzT);_rzT=setTimeout(()=>{
+  const w=window.innerWidth;if(Math.abs(w-_rzW)<2)return;_rzW=w;
+  if(AUTH==='owner'&&['finance','pl','booking','customers','coaches'].includes(TAB))refreshOwner();},150);});
 
 /* ---------- boot ---------- */
 (async function(){
@@ -16774,7 +16822,19 @@ let rxJumpToTop=false, rxRenderDepth=0;
     'renderAvailability','renderFinance','renderPL','renderEvents','renderEventsOwner','renderAdmin',
     'renderMessages','renderActivity','renderSkills','renderMoney','renderLocations','renderApprovals',
     /* client-facing views that were never wrapped at all, so they jumped unconditionally */
-    'renderPast','renderJourney','renderAbout'];
+    'renderPast','renderJourney','renderAbout',
+    /* called directly by their own buttons (calendar arrows, slot pickers, client views) */
+    'renderBookingCalendar','renderBookingClient','renderOpenSlots','renderEventsClient'];
+  /* A table's scroll box is identified by the view it sits in, its place among that view's tables
+     and its first column heading — not by its place in the whole page, which shifted whenever a
+     dialog holding a table was in the document. */
+  const tblKey=(e,i)=>{const v=e.closest('.view,#modal');const th=e.querySelector('th');
+    return (v?(v.id||'modal'):'page')+'|'+i+'|'+(th?th.textContent.trim().slice(0,24):'');};
+  const tblList=()=>{const per={};return [...document.querySelectorAll('.tblscroll')].map(e=>{
+    const v=e.closest('.view,#modal');const k=v?(v.id||'modal'):'page';per[k]=(per[k]||0)+1;return [e,tblKey(e,per[k]-1)];});};
+  /* The person's own scrolling wins: a late restore never moves anything they have touched since. */
+  let lastInput=0;
+  ['wheel','touchstart','keydown','mousedown'].forEach(ev=>{try{window.addEventListener(ev,()=>{lastInput=Date.now();},{passive:true,capture:true});}catch(e){}});
   NAMES.forEach(n=>{
     const fn=window[n];
     if(typeof fn!=='function')return;
@@ -16784,7 +16844,7 @@ let rxJumpToTop=false, rxRenderDepth=0;
       let y=0, cols=[], foc=null;
       try{
         y=window.scrollY||window.pageYOffset||0;
-        cols=[...document.querySelectorAll('.tblscroll')].map(e=>[e.scrollLeft,e.scrollTop]);
+        cols={};tblList().forEach(([e,k])=>{if(e.scrollLeft||e.scrollTop)cols[k]=[e.scrollLeft,e.scrollTop];});
         /* A search box that re-renders on every keystroke destroys the very input being typed
            into, so the caret lands on <body> and only the FIRST character arrives. Remember which
            field had focus and where the caret was, and put it back. Keyed by id, else placeholder,
@@ -16812,10 +16872,17 @@ let rxJumpToTop=false, rxRenderDepth=0;
       // finally, so a throw inside a render cannot leave the counter stuck above zero and
       // silently disable scroll restoration for the rest of the session
       try{ out=fn.apply(this,arguments); } finally { rxRenderDepth--; }
-      const put=()=>{ try{
-        if(y)window.scrollTo(0,y);
-        document.querySelectorAll('.tblscroll').forEach((e,i)=>{
-          if(cols[i]){ e.scrollLeft=cols[i][0]; e.scrollTop=cols[i][1]; }
+      /* Build the tables' scroll boxes NOW. They used to appear ~40 ms later (the MutationObserver
+         below, pushed back by any other change on the page), i.e. after the restore had already
+         run against tables that had no scroll box yet — so a table's own scroll was lost, and the
+         page shrank under the restored position when the boxes finally capped the tables' height. */
+      try{ wrapTables(); freezeAll(); }catch(e){}
+      const t0=Date.now();
+      const put=(late)=>{ try{
+        if(late&&lastInput>t0)return;                       // they have moved since: leave it
+        if(y&&Math.abs((window.scrollY||0)-y)>2)window.scrollTo(0,y);
+        tblList().forEach(([e,k])=>{const c=cols[k];
+          if(c){ if(e.scrollLeft!==c[0])e.scrollLeft=c[0]; if(e.scrollTop!==c[1])e.scrollTop=c[1]; }
         });
         /* Only when the render actually TOOK the focus — if the person has since clicked
            somewhere else, leave them where they are rather than yanking the caret back. */
@@ -16836,8 +16903,8 @@ let rxJumpToTop=false, rxRenderDepth=0;
           }
         }
       }catch(e){} };
-      // twice: once now, once after layout settles (wrapTables builds the scrollers on a timer)
-      requestAnimationFrame(put); setTimeout(put,60);
+      // now, after the next frame, and twice more once images and late layout settle
+      put(false); requestAnimationFrame(()=>put(false)); setTimeout(()=>put(true),80); setTimeout(()=>put(true),300);
       return out;
     };
   });
