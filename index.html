@@ -4463,6 +4463,7 @@ function refreshOwner(){
 /* ---------- Auth ---------- */
 function ensureTokens(){let ch=false;DB.customers.forEach(c=>{if(!c.token){c.token=uid()+uid();ch=true;}});if(ch)save();}
 function clientLink(c){return location.origin+location.pathname+'#c='+c.token;}
+let pendingTab=null;   // a tab to open right after sign-in (set by "&go=money" links)
 function liveHtml(){
   const ok=rtState==='SUBSCRIBED';
   return '<span class="pill '+(ok?'green':'yellow')+'" title="'+(ok?'Live — updates instantly':'Auto-syncing every few seconds')+'">'+(ok?'🟢 Live':'🟡 Sync')+'</span>';
@@ -5156,11 +5157,13 @@ function initAuth(){
   }
   const m=location.hash.match(/[#&]c=([a-z0-9]+)/i);
   if(m){const c=DB.customers.find(x=>x.token===m[1]);if(c)pendingClient=c.id;}
+  /* "&go=money" (from a payment reminder) opens My Payments once the family is signed in */
+  const gm=location.hash.match(/[#&]go=(money)\b/i); if(gm)pendingTab=gm[1].toLowerCase();
   const ss=readSess();
   if(ss&&ss.auth==='owner'&&!OWNER_TOK){ forgetDevice(); try{sessionStorage.removeItem('rx_sess');}catch(e){} showLogin(); toggleOwnerLogin(true); return; }
   if(ss&&ss.auth==='owner'){AUTH='owner';ROLE='owner';mgCoach=ss.mgCoach||'all';TAB=ss.tab||'booking';$('#login').classList.remove('show');closeAuth();renderWhoami();switchTab();startPolling();enterApp();ownerResume();setTimeout(offerLocRateUpdate,2500);return;}
   if(ss&&ss.auth==='coach'&&coachById(ss.coachAs)){AUTH='coach';ROLE='coach';coachAs=ss.coachAs;TAB=ss.tab||'booking';$('#login').classList.remove('show');closeAuth();renderWhoami();switchTab();startPolling();enterApp();return;}
-  if(ss&&ss.auth==='client'&&custById(ss.clientAs)){AUTH='client';ROLE='client';clientAs=ss.clientAs;pickCoach=ss.pickCoach||defaultCoachId();pickSport=ss.pickSport||null;syncSportCoach();TAB=ss.tab||'booking';$('#login').classList.remove('show');closeAuth();renderWhoami();switchTab();startPolling();enterApp();
+  if(ss&&ss.auth==='client'&&custById(ss.clientAs)){AUTH='client';ROLE='client';clientAs=ss.clientAs;pickCoach=ss.pickCoach||defaultCoachId();pickSport=ss.pickSport||null;syncSportCoach();TAB=pendingTab||ss.tab||'booking';pendingTab=null;$('#login').classList.remove('show');closeAuth();renderWhoami();switchTab();startPolling();enterApp();
     // ...unless they arrived on an event link, which is handled above and must not be talked over
     if(!linkEventId)setTimeout(()=>{ try{ promptWaiverThen(()=>openEventPrompt(clientAs)); }catch(e){} },900);
     return;}
@@ -6475,7 +6478,7 @@ function loginAsClient(id){
   // remember this device's last player so "Book a session" can go straight to sign-in next time
   try{const c=custById(id); if(c)localStorage.setItem('rx_lastclient',c.name||'');}catch(e){}
   if(signupTimer){clearInterval(signupTimer);signupTimer=null;}
-  AUTH='client';ROLE='client';clientAs=id;pickCoach=defaultCoachId();TAB='booking';
+  AUTH='client';ROLE='client';clientAs=id;pickCoach=defaultCoachId();TAB=pendingTab||'booking';pendingTab=null;
   $('#login').classList.remove('show');closeAuth();renderWhoami();switchTab();startPolling();enterApp();
   stampLogin('client',id);
   /* The waiver comes first: it is a condition of taking part, not an offer, and meeting it here
@@ -6974,6 +6977,9 @@ $('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal();}
    ============================================================================ */
 const BUILD='2026-12-26 10:00 UTC';
 const CHANGELOG=[
+ {v:'6.48', d:'2026-12-26', t:'Reminders point to My Payments', items:[
+   'Payment reminders (email and in-app message) now end with a link that opens the family\'s <b>My Payments</b> (their personal sign-in link; it lands on Payments after sign-in) and say that every session is listed there with the Zelle payment matched to it. They also say: if anything doesn\'t match, check with Raymond Xu, with his phone and email from his coach profile.'
+ ]},
  {v:'6.47', d:'2026-12-26', t:'Stay signed in as owner', items:[
    'The Owner sign-in has a <b>Keep me signed in on this computer</b> box (off unless you tick it). Ticked, new tabs and browser restarts open straight in owner mode on that computer, so there is no retyping the password each time. <b>Sign out</b> clears it. Use it only on a computer just you use.'
  ]},
@@ -11478,6 +11484,23 @@ function remindRows(items){
   return items.map(x=>[fmtDT(x.date,x.time),x.what,x.coach,x.where||'—',x.who,money(x.amt)].map(cell));
 }
 const REMIND_HEAD=['When','Training','Coach','Where','Players','Amount'];
+/* Where a family checks the details, and who to ask. The link is their personal sign-in link and
+   opens My Payments: every session with the Zelle payment matched to it. Questions go to Raymond
+   (the main coach record, rx1), with his phone and email from that record. */
+function remindPaymentsUrl(c){ return 'https://rxtraining.org/#c='+encodeURIComponent(c.token||'')+'&go=money'; }
+function remindContact(){
+  const r=coachById('rx1')||(DB.coaches||[]).find(x=>/raymond/i.test(x.name||''))||{};
+  const ph=String(r.phone||'').replace(/\D/g,''), phone=ph.length===10?ph.slice(0,3)+'-'+ph.slice(3,6)+'-'+ph.slice(6):(r.phone||'');
+  return {name:r.name||'Raymond Xu',phone,email:r.email||''};
+}
+function remindCheckLines(c){
+  const k=remindContact();
+  return {
+    link:remindPaymentsUrl(c),
+    see:'You can see all the details any time in My Payments on rxtraining.org: every session, paid or unpaid, with the Zelle payment we matched to it (date, amount and your memo).',
+    ask:'If anything doesn\'t match your records or looks wrong, please check with '+k.name+(k.phone?' at '+k.phone:'')+(k.email?' ('+k.email+')':'')+'.'
+  };
+}
 function remindPayLine(){
   const z=(DB.settings.zellePhone||'').trim();
   return z?'Please Zelle payment to RX.TRAINING at '+z+'. Thank you!':'Please arrange payment with RX.TRAINING. Thank you!';
@@ -11500,8 +11523,10 @@ function remindText(c,items,note,st){
     .concat(['| Total | | | | | '+money(tot)+' |']);
   const stmt=st&&st.rows.length?'\n\nYour full statement. '+stmtSummary(st)+'\n\n'
     +['| '+STMT_HEAD.join(' | ')+' |','|'+STMT_HEAD.map(()=>'---').join('|')+'|'].concat(stmtRows(st).map(r=>'| '+r.join(' | ')+' |')).join('\n'):'';
+  const ck=remindCheckLines(c);
   return 'Hi '+firstName(c.parent||c.name)+'! This is a friendly reminder of the RX.TRAINING training that is still unpaid for '+c.name+':\n\n'
-    +lines.join('\n')+stmt+'\n\n'+(note?note.trim()+'\n\n':'')+remindPayLine();
+    +lines.join('\n')+stmt+'\n\n'+(note?note.trim()+'\n\n':'')+remindPayLine()
+    +'\n\n'+ck.see+'\nMy Payments: '+ck.link+'\n\n'+ck.ask;
 }
 function remindHtml(c,items,note,st){
   const tot=items.reduce((a,x)=>a+x.amt,0);
@@ -11521,7 +11546,11 @@ function remindHtml(c,items,note,st){
     </table>
     ${stmt}
     ${note?`<p>${escapeHtml(note.trim())}</p>`:''}
-    <p>${escapeHtml(remindPayLine())}</p><p>— RX.TRAINING</p></div>`;
+    <p>${escapeHtml(remindPayLine())}</p>
+    ${(()=>{const ck=remindCheckLines(c);return `<p style="margin-top:16px">${escapeHtml(ck.see)}</p>
+      <p><a href="${attrEsc(ck.link)}" style="display:inline-block;background:#4f8a10;color:#fff;text-decoration:none;font-weight:bold;padding:9px 16px;border-radius:8px">Open My Payments</a></p>
+      <p>${escapeHtml(ck.ask)}</p>`;})()}
+    <p>— RX.TRAINING</p></div>`;
 }
 function openRemind(cid){
   if(AUTH!=='owner')return;
@@ -11543,7 +11572,8 @@ function openRemind(cid){
       <select id="rSince" style="width:auto">${(()=>{const first=items[0].date.slice(0,7)+'-01';return `<option value="${first}">since ${fmtDate(first)}</option><option value="">all history</option>`;})()}</select>
       <button class="btn sm ghost" type="button" onclick="openPayHistory('${cid}','statement')">Preview statement</button>
     </div>
-    <p class="clienttag">${escapeHtml(remindPayLine())}</p>`,
+    <p class="clienttag">${escapeHtml(remindPayLine())}</p>
+    <p class="clienttag">Also included: a link to their <b>My Payments</b> (every session with its matched Zelle payment) and “${escapeHtml(remindCheckLines(c).ask)}”</p>`,
     `<button class="btn ghost" onclick="viewCustomer('${cid}')">Back</button><button class="btn" onclick="sendRemind('${cid}')">Send reminder</button>`);
 }
 function sendRemind(cid){
