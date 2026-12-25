@@ -6877,6 +6877,9 @@ $('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal();}
    ============================================================================ */
 const BUILD='2026-12-26 10:00 UTC';
 const CHANGELOG=[
+ {v:'6.41', d:'2026-12-26', t:'Refunds show as refunds', items:[
+   'Money paid back to a family (a negative account entry) now reads <b>Refund — money paid back</b> in their Payment history, as a minus in the payments column, instead of "Money added to account". It comes off their account and off revenue on the day it was paid back.'
+ ]},
  {v:'6.40', d:'2026-12-26', t:'Payments sent to coaches', items:[
    'A coach\'s <b>Payouts</b> now has <b>💸 Payments sent</b>: record each transfer (date, amount, Zelle / Cash App / cash, note). Once a coach has any, the money sent is set against their pay <b>oldest first</b>, so each row reads Paid, Part paid or Awaiting by itself, with no ticking. Money sent beyond what is earned shows as <b>Paid ahead</b>.',
    'Coaches see the same transfers under <b>Payments to you</b> on My Earnings, with Received and RX owes you (or Paid ahead) worked out from them.',
@@ -10906,9 +10909,12 @@ function custPayHistory(c){
   const share=s=>{const n=Math.max(1,(s.customerIds||[]).length);return (s.type!=='1on1'&&n>1)?priceOf(s)/n:priceOf(s);};
   (c.packages||[]).forEach(p=>out.push({date:p.date||'',time:'',item:(p.qty||'')+'× '+typeShort(p.type)+' prepaid sessions · '+coachName(p.coachId),
     how:'Package bought',inAmt:0,outAmt:Number(p.amount)||0}));
-  (DB.cashEntries||[]).filter(e=>e.customerId===c.id).forEach(e=>out.push({date:e.date||'',time:'',
-    item:e.type===POOL_ACCOUNT?'Money added to account'+(e.note?' · '+e.note:''):(e.note||'Cash received'),
-    how:e.type===POOL_ACCOUNT?'Account top-up':'Cash',inAmt:0,outAmt:Number(e.amount)||0}));
+  /* A negative entry is money handed BACK to the family (a refund): it shows in the payments column as
+     a minus, takes it off their account, and off revenue on the day it was paid back. */
+  (DB.cashEntries||[]).filter(e=>e.customerId===c.id).forEach(e=>{const amt=Number(e.amount)||0, back=amt<0;
+    out.push({date:e.date||'',time:'',
+    item:back?'Refund — money paid back'+(e.note?' · '+e.note:''):e.type===POOL_ACCOUNT?'Money added to account'+(e.note?' · '+e.note:''):(e.note||'Cash received'),
+    how:back?'Refund':e.type===POOL_ACCOUNT?'Account top-up':'Cash',inAmt:0,outAmt:amt});});
   (DB.sessions||[]).forEach(s=>{
     if(!sessionOwed(s)||!sessionPriced(s)||!(s.customerIds||[]).length)return;
     const what=typeShort(s.type)+' · '+coachName(s.coachId)+(s.location?' · '+s.location:'');
@@ -11033,7 +11039,7 @@ function openPayHistory(cid,filter){
     <div class="tblscroll"><table><thead><tr><th>Date</th><th>Item</th><th>How</th><th class="right">⬇ In (training)</th><th class="right">⬆ Out (paid)</th><th class="right">Balance</th></tr></thead><tbody>
       ${rows.map(x=>`<tr${x.how==='UNPAID'?' style="background:rgba(196,31,49,.06)"':''}><td>${x.date?(x.time?fmtDT(x.date,x.time):fmtDate(x.date)):'—'}</td><td>${escapeHtml(x.item)}</td>
         <td>${x.how==='UNPAID'?'<span class="pill red">UNPAID</span>':escapeHtml(x.how)}</td>
-        <td class="right">${x.inAmt?money(x.inAmt):''}</td><td class="right" style="color:var(--a6);font-weight:800">${x.outAmt?money(x.outAmt):''}</td>
+        <td class="right">${x.inAmt?money(x.inAmt):''}</td><td class="right" style="color:${x.outAmt<0?'var(--red)':'var(--a6)'};font-weight:800">${x.outAmt?(x.outAmt<0?'−'+money(-x.outAmt):money(x.outAmt)):''}</td>
         <td class="right" style="${x.balance>0?'color:var(--red);font-weight:800':x.balance<0?'color:var(--a6)':''}">${x.balance<0?'−'+money(-x.balance):money(x.balance)}</td></tr>`).join('')
         ||'<tr><td colspan="6"><div class="empty">Nothing here yet.</div></td></tr>'}
       <tr><td colspan="3"><b>Total</b></td><td class="right"><b>${money(rows.reduce((a,x)=>a+x.inAmt,0))}</b></td><td class="right"><b style="color:var(--a6)">${money(rows.reduce((a,x)=>a+x.outAmt,0))}</b></td><td class="right">${f==='all'?balTxt(bal):''}</td></tr>
