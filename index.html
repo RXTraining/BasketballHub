@@ -3616,7 +3616,55 @@ function coachRate(coachId,type){
   if(r!=null&&r!==''&&!isNaN(r)&&Number(r)>0)return Number(r);
   return coachRateDefault(type);
 }
-function computePrice(type,dur,n,coachId){
+/* ---- Location price rules ----------------------------------------------------
+   A location can fix the price of GROUP sessions per person per hour, whoever is coaching.
+   Dana Center: $35 per person per hour for every coach, Raymond included (owner's rule, Dec 2026).
+   1:1 sessions and weekend clinics/conditioning keep each coach's own rates.
+   Keyed by location name, case-insensitive, because sessions store the location by name. */
+const LOC_GROUP_RATE={'dana center':35};
+function locGroupRate(loc,type){
+  if(type!=='group')return null;
+  const r=LOC_GROUP_RATE[String(loc||'').trim().toLowerCase()];
+  return r>0?r:null;
+}
+/* One-time catch-up when a location rule is added: unpaid group sessions already booked there are
+   repriced to the rule, after the owner sees the list and taps Apply. A session where any player
+   has paid their share, a cancelled one, or one already at the rule's price is left alone.
+   Remembered per rule on this device (LOC_RULE_KEY), so it is offered once. */
+const LOC_RULE_KEY='rx_locrule_dana35';
+function locRateCandidates(){
+  return (DB.sessions||[]).filter(s=>s.type==='group'&&s.status!=='cancelled'&&!s.paid&&locGroupRate(s.location,s.type)
+      &&!(s.customerIds||[]).some(cid=>custPay(s,cid).paid))
+    .map(s=>({s,to:computePrice('group',s.dur,(s.customerIds||[]).length,s.coachId,s.location)}))
+    .filter(x=>x.to!=null&&Number(x.s.price)!==x.to)
+    .sort((a,b)=>(a.s.date+a.s.time).localeCompare(b.s.date+b.s.time));
+}
+function offerLocRateUpdate(){
+  if(AUTH!=='owner')return;
+  try{ if(localStorage.getItem(LOC_RULE_KEY))return; }catch(e){ return; }
+  if($('#modal').classList.contains('show')){ setTimeout(offerLocRateUpdate,5000); return; }   // don't cover an open dialog
+  const list=locRateCandidates();
+  if(!list.length){ try{localStorage.setItem(LOC_RULE_KEY,'1');}catch(e){} return; }
+  openModal('Dana Center group rate',
+    `<p style="margin-top:0">Group sessions at <b>Dana Center</b> are now <b>${money(35)} per player per hour</b>, for every coach, Raymond included. These unpaid sessions there are priced differently:</p>
+     <div class="tblscroll"><table><thead><tr><th>When</th><th>Coach</th><th>Players</th><th>Now</th><th>New</th></tr></thead><tbody>
+     ${list.map(x=>`<tr><td>${fmtDT(x.s.date,x.s.time)}<div class="clienttag">${x.s.dur} min</div></td><td>${coachName(x.s.coachId)}</td><td>${custNames(x.s.customerIds)}</td><td>${priceLabel(x.s)}</td><td><b>${money(x.to)}</b></td></tr>`).join('')}
+     </tbody></table></div>
+     <p class="clienttag">Sessions where a player has already paid, cancelled sessions, and 1:1 sessions are not changed.</p>`,
+    `<button class="btn ghost" onclick="skipLocRateUpdate()">Leave them</button><button class="btn" onclick="applyLocRateUpdate()">Apply to ${list.length} session${list.length>1?'s':''}</button>`);
+}
+function applyLocRateUpdate(){
+  const list=locRateCandidates();
+  list.forEach(x=>{x.s.price=x.to;});
+  try{localStorage.setItem(LOC_RULE_KEY,'1');}catch(e){}
+  save(); closeModal();
+  try{logAct('edit','Dana Center group rate ($35/player/hour) applied to '+list.length+' unpaid session'+(list.length>1?'s':''),'');}catch(e){}
+  flash('Repriced '+list.length+' Dana Center session'+(list.length>1?'s':'')+' ✅'); refreshOwner();
+}
+function skipLocRateUpdate(){ try{localStorage.setItem(LOC_RULE_KEY,'1');}catch(e){} closeModal(); }
+function computePrice(type,dur,n,coachId,loc){
+  const lr=locGroupRate(loc,type);                 // the location's rule beats the coach's rate (and a TBC)
+  if(lr)return Math.round(lr*((dur||60)/60)*(n||1));
   // No agreed rate means no computed price — returning 0 here is what put "$0" on the screen.
   if(isRateTbc(coachId,type))return null;
   const h=(dur||60)/60;const rate=coachRate(coachId,type);
@@ -5019,7 +5067,7 @@ function initAuth(){
   if(m){const c=DB.customers.find(x=>x.token===m[1]);if(c)pendingClient=c.id;}
   const ss=readSess();
   if(ss&&ss.auth==='owner'&&!OWNER_TOK){ forgetDevice(); try{sessionStorage.removeItem('rx_sess');}catch(e){} showLogin(); toggleOwnerLogin(true); return; }
-  if(ss&&ss.auth==='owner'){AUTH='owner';ROLE='owner';mgCoach=ss.mgCoach||'all';TAB=ss.tab||'booking';$('#login').classList.remove('show');closeAuth();renderWhoami();switchTab();startPolling();enterApp();ownerResume();return;}
+  if(ss&&ss.auth==='owner'){AUTH='owner';ROLE='owner';mgCoach=ss.mgCoach||'all';TAB=ss.tab||'booking';$('#login').classList.remove('show');closeAuth();renderWhoami();switchTab();startPolling();enterApp();ownerResume();setTimeout(offerLocRateUpdate,2500);return;}
   if(ss&&ss.auth==='coach'&&coachById(ss.coachAs)){AUTH='coach';ROLE='coach';coachAs=ss.coachAs;TAB=ss.tab||'booking';$('#login').classList.remove('show');closeAuth();renderWhoami();switchTab();startPolling();enterApp();return;}
   if(ss&&ss.auth==='client'&&custById(ss.clientAs)){AUTH='client';ROLE='client';clientAs=ss.clientAs;pickCoach=ss.pickCoach||defaultCoachId();pickSport=ss.pickSport||null;syncSportCoach();TAB=ss.tab||'booking';$('#login').classList.remove('show');closeAuth();renderWhoami();switchTab();startPolling();enterApp();
     // ...unless they arrived on an event link, which is handled above and must not be talked over
@@ -6281,6 +6329,7 @@ async function ownerLogin(){
   AUTH='owner';ROLE='owner';mgCoach='all';TAB='booking';
   $('#login').classList.remove('show');closeAuth();renderWhoami();switchTab();startPolling();enterApp();
   if(OWNER_DIRTY)setTimeout(reconnect,800);   // changes left on this device from an earlier visit
+  setTimeout(offerLocRateUpdate,1500);
 }
 async function clientLoginPick(){
   if(loginBusy)return;
@@ -6670,8 +6719,11 @@ $('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal();}
    does, and several entries below exist because a bug was found in production. When you ship a
    change, add an entry here rather than relying on memory.
    ============================================================================ */
-const BUILD='2026-12-25 18:00 UTC';
+const BUILD='2026-12-25 21:00 UTC';
 const CHANGELOG=[
+ {v:'6.32', d:'2026-12-25', t:'Dana Center group rate', items:[
+   '<b>Group sessions at Dana Center are $35 per player per hour, whoever coaches</b>, Raymond included. Two players for an hour is $70, three is $105. Every place a price is worked out uses it: the session editor (with a note under the price when Dana Center is picked), booking requests and players joining a group. 1:1 sessions and weekend clinics/conditioning keep each coach’s own rate.',
+   '<b>Existing sessions</b>: the next time the owner opens RX.TRAINING, a one-time list shows the unpaid Dana Center group sessions priced differently (for example Nov 21 with Raymond, $40 → $70) with an <b>Apply</b> button. Sessions where a player has already paid, and cancelled sessions, are not changed.']},
  {v:'6.31', d:'2026-12-25', t:'Tables keep their place', items:[
    '<b>Editing no longer throws a table back to its start.</b> After saving a session, marking an event registration <b>💵 Cash</b>, checking someone in or approving a row, the page, the table’s sideways position (which column you were on) and its downward position stay where they were. That holds in dialogs too, such as an event’s registration list.',
    'Why it jumped: each table’s scroll box was rebuilt a moment after the restore had already run. Tables were also matched by their place on the whole page, so a table behind a dialog could hand its position to the dialog’s table. And the frozen-name-column step re-styled every table after every change, which Safari answers by scrolling back to the first column. All three are fixed.',
@@ -8274,7 +8326,7 @@ function approveJoin(sid,cid){
   if(groupSpots(s)<=0){flash('That group is already full — decline or remove someone first',true);return;}
   s.customerIds=(s.customerIds||[]).concat([cid]);
   s.joinReq=(s.joinReq||[]).filter(x=>x!==cid);
-  s.price=computePrice('group',s.dur,s.customerIds.length,s.coachId);
+  s.price=computePrice('group',s.dur,s.customerIds.length,s.coachId,s.location);
   save();
   const c=custById(cid);
   if(c&&c.email)emailClient(c.email,'RX Training — you’re in the group session',
@@ -8991,7 +9043,7 @@ function submitRequest(){
       if(g && (g.customerIds||[]).includes(cid)) return;   // already in that group
     }
     created.push({id:uid(),coachId,customerIds:[cid],type,date:sel.date,time:sel.time,
-      dur,price:computePrice(type,dur,1,coachId),status:'pending',paid:false,paidVia:'',checkedIn:false,location:sel.loc||'TBD',
+      dur,price:computePrice(type,dur,1,coachId,sel.loc),status:'pending',paid:false,paidVia:'',checkedIn:false,location:sel.loc||'TBD',
       joinReq:[],formAlerted:false,
       notes:'Client request'+(comment?(' — '+comment):'')});
   });
@@ -9983,7 +10035,7 @@ function openSession(id,returnCust,preset){
       </select>
       ${(id&&s.type!=='1on1'&&s.customerIds.length>1)?`<button type="button" class="btn ghost sm" style="margin-top:6px" onclick="openGroupPay('${id}')">👥 Manage payments per player</button>`:''}
       </div>
-      <div class="field"><label class="f">Location — clients see this</label><select id="sLoc">${locOptions(s.location)}</select></div>
+      <div class="field"><label class="f">Location — clients see this</label><select id="sLoc" onchange="recalcPrice()">${locOptions(s.location)}</select></div>
     </div>
     <label class="f" style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="sCheck" ${s.checkedIn?'checked':''} style="width:auto"> Checked in</label>
     <div class="field"><label class="f">Notes (internal — not shown to client)</label><textarea id="sNotes">${s.notes||''}</textarea></div>
@@ -10009,7 +10061,7 @@ function switchSessionType(id,ty){
   const s=DB.sessions.find(x=>x.id===id); if(!s||!SESSION_TYPES[ty])return;
   const n=(s.customerIds||[]).length;
   if(n>typeMax(ty))return flash(typeDef(ty).label+' is capped at '+typeMax(ty)+' players',true);
-  const oldPrice=s.price, newPrice=computePrice(ty,s.dur,n,s.coachId);
+  const oldPrice=s.price, newPrice=computePrice(ty,s.dur,n,s.coachId,s.location);
   if(!confirm('Change this session from '+typeShort(s.type)+' to '+typeDef(ty).label+'?\n\n'
      +'Price: '+money(oldPrice)+' → '+money(newPrice)+' ('+money(newPrice/Math.max(1,n))+' per player).\n'
      +'Payments already recorded are kept.'))return;
@@ -10114,11 +10166,13 @@ function recalcPrice(){
   // A TBC rate must not overwrite a price the owner has typed by hand — that is the whole point
   // of TBC: the number comes from a person, not from the rate table.
   const el=$('#sPrice'); if(!el)return;
-  const tbc=isRateTbc(cid,type);
+  const loc=$('#sLoc')?$('#sLoc').value:'';
+  const tbc=!locGroupRate(loc,type)&&isRateTbc(cid,type);   // a location rule needs no coach rate
   const note=$('#sPriceNote');
   if(note)note.innerHTML=tbc?'⚠ '+coachName(cid)+"'s "+typeShort(type)+' rate is still TBC — type the agreed price here.':'';
   if(tbc){ if(!(+el.value>0))el.value=''; return; }
-  el.value=computePrice(type,dur,n,cid);
+  el.value=computePrice(type,dur,n,cid,loc);
+  if(note&&locGroupRate(loc,type))note.innerHTML='📍 '+loc+': group sessions are '+money(locGroupRate(loc,type))+' per player per hour, whoever coaches.';
 }
 function afterSessionSave(){const rc=sessionReturnCust;sessionReturnCust=null;closeModal();if(rc&&custById(rc))viewCustomer(rc);else refreshOwner();}
 function saveSession(id,emailAfter){
