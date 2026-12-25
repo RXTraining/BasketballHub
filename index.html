@@ -6875,6 +6875,9 @@ $('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal();}
    ============================================================================ */
 const BUILD='2026-12-26 10:00 UTC';
 const CHANGELOG=[
+ {v:'6.39', d:'2026-12-26', t:'Payment history matches the account', items:[
+   'An event place one family paid for another player from their account now shows in the payer\'s <b>Payment history</b> as "· for <i>name</i>". The account balance always took it off; the history missed it, so the two disagreed by that place\'s price. The player whose place it was sees "Paid by <i>name</i>".'
+ ]},
  {v:'6.38', d:'2026-12-26', t:'Families see what they owe and why', items:[
    '<b>My Payments opens with three answers</b>: <b>Sessions completed</b>, <b>Paid</b> (the value of completed sessions that are paid) and <b>You owe</b>. They are the same figures the owner sees on the statement. Tapping <b>You owe</b> jumps to the breakdown; the money paid in remains as a fourth card.',
    '<b>What you owe</b>: a red-edged panel lists each completed session or event with no payment yet: when, training, coach, where and amount, then the total and how to pay (Zelle number).',
@@ -10919,11 +10922,22 @@ function custPayHistory(c){
         how:'Paid from account',inAmt:p.amount!=null?Number(p.amount):share(s),outAmt:0});});
   });
   (DB.eventRegs||[]).forEach(r=>{
-    if(r.customerId!==c.id||!isEventPlace(r))return;
+    if(!isEventPlace(r))return;
     const ev=eventById(r.eventId); if(!ev||!ev.price||!ev.date||eventUpcoming(ev))return;
     const amt=Number(ev.price)||0;
+    /* An event place this client paid for on someone else's behalf. The account balance has always
+       taken it off (paidForOthers); the ledger missed it, so the two disagreed by the place's price. */
+    if(r.customerId!==c.id){
+      if(r.paid&&r.payer===c.id)out.push({date:ev.date,time:ev.time||'',item:mlText(ev.title)+' · for '+((custById(r.customerId)||{}).name||'another player'),
+        how:'Paid from account',inAmt:Number(r.payerAmount)||amt,outAmt:0});
+      return;
+    }
     let how='UNPAID', paidNow=0;
-    if(r.paid){ if(r.paidVia==='package')how=regPoolKey(r)===POOL_ACCOUNT?'Paid from account':'Prepaid credit'; else {how='Paid';paidNow=amt;} }
+    if(r.paid){
+      if(r.payer&&r.payer!==c.id){ how='Paid by '+((custById(r.payer)||{}).name||'another client'); paidNow=amt; }
+      else if(r.paidVia==='package')how=regPoolKey(r)===POOL_ACCOUNT?'Paid from account':'Prepaid credit';
+      else {how='Paid';paidNow=amt;}
+    }
     out.push({date:ev.date,time:ev.time||'',item:mlText(ev.title),how,inAmt:amt,outAmt:paidNow});
   });
   out.sort((a,b)=>((a.date||'')+(a.time||'')).localeCompare((b.date||'')+(b.time||'')));
