@@ -1305,6 +1305,8 @@
       <div class="muted small" style="margin-bottom:18px">🔑 Owner sign in</div>
       <p class="muted small" id="ownerHint">Enter your owner password.</p>
       <input type="password" id="loginPwd" placeholder="Owner password" onkeydown="if(event.key==='Enter')ownerLogin()">
+      <label class="f" style="display:flex;align-items:center;gap:8px;margin-top:10px;cursor:pointer"><input type="checkbox" id="loginRememberOwner" style="width:auto">
+        <span>Keep me signed in on this computer <span class="clienttag">— new tabs and restarts open in owner mode. Only on a computer just you use; Sign out clears it.</span></span></label>
       <button class="btn" style="width:100%;margin-top:14px" onclick="ownerLogin()">Enter owner mode</button>
       <button class="btn ghost" style="width:100%;margin-top:10px" onclick="toggleOwnerLogin(false)">← Back to player sign in</button>
     </div>
@@ -6412,7 +6414,10 @@ async function ownerLogin(){
   loginBusy=true; let r; try{ r=await rxLogin('owner','',v); }finally{ loginBusy=false; }
   if(!r)return;
   if(!r.ok)return flash(r.error==='short'?'Choose a password with 4+ characters':'Incorrect password',true);
-  let keep=false; try{keep=localStorage.getItem('rx_keep')==='1';}catch(e){}
+  /* Owner mode is remembered only when the box is ticked (off by default): it opens every
+     family's money on this computer, so it should be a deliberate choice for a private machine. */
+  const keep=!!($('#loginRememberOwner')&&$('#loginRememberOwner').checked);
+  setRemember(keep);
   storeOwnerTok(r.token,keep);
   try{ await fetchOwnerPwds(); applyPwds(DB); }catch(e){ console.warn('owner passwords:',e&&e.message); }
   AUTH='owner';ROLE='owner';mgCoach='all';TAB='booking';
@@ -6969,6 +6974,9 @@ $('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal();}
    ============================================================================ */
 const BUILD='2026-12-26 10:00 UTC';
 const CHANGELOG=[
+ {v:'6.47', d:'2026-12-26', t:'Stay signed in as owner', items:[
+   'The Owner sign-in has a <b>Keep me signed in on this computer</b> box (off unless you tick it). Ticked, new tabs and browser restarts open straight in owner mode on that computer, so there is no retyping the password each time. <b>Sign out</b> clears it. Use it only on a computer just you use.'
+ ]},
  {v:'6.46', d:'2026-12-26', t:'Bank payments matched to sessions', items:[
    '<b>Finance → 🏦 Import bank statement</b> reads the bank statement (CSV or the bank\'s text download) and matches every incoming Zelle to a family by the sender\'s name (parent or a "Pays by Zelle" contact). Each payment is linked to what it paid for: dates or a clinic named in the memo first, then the oldest sessions not yet covered, or a package / account top-up of the same amount. A part payment and a top-up ($25 + $10) can share a session. You review everything before it is saved; a session still unpaid is marked paid only when a payment covers all of it.',
    'Every statement now has a <b>🏦 Bank payment</b> column: date, amount and the family\'s own Zelle memo next to each session. It shows in the owner\'s Payment history, in 🔔 Remind emails and messages, and on the family\'s My Payments, so they can check each session against their Zelle history.',
