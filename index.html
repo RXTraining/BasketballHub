@@ -6728,8 +6728,12 @@ $('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal();}
    does, and several entries below exist because a bug was found in production. When you ship a
    change, add an entry here rather than relying on memory.
    ============================================================================ */
-const BUILD='2026-12-25 23:30 UTC';
+const BUILD='2026-12-26 01:00 UTC';
 const CHANGELOG=[
+ {v:'6.34', d:'2026-12-26', t:'Payment history as In and Out; account money in Prepaid', items:[
+   '<b>The customer view stays short</b>: the top shows what they owe, money on account, credits left and total paid in. The full history opens from <b>📜 Payment history</b>.',
+   '<b>Payment history is an In / Out ledger.</b> <b>⬇ In</b> is what the family paid: prepaid sessions bought, cash added to their account, and cash for a session. <b>⬆ Out</b> is each session or event they used, and how it was paid (from account, prepaid credit or cash). Totals sit at the bottom, with All / In / Out filters. A cash-paid session shows in both columns.',
+   '<b>Prepaid sessions &amp; account money</b>: the prepaid table now lists money put on a family’s account (for example $1,000 by Zelle) next to their packages, by date, with what is left now. <b>+ Add account money</b> adds one, and each row has its own Edit that keeps it as account money.']},
  {v:'6.33', d:'2026-12-25', t:'Customer money at a glance, and payment reminders', items:[
    '<b>💰 Credit &amp; payments at the top of every customer.</b> Opening a customer now starts with what they owe, the money on their account, prepaid credits left and the total paid in. Below that is their payment history, newest first: packages bought, money added to the account, and each session or event place with how it was paid (cash, from account or prepaid credit).',
    '<b>🔔 Remind</b> appears on any customer who owes money, both on their profile and in the Customers list. It shows the unpaid table (when, training, coach, where, players, amount and the total), with an optional note. One tap sends it by <b>email</b> and as a <b>message in the app</b>, where the family sees it as a table in their Messages tab. Every reminder is recorded in Activity.',
@@ -10718,58 +10722,111 @@ function custUnpaidItems(c){
   return out.sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));
 }
 function custOwedTotal(c){ return Math.round(custUnpaidItems(c).reduce((a,x)=>a+x.amt,0)*100)/100; }
-/* Every payment, newest first: packages bought, money added to the account, cash income, and each
-   session or event place as it was settled (cash, from the account, or with a prepaid credit). */
+/* A client's money as a ledger, newest first.
+   IN  = what they paid: packages (prepaid credits), money added to their account, cash for sessions.
+   OUT = what they used: every session or event place that was settled, by whatever means.
+   A session paid in cash is both — the money came in and the session went out — so it shows on
+   one row in both columns. Unpaid sessions are not here; they are what "Owes" counts. */
 function custPayHistory(c){
   if(!c)return [];
   const out=[];
   const via=(pv,pool)=>pv==='package'?(pool===POOL_ACCOUNT?'From account':'Prepaid credit'):(pv==='cash'?'Cash':(pv||'Paid'));
-  (c.packages||[]).forEach(p=>out.push({date:p.date||'',time:'',what:(p.qty||'')+'× '+typeShort(p.type)+' package · '+coachName(p.coachId),how:'Package bought',amt:Number(p.amount)||0,inflow:true}));
+  const share=s=>{const n=Math.max(1,(s.customerIds||[]).length);return (s.type!=='1on1'&&n>1)?priceOf(s)/n:priceOf(s);};
+  (c.packages||[]).forEach(p=>out.push({date:p.date||'',time:'',item:(p.qty||'')+'× '+typeShort(p.type)+' prepaid sessions · '+coachName(p.coachId),
+    how:'Package bought',inAmt:Number(p.amount)||0,outAmt:0}));
   (DB.cashEntries||[]).filter(e=>e.customerId===c.id).forEach(e=>out.push({date:e.date||'',time:'',
-    what:e.type===POOL_ACCOUNT?'Money added to account':(e.note||'Cash income'),how:e.type===POOL_ACCOUNT?'Account top-up':'Cash',amt:Number(e.amount)||0,inflow:true}));
+    item:e.type===POOL_ACCOUNT?'Money added to account'+(e.note?' · '+e.note:''):(e.note||'Cash received'),
+    how:e.type===POOL_ACCOUNT?'Account cash':'Cash',inAmt:Number(e.amount)||0,outAmt:0}));
   (DB.sessions||[]).forEach(s=>{
-    if(!(s.customerIds||[]).includes(c.id)||s.status==='cancelled')return;
-    const p=custPay(s,c.id); if(!p.paid)return;
-    const n=Math.max(1,(s.customerIds||[]).length), how=via(p.paidVia,sessPoolKey(s,c.id));
-    const by=p.payer&&p.payer!==c.id?' · paid by '+((custById(p.payer)||{}).name||'another client'):'';
-    out.push({date:s.date,time:s.time||'',what:typeShort(s.type)+' · '+coachName(s.coachId)+(s.location?' · '+s.location:''),how:how+by,
-      amt:(s.type!=='1on1'&&n>1)?priceOf(s)/n:priceOf(s),inflow:how==='Cash'&&!by});
+    if(s.status==='cancelled'||!(s.customerIds||[]).length)return;
+    const what=typeShort(s.type)+' · '+coachName(s.coachId)+(s.location?' · '+s.location:'');
+    if(s.customerIds.includes(c.id)){
+      const p=custPay(s,c.id); if(!p.paid)return;
+      const how=via(p.paidVia,sessPoolKey(s,c.id)), amt=share(s);
+      if(p.payer&&p.payer!==c.id){ out.push({date:s.date,time:s.time||'',item:what,how:'Paid by '+((custById(p.payer)||{}).name||'another client'),inAmt:0,outAmt:amt}); return; }
+      out.push({date:s.date,time:s.time||'',item:what,how,inAmt:how==='Cash'?amt:0,outAmt:amt});
+    }
+    // places this client paid for on someone else's behalf, from their own balance
+    Object.keys(s.pay||{}).forEach(cid=>{const p=s.pay[cid];
+      if(cid!==c.id&&p&&p.paid&&p.payer===c.id)out.push({date:s.date,time:s.time||'',item:what+' · for '+((custById(cid)||{}).name||'another player'),how:'From account',inAmt:0,outAmt:p.amount!=null?Number(p.amount):share(s)});});
   });
   (DB.eventRegs||[]).forEach(r=>{
     if(r.customerId!==c.id||!r.paid||!isEventPlace(r))return;
     const ev=eventById(r.eventId); if(!ev)return;
-    const how=via(r.paidVia,regPoolKey(r));
-    out.push({date:ev.date||'',time:ev.time||'',what:mlText(ev.title),how,amt:Number(ev.price)||0,inflow:how==='Cash'});
+    const how=via(r.paidVia,regPoolKey(r)), amt=Number(ev.price)||0;
+    out.push({date:ev.date||'',time:ev.time||'',item:mlText(ev.title),how,inAmt:how==='Cash'?amt:0,outAmt:amt});
   });
   return out.sort((a,b)=>((b.date||'')+(b.time||'')).localeCompare((a.date||'')+(a.time||'')));
 }
 /* The money panel at the top of a client's profile: what they owe (with Remind), what is on their
-   account, credits left, what they have paid in, and the payment history. */
+   account, credits left and what they have paid in. The history itself opens from a button. */
 function custMoneyHtml(c){
   const due=custUnpaidItems(c), owed=Math.round(due.reduce((a,x)=>a+x.amt,0)*100)/100;
-  const hist=custPayHistory(c), paidIn=hist.filter(x=>x.inflow).reduce((a,x)=>a+x.amt,0);
+  const hist=custPayHistory(c), paidIn=hist.reduce((a,x)=>a+x.inAmt,0);
   const creds=CREDIT_POOLS.map(pl=>[poolLabel(pl[0]),creditsFor(c,pl[0])]).filter(x=>x[1]>0);
   const tile=(lab,val,sub,col)=>`<div style="flex:1;min-width:130px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px">
     <div class="clienttag" style="font-weight:700">${lab}</div><div style="font-size:20px;font-weight:900;color:${col||'var(--txt)'}">${val}</div>${sub?`<div class="clienttag">${sub}</div>`:''}</div>`;
-  const row=x=>`<tr><td>${x.date?fmtDT(x.date,x.time):'—'}</td><td>${escapeHtml(x.what)}</td><td>${escapeHtml(x.how)}</td>
-    <td class="right" style="${x.inflow?'color:var(--a6);font-weight:800':''}">${x.inflow?'+':''}${money(x.amt)}</td></tr>`;
-  const head='<thead><tr><th>Date</th><th>What</th><th>How</th><th class="right">Amount</th></tr></thead>';
   return `<div class="panel" style="background:var(--panel2);margin:0 0 14px">
     <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:8px"><b>💰 Credit &amp; payments</b>
       <div class="actions">${owed>0?`<button class="btn sm" style="background:var(--red);border-color:var(--red)" onclick="openRemind('${c.id}')">🔔 Remind · ${money(owed)}</button>`:''}
-        <button class="btn sm ghost" onclick="openCashEntry('','${c.id}')">+ Cash / account</button><button class="btn sm ghost" onclick="openSellPackage('${c.id}')">+ Package</button></div></div>
+        <button class="btn sm ghost" onclick="openPayHistory('${c.id}')">📜 Payment history${hist.length?' ('+hist.length+')':''}</button></div></div>
     <div style="display:flex;flex-wrap:wrap;gap:8px">
       ${tile('Owes',money(owed),owed>0?due.length+' unpaid item'+(due.length>1?'s':''):'nothing outstanding',owed>0?'var(--red)':'var(--a6)')}
       ${tile('On account',money(accountLeft(c)),accountLeft(c)>0?'spends on any session or event':'')}
       ${tile('Credits left',creds.length?creds.map(x=>x[1]).reduce((a,b)=>a+b,0):'0',creds.map(x=>x[0]+': '+x[1]).join(' · '))}
-      ${tile('Paid in',money(paidIn),'cash, packages and top-ups')}
+      ${tile('Paid in',money(paidIn),'packages, account cash and cash')}
     </div>
-    ${hist.length?`<div style="margin-top:10px"><b class="small">Payment history</b>
-      <div style="overflow-x:auto"><table style="margin-top:4px">${head}<tbody>${hist.slice(0,8).map(row).join('')}</tbody></table></div>
-      ${hist.length>8?`<details style="margin-top:4px"><summary class="clienttag" style="cursor:pointer">Show all ${hist.length} payments</summary>
-        <div style="overflow-x:auto"><table>${head}<tbody>${hist.slice(8).map(row).join('')}</tbody></table></div></details>`:''}</div>`
-      :'<div class="clienttag" style="margin-top:8px">No payments recorded yet.</div>'}
   </div>`;
+}
+function openPayHistory(cid,filter){
+  const c=custById(cid); if(!c)return;
+  const f=filter||'all';
+  const all=custPayHistory(c);
+  const rows=all.filter(x=>f==='all'||(f==='in'?x.inAmt>0:x.outAmt>0));
+  const tin=all.reduce((a,x)=>a+x.inAmt,0), tout=all.reduce((a,x)=>a+x.outAmt,0);
+  const owed=custOwedTotal(c);
+  const chip=(k,l)=>`<button class="btn sm ${f===k?'':'ghost'}" onclick="openPayHistory('${cid}','${k}')">${l}</button>`;
+  openModal('📜 Payment history — '+c.name,`
+    <div style="display:flex;flex-wrap:wrap;gap:14px;margin-bottom:10px" class="small">
+      <div>⬇ In <b style="color:var(--a6)">${money(tin)}</b></div><div>⬆ Out <b>${money(tout)}</b></div>
+      <div>💳 On account <b>${money(accountLeft(c))}</b></div>${owed>0?`<div>Owes <b style="color:var(--red)">${money(owed)}</b></div>`:''}</div>
+    <div class="actions" style="margin-bottom:8px">${chip('all','All')}${chip('in','⬇ In — what they paid')}${chip('out','⬆ Out — sessions used')}</div>
+    <div class="tblscroll"><table><thead><tr><th>Date</th><th>Item</th><th>How</th><th class="right">⬇ In</th><th class="right">⬆ Out</th></tr></thead><tbody>
+      ${rows.map(x=>`<tr><td>${x.date?(x.time?fmtDT(x.date,x.time):fmtDate(x.date)):'—'}</td><td>${escapeHtml(x.item)}</td><td>${escapeHtml(x.how)}</td>
+        <td class="right" style="color:var(--a6);font-weight:800">${x.inAmt?'+'+money(x.inAmt):''}</td><td class="right">${x.outAmt?'−'+money(x.outAmt):''}</td></tr>`).join('')
+        ||'<tr><td colspan="5"><div class="empty">Nothing here yet.</div></td></tr>'}
+      <tr><td colspan="3"><b>Total</b></td><td class="right"><b style="color:var(--a6)">${money(rows.reduce((a,x)=>a+x.inAmt,0))}</b></td><td class="right"><b>${money(rows.reduce((a,x)=>a+x.outAmt,0))}</b></td></tr>
+    </tbody></table></div>
+    <p class="clienttag" style="margin-top:8px"><b>In</b> is money they paid: prepaid sessions bought, cash added to their account, and cash for a session. <b>Out</b> is each session or event they used, however it was paid. A cash-paid session shows in both. Unpaid sessions are counted under <b>Owes</b>, not here.</p>`,
+    `<button class="btn ghost" onclick="viewCustomer('${cid}')">Back</button><button class="btn" onclick="closeModal()">Close</button>`);
+}
+/* Money put on a client's account is a cash entry of type 'account'. It gets its own small editor:
+   the general cash form rewrites the entry's type from its session-type list on save, which would
+   quietly turn account money into a session payment. */
+function openAcctEntry(eid,cid){
+  const e=eid?(DB.cashEntries||[]).find(x=>x.id===eid):{date:todayISO(),amount:'',note:'',customerId:cid};
+  if(!e)return;
+  const c=custById(e.customerId||cid);
+  openModal((eid?'Edit':'Add')+' account money'+(c?' — '+c.name:''),`
+    <div class="row"><div class="field"><label class="f">Date received</label><input type="date" id="aeDate" value="${e.date||todayISO()}"></div>
+      <div class="field"><label class="f">Amount ($)</label><input type="number" id="aeAmt" min="0" step="1" value="${e.amount}"></div></div>
+    <div class="field"><label class="f">Note</label><input id="aeNote" value="${attrEsc(e.note||'')}" placeholder="e.g. Zelle transfer"></div>
+    <p class="clienttag">Money on account spends on any session or event, at that one's own price. It counts as revenue on the date received.</p>`,
+    `${eid?`<button class="btn danger" onclick="delAcctEntry('${eid}')">Delete</button>`:''}<button class="btn ghost" onclick="viewCustomer('${e.customerId||cid}')">Cancel</button><button class="btn" onclick="saveAcctEntry('${eid||''}','${e.customerId||cid}')">Save</button>`);
+}
+function saveAcctEntry(eid,cid){
+  const amt=+$('#aeAmt').value; if(!(amt>0))return flash('Enter an amount',true);
+  let e=eid?(DB.cashEntries||[]).find(x=>x.id===eid):null;
+  if(!e){e={id:uid(),coachId:targetCoach(),customerId:cid,type:POOL_ACCOUNT,qty:1};DB.cashEntries.push(e);}
+  e.date=$('#aeDate').value||todayISO(); e.amount=amt; e.note=$('#aeNote').value||''; e.type=POOL_ACCOUNT;
+  save(); pushRows('cash_entries',[cashRow(e)]);
+  flash(money(amt)+(eid?' saved':' added to their account 💳')); viewCustomer(cid);
+}
+function delAcctEntry(eid){
+  const e=(DB.cashEntries||[]).find(x=>x.id===eid); if(!e)return;
+  if(!confirm('Delete this '+money(e.amount)+' of account money? Their balance goes down by the same amount.'))return;
+  DB.cashEntries=DB.cashEntries.filter(x=>x.id!==eid); save();
+  flash('Account money removed'); viewCustomer(e.customerId);
 }
 /* ---- Payment reminder ---------------------------------------------------------------------
    One table of everything still unpaid — when, where, who, how much — sent by email and/or as an
@@ -10858,13 +10915,25 @@ function viewCustomer(id){
     const slots=creditSlots(c,pl[0]), used=poolUsedRaw(c,pl[0]);
     slots.slice(0,used).forEach(sl=>{ if(sl.pkgId)pkgUse[sl.pkgId]=(pkgUse[sl.pkgId]||0)+1; });
   });
-  const pkgs=c.packages.length?c.packages.slice().sort((a,b)=>((b.date||'')+b.id).localeCompare((a.date||'')+a.id)).map(p=>{
-    const u=pkgUse[p.id]||0, q=Number(p.qty)||0, done=u>=q;
+  /* Prepaid sessions AND prepaid money, in one list by date: a family that put $1,000 on account
+     prepaid just as much as one that bought ten sessions, and both belong in the same table. */
+  const acctRows=(DB.cashEntries||[]).filter(e=>e.customerId===c.id&&e.type===POOL_ACCOUNT);
+  const acctTot=acctRows.reduce((a,e)=>a+(Number(e.amount)||0),0);
+  const prepaid=c.packages.map(p=>({k:'pkg',date:p.date||'',id:p.id,p})).concat(acctRows.map(e=>({k:'acct',date:e.date||'',id:e.id,e})))
+    .sort((a,b)=>((b.date||'')+b.id).localeCompare((a.date||'')+a.id));
+  const newestAcct=acctRows.slice().sort((a,b)=>((b.date||'')+b.id).localeCompare((a.date||'')+a.id))[0];
+  const pkgs=prepaid.length?prepaid.map(x=>{
+    if(x.k==='acct'){const e=x.e;
+      return `<tr><td>${fmtDate(e.date)}</td><td>💳 Money on account${e.note?`<div class="clienttag">${escapeHtml(e.note)}</div>`:''}</td>
+        <td>${newestAcct&&newestAcct.id===e.id?`<span class="clienttag">${money(acctTot)} added in total · <b style="color:var(--a6)">${money(accountLeft(c))} left now</b></span>`:'<span class="muted">—</span>'}</td>
+        <td class="right">${money(e.amount)}</td>
+        <td class="right"><button class="iconbtn" onclick="openAcctEntry('${e.id}','${id}')">Edit</button></td></tr>`;}
+    const p=x.p, u=pkgUse[p.id]||0, q=Number(p.qty)||0, done=u>=q;
     return `<tr><td>${fmtDate(p.date)}</td><td>${p.qty}× ${typeShort(p.type)}<div class="clienttag">${coachName(p.coachId)}</div></td>
       <td><b style="color:${done?'var(--muted)':'var(--accent)'}">${u}/${q}</b> used<div class="bar" style="margin-top:4px;max-width:120px"><i style="width:${q?Math.round(u/q*100):0}%"></i></div></td>
       <td class="right">${money(p.amount)}</td>
       <td class="right"><button class="iconbtn" onclick="openPackage('${id}','${p.id}')">Edit</button></td></tr>`;
-  }).join(''):'<tr><td colspan="5"><div class="empty">No packages.</div></td></tr>';
+  }).join(''):'<tr><td colspan="5"><div class="empty">No packages or account money.</div></td></tr>';
   const credLine=(lab,ty)=>{
     if(poolTotal(c,ty)<=0)return '';
     const over=poolOver(c,ty);
@@ -10900,16 +10969,16 @@ function viewCustomer(id){
     </div>
     <div class="panel" style="background:var(--panel2);margin:6px 0 14px">
       <div class="row" style="justify-content:space-between;align-items:center">
-        <div><b>Prepaid sessions</b> <span class="clienttag">(oldest package used first)</span>${CREDIT_POOLS.some(pl=>poolTotal(c,pl[0])>0)?CREDIT_POOLS.map(pl=>credLine(poolLabel(pl[0]),pl[0])).join(''):'<div class="clienttag" style="margin-top:4px">No package yet.</div>'}${accountLeft(c)>0?`<div class="small" style="margin-top:6px">💳 <b>On account:</b> <b style="color:var(--a6)">${money(accountLeft(c))}</b>
+        <div><b>Prepaid sessions &amp; account money</b> <span class="clienttag">(oldest package used first)</span>${CREDIT_POOLS.some(pl=>poolTotal(c,pl[0])>0)?CREDIT_POOLS.map(pl=>credLine(poolLabel(pl[0]),pl[0])).join(''):'<div class="clienttag" style="margin-top:4px">No package yet.</div>'}${accountLeft(c)>0?`<div class="small" style="margin-top:6px">💳 <b>On account:</b> <b style="color:var(--a6)">${money(accountLeft(c))}</b>
          <div class="clienttag">Spends on any session or event — any coach, any price — at what that one costs. ${escapeHtml(accountBuysText(c).replace(/^\$[\d.,]+\s*—\s*/,''))}</div></div>`:''}
           ${(()=>{const rem=accountLeft(c), got=0;
             if(!rem)return '';
             /* Money a 1:1 credit left behind after paying for something cheaper. Shown because a
                balance nobody can see is a balance the owner gets asked about on a Saturday. */
             return `<div class="clienttag" style="margin-top:6px">\ud83c\udf9f\ufe0f <b style="color:var(--txt)">${money(rem)}</b> on account \u00b7 change from a 1:1 credit spent on a cheaper place</div>`;})()}</div>
-        <button class="btn sm" onclick="openSellPackage('${id}')">+ Sell package</button>
+        <div class="actions"><button class="btn sm" onclick="openSellPackage('${id}')">+ Sell package</button><button class="btn sm ghost" onclick="openAcctEntry('','${id}')">+ Add account money</button></div>
       </div>
-      <table style="margin-top:10px"><thead><tr><th>Date</th><th>Package</th><th>Used</th><th class="right">Paid</th><th></th></tr></thead><tbody>${pkgs}</tbody></table>
+      <table style="margin-top:10px"><thead><tr><th>Date</th><th>Prepaid</th><th>Used</th><th class="right">Paid</th><th></th></tr></thead><tbody>${pkgs}</tbody></table>
     </div>
     <div class="row" style="justify-content:space-between;align-items:center;margin:6px 0 8px">
       <h3 style="margin:0">Session history</h3>
