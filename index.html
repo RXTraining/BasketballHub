@@ -2689,7 +2689,8 @@ function assemble(st,loc,cus,pkg,ses,exp,cash,avail,coa,evs,regs,msgs,acts,sk,sl
   d.locations=(loc||[]).map(l=>({id:l.id,name:l.name,address:l.address||'',miles:Number(l.miles)||0}));
   d.availability=(avail||[]).map(a=>({id:a.id,coachId:a.coach_id||'',date:a.date,start:a.start_t,end:a.end_t,slotMin:a.slot_min||60,location:a.location||'',sessionType:a.session_type||'',approved:a.approved!==false}));
   if(cus&&cus.length)CU_GUARD_COL=Object.prototype.hasOwnProperty.call(cus[0],'guardians');
-  d.customers=(cus||[]).map(c=>({id:c.id,guardians:(Array.isArray(c.guardians)?c.guardians:[]),name:c.name,phone:c.phone||'',carrier:c.carrier||'',email:c.email||'',parent:c.parent||'',level:c.level||'',age:(c.age!=null&&c.age!==''?Number(c.age):null),waiver:(c.waiver&&typeof c.waiver==='object'?c.waiver:null),town:c.town||'',notes:c.notes||'',created:c.created||'',wechat:c.wechat||'',inGroup:!!c.in_group,approved:c.approved!==false,suspended:c.suspended===true,creditsTotal:c.credits_total||{'1on1':0,'group':0},pwd:'',token:c.token||'',
+  if(cus&&cus.length)CU_BANK_COL=Object.prototype.hasOwnProperty.call(cus[0],'bank_payments');
+  d.customers=(cus||[]).map(c=>({id:c.id,guardians:(Array.isArray(c.guardians)?c.guardians:[]),bankPayments:(Array.isArray(c.bank_payments)?c.bank_payments:[]),name:c.name,phone:c.phone||'',carrier:c.carrier||'',email:c.email||'',parent:c.parent||'',level:c.level||'',age:(c.age!=null&&c.age!==''?Number(c.age):null),waiver:(c.waiver&&typeof c.waiver==='object'?c.waiver:null),town:c.town||'',notes:c.notes||'',created:c.created||'',wechat:c.wechat||'',inGroup:!!c.in_group,approved:c.approved!==false,suspended:c.suspended===true,creditsTotal:c.credits_total||{'1on1':0,'group':0},pwd:'',token:c.token||'',
     packages:(pkg||[]).filter(p=>p.customer_id===c.id).map(p=>({id:p.id,coachId:p.coach_id||'',type:p.type,qty:p.qty,amount:Number(p.amount),date:p.date}))}));
   d.sessions=(ses||[]).map(s=>({id:s.id,coachId:s.coach_id||'',customerIds:s.customer_ids||[],type:s.type,cap:(s.cap!=null?Number(s.cap):null),sport:(s.sport||''),date:s.date,time:s.time,dur:s.dur,price:(s.price==null?null:Number(s.price)),status:s.status,paid:!!s.paid,paidVia:s.paid_via||'',checkedIn:!!s.checked_in,location:s.location||'',notes:s.notes||'',feedback:s.feedback||'',media:s.media||[],cancelledBy:s.cancelled_by||'',cancelledAt:s.cancelled_at||'',paidWas:(s.paid_was!=null?Number(s.paid_was):null),payouts:(Array.isArray(s.payouts)?s.payouts:[]),paymentRequested:!!s.payment_requested,pay:(s.pay&&typeof s.pay==='object')?s.pay:{},joinReq:Array.isArray(s.join_req)?s.join_req:[],formAlerted:!!s.form_alerted}));
   d.expenses=(exp||[]).map(e=>({id:e.id,coachId:e.coach_id||'',date:e.date,cat:e.cat,amount:Number(e.amount),note:e.note||'',freq:e.freq||'once'}));
@@ -2744,6 +2745,7 @@ function loginCountOf(c){
 }
 let CU_GUARD_COL=null;      // null = not looked yet; see the note on EV_END_COL
 const custRow=c=>Object.assign(CU_GUARD_COL===false?{}:{guardians:(c.guardians||null)},
+ CU_BANK_COL===true?{bank_payments:(Array.isArray(c.bankPayments)?c.bankPayments:[])}:{},
  {id:c.id,name:c.name,phone:c.phone||'',carrier:c.carrier||'',email:c.email||'',parent:c.parent||'',level:c.level||'',age:(c.age!=null&&c.age!==''?Number(c.age):null),waiver:(c.waiver||null),town:c.town||'',notes:c.notes||'',created:c.created||'',wechat:c.wechat||'',in_group:!!c.inGroup,approved:c.approved!==false,suspended:c.suspended===true,credits_total:c.creditsTotal||{'1on1':0,'group':0},token:c.token||'',last_login:lastLoginOf(c)||null,login_count:loginCountOf(c)});
 const sessRow=s=>({id:s.id,coach_id:s.coachId||null,customer_ids:s.customerIds||[],type:s.type,cap:(s.cap!=null?s.cap:null),sport:(s.sport||null),date:s.date,time:s.time,dur:s.dur,price:s.price,status:s.status,paid:!!s.paid,paid_via:s.paidVia||'',checked_in:!!s.checkedIn,location:s.location||'',notes:s.notes||'',feedback:s.feedback||'',media:s.media||[],cancelled_by:s.cancelledBy||null,cancelled_at:s.cancelledAt||null,paid_was:(s.paidWas!=null?s.paidWas:null),payouts:(s.payouts||[]),payment_requested:!!s.paymentRequested,pay:s.pay||{},join_req:s.joinReq||[],form_alerted:!!s.formAlerted});
 const expRow=e=>({id:e.id,coach_id:e.coachId||null,date:e.date,cat:e.cat,amount:e.amount,note:e.note||'',freq:e.freq||'once'});
@@ -6839,7 +6841,7 @@ function enhanceTable(t){
        Names and notes are NOT forced onto one line — they wrap at spaces when space is tight. */
     const oneLine=s=>{s=s.trim(); if(!s||s==='—')return true;
       return /^[−\-+]?\s*\$?\s*[\d,.]+(\.\d+)?\s*%?$/.test(s)          // money / numbers
-        || parseDateVal(s)!=null                                       // dates
+        || (s.length<=24&&parseDateVal(s)!=null)                       // dates (not a sentence that starts with one)
         || (!/\s/.test(s)&&s.length<=12)                              // one short word
         || /^\d+\s*(\/\s*\d+)?\s*\w{0,10}$/.test(s);};                 // "3 / 10", "4 done"
     const valueOnly=cells.every(c=>{const first=((c.innerText||c.textContent||'').split('\n')[0]||'');
@@ -6967,6 +6969,12 @@ $('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal();}
    ============================================================================ */
 const BUILD='2026-12-26 10:00 UTC';
 const CHANGELOG=[
+ {v:'6.46', d:'2026-12-26', t:'Bank payments matched to sessions', items:[
+   '<b>Finance → 🏦 Import bank statement</b> reads the bank statement (CSV or the bank\'s text download) and matches every incoming Zelle to a family by the sender\'s name (parent or a "Pays by Zelle" contact). Each payment is linked to what it paid for: dates or a clinic named in the memo first, then the oldest sessions not yet covered, or a package / account top-up of the same amount. A part payment and a top-up ($25 + $10) can share a session. You review everything before it is saved; a session still unpaid is marked paid only when a payment covers all of it.',
+   'Every statement now has a <b>🏦 Bank payment</b> column: date, amount and the family\'s own Zelle memo next to each session. It shows in the owner\'s Payment history, in 🔔 Remind emails and messages, and on the family\'s My Payments, so they can check each session against their Zelle history.',
+   'A player\'s <b>🏦 Bank payments</b> button lists their Zelle payments; any link can be edited or removed. Bank payments are kept on the player\'s own record, so a family sees only their own.',
+   'Needs one Supabase column: <span class="mono">alter table customers add column if not exists bank_payments jsonb default \'[]\'::jsonb;</span>'
+ ]},
  {v:'6.45', d:'2026-12-26', t:'Tidier tables', items:[
    'Tables take only the width their content needs, so a short table no longer stretches one text column across the panel with its Edit button stranded at the far edge (e.g. Package revenue).',
    'Dates, amounts, counts, status chips and buttons stay on one line; names and notes wrap between words. Long button groups wrap into a neat block.',
@@ -11072,13 +11080,14 @@ function custStatement(c,since){
     if(!(s.customerIds||[]).includes(c.id)||!sessionOwed(s)||!sessionPriced(s))return;
     const n=Math.max(1,s.customerIds.length), p=custPay(s,c.id), ok=custSettled(s,c.id);
     all.push({date:s.date,time:s.time||'',item:typeDef(s.type).label+(s.type!=='1on1'&&n>1?' ('+n+' players)':''),coach:coachName(s.coachId),where:s.location||'',
-      amt:(s.type!=='1on1'&&n>1)?priceOf(s)/n:priceOf(s),paid:ok,how:ok?via(p.paidVia,sessPoolKey(s,c.id)):(p.paid?'UNPAID — no credit left':'UNPAID')});
+      amt:(s.type!=='1on1'&&n>1)?priceOf(s)/n:priceOf(s),paid:ok,how:ok?via(p.paidVia,sessPoolKey(s,c.id)):(p.paid?'UNPAID — no credit left':'UNPAID'),
+      bank:bankText(bankFor(c,'s',s.id))});
   });
   (DB.eventRegs||[]).forEach(r=>{
     if(r.customerId!==c.id||!isEventPlace(r))return;
     const ev=eventById(r.eventId); if(!ev||!ev.price||!ev.date||eventUpcoming(ev))return;
     all.push({date:ev.date,time:ev.time||'',item:mlText(ev.title),coach:eventCoachIds(ev).map(coachName).join(', '),where:ev.location||'',
-      amt:Number(ev.price)||0,paid:!!r.paid,how:r.paid?via(r.paidVia,regPoolKey(r)):'UNPAID'});
+      amt:Number(ev.price)||0,paid:!!r.paid,how:r.paid?via(r.paidVia,regPoolKey(r)):'UNPAID',bank:bankText(bankFor(c,'e',r.id))});
   });
   all.sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));
   let run=0;
@@ -11086,6 +11095,277 @@ function custStatement(c,since){
   const rows=since?all.filter(x=>x.date>=since):all;
   const sum=f=>Math.round(rows.filter(f).reduce((a,x)=>a+x.amt,0)*100)/100;
   return {rows,total:sum(()=>true),paid:sum(x=>x.paid),owed:Math.round(all.filter(x=>!x.paid).reduce((a,x)=>a+x.amt,0)*100)/100,count:rows.length,from:rows.length?rows[0].date:''};
+}
+/* ==== Bank payments (6.46) ====================================================================
+   Zelle payments from Raymond's bank statement, each linked to the sessions, event places, packages
+   or account top-ups it paid for — so a family can check every session against their own Zelle
+   history. Stored on the customer row (customers.bank_payments) so only the owner and that family can
+   read it; a payment that covers two siblings is kept on both, each cover saying whose it is.
+   payment = {id, date, amount, sender, memo, conf, covers:[{k:'s'|'e'|'p'|'c', id, cid, amt}]} */
+let CU_BANK_COL=null;
+function bankPays(c){ return Array.isArray(c&&c.bankPayments)?c.bankPayments:[]; }
+function bankShortDate(d){ try{return new Date(d+'T12:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric'});}catch(e){return d;} }
+/* payments covering one item for this client, with the part of each that went to it */
+function bankFor(c,k,id){
+  return bankPays(c).map(p=>{const cv=(p.covers||[]).find(x=>x.k===k&&x.id===id&&x.cid===c.id);return cv?{p,amt:Number(cv.amt)||0}:null;}).filter(Boolean);
+}
+function bankText(list){
+  return list.map(({p,amt})=>bankShortDate(p.date)+' · '+money(amt)+(Math.abs(amt-p.amount)>0.009?' of '+money(p.amount):'')+(p.memo?' · “'+p.memo+'”':'')).join(' + ');
+}
+/* every name this player's family pays under: parent, guardians */
+function payerNamesOf(c){ return [c.parent].concat((c.guardians||[]).map(g=>g&&g.name)).filter(x=>x&&String(x).trim()); }
+function bankNameKey(s){ return String(s||'').toLowerCase().replace(/[^a-z一-鿿 ]/g,' ').split(/\s+/).filter(Boolean).sort().join(' '); }
+function namesMatch(a,b){
+  const x=bankNameKey(a).split(' '), y=bankNameKey(b).split(' '); if(!x[0]||!y[0]||x.length!==y.length)return false;
+  // same words in any order; allow one trailing letter of difference ("Fenglin" / "Fengling")
+  return x.every((w,i)=>w===y[i]||(w.length>3&&y[i].length>3&&(w.startsWith(y[i])||y[i].startsWith(w))&&Math.abs(w.length-y[i].length)<=1));
+}
+/* the players whose family pays under this sender name (siblings included) */
+function familyOfSender(sender){
+  return (DB.customers||[]).filter(c=>payerNamesOf(c).some(n=>namesMatch(n,sender)));
+}
+/* Things a payment can pay for, for these players: completed sessions and past event places that were
+   paid in cash/Zelle or are still unpaid, packages bought and account top-ups. */
+function bankCandidates(kids){
+  const out=[];
+  kids.forEach(c=>{
+    (DB.sessions||[]).forEach(s=>{
+      if(!(s.customerIds||[]).includes(c.id)||!sessionOwed(s)||!sessionPriced(s))return;
+      const p=custPay(s,c.id); if(p.paid&&(p.paidVia==='package'||(p.payer&&p.payer!==c.id)))return;
+      const n=Math.max(1,s.customerIds.length);
+      out.push({k:'s',id:s.id,cid:c.id,date:s.date,time:s.time||'',amt:(s.type!=='1on1'&&n>1)?priceOf(s)/n:priceOf(s),paid:!!p.paid,
+        label:typeShort(s.type)+' · '+coachName(s.coachId)+' · '+c.name});
+    });
+    (DB.eventRegs||[]).forEach(r=>{
+      if(r.customerId!==c.id||!isEventPlace(r))return;
+      const ev=eventById(r.eventId); if(!ev||!ev.price||!ev.date||eventUpcoming(ev))return;
+      if(r.paid&&(r.paidVia==='package'||(r.payer&&r.payer!==c.id)))return;
+      out.push({k:'e',id:r.id,cid:c.id,date:ev.date,time:ev.time||'',amt:Number(ev.price)||0,paid:!!r.paid,label:'🎉 '+mlText(ev.title)+' · '+c.name});
+    });
+    (c.packages||[]).forEach(p=>out.push({k:'p',id:p.id,cid:c.id,date:p.date||'',time:'',amt:Number(p.amount)||0,paid:true,label:(p.qty||'')+'× '+typeShort(p.type)+' package · '+c.name}));
+    (DB.cashEntries||[]).filter(e=>e.customerId===c.id&&e.type===POOL_ACCOUNT&&Number(e.amount)>0)
+      .forEach(e=>out.push({k:'c',id:e.id,cid:c.id,date:e.date||'',time:'',amt:Number(e.amount)||0,paid:true,label:'💳 Money on account · '+c.name}));
+  });
+  return out.sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));
+}
+/* dates written in a Zelle memo: "825", "1001", "0912 and 0913", "Nov 7", "10/24" */
+function memoDates(memo,payDate){
+  const out=new Set(), y=+payDate.slice(0,4), lim=new Date(payDate+'T12:00:00').getTime()+3*864e5;
+  const add=(m,d)=>{ if(m<1||m>12||d<1||d>31)return; let yy=y; let t=Date.UTC(yy,m-1,d); if(t>lim)yy--; out.add(yy+'-'+String(m).padStart(2,'0')+'-'+String(d).padStart(2,'0')); };
+  const s=String(memo||'');
+  const MON={jan:1,feb:2,mar:3,apr:4,may:5,jun:6,jul:7,aug:8,sep:9,oct:10,nov:11,dec:12};
+  let m; const re1=/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s*(\d{1,2})\b/gi; while((m=re1.exec(s)))add(MON[m[1].toLowerCase()],+m[2]);
+  const re2=/\b(\d{1,2})\/(\d{1,2})\b/g; while((m=re2.exec(s)))add(+m[1],+m[2]);
+  const re3=/\b(\d{3,4})\b/g; while((m=re3.exec(s))){const v=m[1]; if(v.length===4)add(+v.slice(0,2),+v.slice(2)); else add(+v[0],+v.slice(1));}
+  // "87" = Aug 7, only in a memo that otherwise names no date
+  if(!out.size){const re4=/(?:^|\s)([1-9])([1-9])(?:\s|$)/g; while((m=re4.exec(s)))add(+m[1],+m[2]);}
+  return [...out];
+}
+/* an event named in the memo: "9th RX Weekend Basketball Clinic …" matches that event's title */
+function memoNamesEvent(memo,title){
+  const w=s=>String(s||'').toLowerCase().replace(/[^a-z0-9 ]/g,' ').split(/\s+/).filter(Boolean);
+  const t=w(title).slice(0,3), m=' '+w(memo).join(' ')+' ';
+  return t.length>=2&&/\d/.test(t[0])&&m.includes(' '+t.join(' ')+' ');
+}
+/* Link one payment to what it paid for. `taken` holds keys already covered by other payments. */
+/* `taken` maps item key → dollars already covered by other payments, so money applies oldest first
+   and one session can be paid by two Zelles ($25 + $10) or one Zelle can pay part of a session. */
+/* phase 'named': only what the payment names (exact package/top-up, memo dates, a named event);
+   phase 'rest': the leftover applies to the oldest sessions. Running every payment's named phase
+   first stops an earlier, vaguer payment from taking a session a later memo names exactly. */
+function bankAutoMatch(pay,kids,taken,phase,prev){
+  const key=x=>x.k+':'+x.id+':'+x.cid, rem=x=>Math.round((x.amt-(taken.get(key(x))||0))*100)/100;
+  const day=d=>new Date(d+'T12:00:00').getTime()/864e5, pd=day(pay.date);
+  const cands=bankCandidates(kids).filter(x=>x.date&&rem(x)>0.009);
+  let left=prev?prev.left:Math.round(pay.amount*100)/100; const covers=prev?prev.covers:[];
+  if(phase==='rest'){
+    const take=x=>{const a=Math.round(Math.min(rem(x),left)*100)/100; if(a<=0.009)return;
+      const ex=covers.find(c=>key(c)===key(x)); if(ex)ex.amt=Math.round((ex.amt+a)*100)/100; else covers.push({k:x.k,id:x.id,cid:x.cid,amt:a,wasUnpaid:!x.paid});
+      taken.set(key(x),Math.round(((taken.get(key(x))||0)+a)*100)/100); left=Math.round((left-a)*100)/100;
+      covers.find(c=>key(c)===key(x)).full=(taken.get(key(x))||0)>=x.amt-0.009;};
+    // a session already part-paid whose remainder is exactly this payment ("$25 + $10" for one session)
+    const exact=cands.find(x=>(x.k==='s'||x.k==='e')&&(taken.get(key(x))||0)>0.009&&Math.abs(rem(x)-left)<0.01&&day(x.date)<=pd+1&&day(x.date)>=pd-60);
+    if(exact)take(exact);
+    // prepaid money: account top-ups / packages recorded within three weeks of the payment
+    cands.filter(x=>(x.k==='p'||x.k==='c')&&Math.abs(day(x.date)-pd)<=21).forEach(x=>{if(left>0.009)take(x);});
+    cands.filter(x=>(x.k==='s'||x.k==='e')&&day(x.date)<=pd+1&&day(x.date)>=pd-120).forEach(x=>{if(left>0.009)take(x);});
+    return {covers,left};
+  }
+  const take=x=>{const a=Math.round(Math.min(rem(x),left)*100)/100; if(a<=0.009)return;
+    const ex=covers.find(c=>key(c)===key(x)); if(ex)ex.amt=Math.round((ex.amt+a)*100)/100; else covers.push({k:x.k,id:x.id,cid:x.cid,amt:a,wasUnpaid:!x.paid});
+    taken.set(key(x),Math.round(((taken.get(key(x))||0)+a)*100)/100); left=Math.round((left-a)*100)/100;
+    // an unpaid item is only marked paid once the money covers all of it
+    covers.find(c=>key(c)===key(x)).full=(taken.get(key(x))||0)>=x.amt-0.009;};
+  // 1. a package or account top-up of exactly this amount, within three weeks
+  const big=cands.find(x=>(x.k==='p'||x.k==='c')&&Math.abs(rem(x)-left)<0.01&&Math.abs(day(x.date)-pd)<=21);
+  if(big){take(big);return {covers,left};}
+  // 2. sessions on the dates written in the memo (part of one if the payment is smaller)
+  memoDates(pay.memo,pay.date).forEach(d=>cands.filter(x=>x.date===d&&(x.k==='s'||x.k==='e')).forEach(x=>{if(left>0.009)take(x);}));
+  // 3. an event the memo names by title ("9th RX Weekend Basketball Clinic")
+  cands.filter(x=>x.k==='e'&&day(x.date)<=pd+1).forEach(x=>{const r=(DB.eventRegs||[]).find(y=>y.id===x.id),ev=r&&eventById(r.eventId);
+    if(left>0.009&&ev&&memoNamesEvent(pay.memo,mlText(ev.title)))take(x);});
+  if(phase==='named')return {covers,left};
+  return bankAutoMatch(pay,kids,taken,'rest',{covers,left});
+}
+function bankTakenSet(){
+  const m=new Map(); (DB.customers||[]).forEach(c=>bankPays(c).forEach(p=>{ if(c.id!==((p.covers||[])[0]||{}).cid&&(p.covers||[]).length)return; // count a shared payment once
+    (p.covers||[]).forEach(x=>{const k=x.k+':'+x.id+':'+x.cid; m.set(k,(m.get(k)||0)+(Number(x.amt)||0));});})); return m;
+}
+function bankAllConfs(){ const s=new Set(); (DB.customers||[]).forEach(c=>bankPays(c).forEach(p=>s.add(p.conf||(p.date+'|'+p.amount+'|'+p.sender)))); return s; }
+function csvSplit(line){ const out=[];let cur='',q=false; for(let i=0;i<line.length;i++){const ch=line[i];
+  if(q){ if(ch==='"'){ if(line[i+1]==='"'){cur+='"';i++;} else q=false; } else cur+=ch; }
+  else if(ch==='"')q=true; else if(ch===','){out.push(cur);cur='';} else cur+=ch; } out.push(cur); return out; }
+/* incoming Zelle payments from a bank statement CSV (Date, Description, Amount, …) */
+function parseBankCsv(text){
+  const out=[];
+  String(text||'').split(/\r?\n/).forEach(line=>{
+    // CSV ("Date","Description","Amount",…) or the bank's plain-text layout (fixed-width columns)
+    let f=csvSplit(line);
+    if(f.length<3||!/^\s*\d{1,2}\/\d{1,2}\/\d{4}\s*$/.test(f[0])){
+      const t=line.match(/^(\d{1,2}\/\d{1,2}\/\d{4})\s+(.*?)\s+(-?[\d,]+\.\d{2})\s+(-?[\d,]+\.\d{2})\s*$/); if(!t)return; f=[t[1],t[2],t[3]];
+    }
+    const dm=String(f[0]).trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/); if(!dm)return;
+    const amt=parseFloat(String(f[2]).replace(/[,$"]/g,'')); if(!(amt>0))return;
+    const m=String(f[1]).replace(/""/g,'"').match(/Zelle payment from (.+?)(?: for "(.*)")?;?\s*Conf#\s*(\w+)/i); if(!m)return;
+    out.push({date:dm[3]+'-'+dm[1].padStart(2,'0')+'-'+dm[2].padStart(2,'0'),sender:m[1].trim(),memo:(m[2]||'').trim(),conf:m[3],amount:Math.round(amt*100)/100});
+  });
+  return out.sort((a,b)=>a.date.localeCompare(b.date));
+}
+function bankColMissing(){
+  if(CU_BANK_COL!==false)return false;
+  flash('Bank payments need one new column first. In Supabase SQL run: alter table customers add column if not exists bank_payments jsonb default \'[]\'::jsonb; then reload.',true);
+  return true;
+}
+/* ---- import: pick the CSV, review what matched, then save ---- */
+function openBankImport(){
+  if(AUTH!=='owner'||bankColMissing())return;
+  openModal('🏦 Import bank statement',`
+    <p class="small" style="margin-top:0">Pick the bank statement CSV (Date, Description, Amount). Every incoming Zelle payment is matched to a family by the sender's name (the player's parent or a "Pays by Zelle" contact) and linked to the sessions it paid for: dates written in the memo first, then the oldest sessions not yet covered, or a package / account top-up of the same amount. Nothing is saved until you review and confirm.</p>
+    <input type="file" id="bankFile" accept=".csv,.txt,text/csv,text/plain" onchange="bankFilePicked(this)">
+    <p class="clienttag">Payments already imported (same confirmation number) are skipped, so the same statement can be imported again safely.</p>`,
+    `<button class="btn ghost" onclick="closeModal()">Cancel</button>`);
+}
+function bankFilePicked(inp){
+  const f=inp.files&&inp.files[0]; if(!f)return;
+  const rd=new FileReader(); rd.onload=()=>{ const all=parseBankCsv(rd.result), seen=bankAllConfs();
+    const fresh=all.filter(p=>!seen.has(p.conf||(p.date+'|'+p.amount+'|'+p.sender)));
+    if(!all.length)return flash('No incoming Zelle payments found in that file',true);
+    const skip=new Set(JSON.parse(localStorage.getItem('rx_bank_skip')||'[]'));
+    window.__bankImp={rows:fresh.map(p=>({...p,fam:(familyOfSender(p.sender)[0]||{}).id||'',skip:skip.has(p.conf)})),already:all.length-fresh.length};
+    bankRematch(); renderBankImport(); };
+  rd.readAsText(f);
+}
+function bankRematch(){
+  const st=window.__bankImp; if(!st)return; const taken=bankTakenSet();
+  const kidsOf=r=>{const base=custById(r.fam); return base?(DB.customers||[]).filter(c=>c.id===base.id||payerNamesOf(c).some(n=>payerNamesOf(base).some(m=>namesMatch(n,m)))):[];};
+  st.rows.forEach(r=>{ r.covers=[];r.left=r.amount; });
+  const live=st.rows.filter(r=>!r.skip&&r.fam&&custById(r.fam));
+  // pass 1: what each memo names; pass 2: the rest, oldest first
+  live.forEach(r=>{const m=bankAutoMatch(r,kidsOf(r),taken,'named'); r.covers=m.covers; r.left=m.left;});
+  live.forEach(r=>{const m=bankAutoMatch(r,kidsOf(r),taken,'rest',{covers:r.covers,left:r.left}); r.covers=m.covers; r.left=m.left;});
+}
+function bankCoverLabel(x){
+  if(x.k==='s'){const s=(DB.sessions||[]).find(y=>y.id===x.id);return s?bankShortDate(s.date)+' '+typeShort(s.type)+' ('+coachName(s.coachId).split(' ')[0]+')':'session';}
+  if(x.k==='e'){const r=(DB.eventRegs||[]).find(y=>y.id===x.id),ev=r&&eventById(r.eventId);return ev?bankShortDate(ev.date)+' 🎉 '+mlText(ev.title).slice(0,28):'event';}
+  if(x.k==='p'){const c=custById(x.cid),p=c&&(c.packages||[]).find(y=>y.id===x.id);return p?(p.qty||'')+'× '+typeShort(p.type)+' package':'package';}
+  return '💳 money on account';
+}
+function renderBankImport(){
+  const st=window.__bankImp; if(!st)return;
+  const custOpts=sel=>`<option value="">— not matched —</option>`+(DB.customers||[]).slice().sort((a,b)=>a.name.localeCompare(b.name)).map(c=>`<option value="${c.id}"${c.id===sel?' selected':''}>${escapeHtml(c.name)}${c.parent?' ('+escapeHtml(c.parent)+')':''}</option>`).join('');
+  const live=st.rows.filter(r=>!r.skip&&r.fam), marks=live.reduce((a,r)=>a+r.covers.filter(x=>x.wasUnpaid&&x.full).length,0);
+  openModal('🏦 Review bank payments',`
+    <p class="small" style="margin-top:0">${st.rows.length} new payment${st.rows.length===1?'':'s'}${st.already?' · '+st.already+' already imported':''} · <b>${live.length}</b> will be saved${marks?` · <b style="color:var(--a6)">${marks}</b> unpaid session${marks===1?'':'s'} will be marked paid`:''}. Pick a player for any sender not matched (they are remembered as "Pays by Zelle"), or tick <b>Not training</b>.</p>
+    <div class="tblscroll"><table class="nosort"><thead><tr><th>Date</th><th>Sender · memo</th><th class="right">Amount</th><th>Player</th><th>Pays for</th><th>Not training</th></tr></thead><tbody>
+      ${st.rows.map((r,i)=>`<tr${r.skip?' style="opacity:.45"':''}><td>${bankShortDate(r.date)}</td><td><b>${escapeHtml(r.sender)}</b>${r.memo?`<div class="clienttag">“${escapeHtml(r.memo)}”</div>`:''}</td>
+        <td class="right">${money(r.amount)}</td>
+        <td><select onchange="__bankImp.rows[${i}].fam=this.value;bankRematch();renderBankImport()" ${r.skip?'disabled':''}>${custOpts(r.fam)}</select></td>
+        <td>${r.skip?'<span class="muted">skipped</span>':!r.fam?'<span class="muted">—</span>':(r.covers.map(x=>`<span class="pill ${x.wasUnpaid?'yellow':''}" title="${x.wasUnpaid?(x.full?'unpaid now — will be marked paid':'unpaid — this covers only part of it'):''}">${escapeHtml(bankCoverLabel(x))} · ${money(x.amt)}</span>`).join(' ')||'<span class="muted">nothing to link</span>')
+          +(r.fam&&!r.skip&&r.left>0.009?`<div class="clienttag" style="color:var(--red)">${money(r.left)} not linked to a session</div>`:'')}</td>
+        <td><input type="checkbox" style="width:auto" ${r.skip?'checked':''} onchange="__bankImp.rows[${i}].skip=this.checked;bankRematch();renderBankImport()"></td></tr>`).join('')
+        ||'<tr><td colspan="6"><div class="empty">Every payment in this file is already imported.</div></td></tr>'}
+    </tbody></table></div>
+    <p class="clienttag">Yellow = a session still unpaid in the app; saving marks it paid by Zelle. Any link can be changed later from the player's 🏦 Bank payments.</p>`,
+    `<button class="btn ghost" onclick="closeModal()">Cancel</button>${live.length?`<button class="btn" onclick="saveBankImport()">Save ${live.length} payment${live.length===1?'':'s'}</button>`:''}`,{full:true});
+}
+function saveBankImport(){
+  const st=window.__bankImp; if(!st||bankColMissing())return;
+  const changedC=new Set(), changedS=new Set(), changedR=new Set();
+  const skip=new Set(JSON.parse(localStorage.getItem('rx_bank_skip')||'[]'));
+  // "Not training" is remembered per payment (its confirmation number): one sender can send both
+  // training money and family money, so skipping a whole sender would lose real payments
+  st.rows.forEach(r=>{ if(r.skip&&r.conf)skip.add(r.conf); });
+  localStorage.setItem('rx_bank_skip',JSON.stringify([...skip]));
+  let n=0;
+  st.rows.filter(r=>!r.skip&&r.fam).forEach(r=>{
+    const base=custById(r.fam); if(!base)return;
+    // remember an unmatched sender on the player so the next statement matches by itself
+    if(!familyOfSender(r.sender).some(c=>c.id===base.id)){ base.guardians=(base.guardians||[]).concat([{rel:'Pays by Zelle',name:r.sender,email:'',phone:''}]); changedC.add(base.id); }
+    const pay={id:uid(),date:r.date,amount:r.amount,sender:r.sender,memo:r.memo,conf:r.conf,covers:r.covers.map(x=>({k:x.k,id:x.id,cid:x.cid,amt:x.amt}))};
+    const owners=new Set(pay.covers.map(x=>x.cid)); if(!owners.size)owners.add(base.id);
+    owners.forEach(cid=>{const c=custById(cid); if(!c)return; c.bankPayments=bankPays(c).concat([pay]); changedC.add(cid);});
+    // what was still unpaid is paid now — by this Zelle
+    r.covers.filter(x=>x.wasUnpaid&&x.full).forEach(x=>{
+      if(x.k==='s'){const s=(DB.sessions||[]).find(y=>y.id===x.id); if(s){setCustPay(s,x.cid,true,'zelle');changedS.add(s.id);}}
+      if(x.k==='e'){const rg=(DB.eventRegs||[]).find(y=>y.id===x.id); if(rg){rg.paid=true;rg.paidVia='zelle';changedR.add(rg.id);}}
+    });
+    n++;
+  });
+  save();
+  if(changedC.size)pushRows('customers',[...changedC].map(id=>custRow(custById(id))));
+  if(changedS.size)pushRows('sessions',[...changedS].map(id=>sessRow((DB.sessions||[]).find(s=>s.id===id))));
+  if(changedR.size)pushRows('event_regs',[...changedR].map(id=>eventRegRow((DB.eventRegs||[]).find(r=>r.id===id))));
+  logAct('bank_import','Bank statement: '+n+' Zelle payment(s) linked'+(changedS.size+changedR.size?' · '+(changedS.size+changedR.size)+' marked paid':''));
+  window.__bankImp=null; closeModal(); flash('🏦 '+n+' bank payment'+(n===1?'':'s')+' saved'); if(typeof renderFinance==='function'&&TAB==='finance')renderFinance();
+}
+/* ---- a player's bank payments, with editable links ---- */
+function openBankPays(cid){
+  const c=custById(cid); if(!c)return;
+  const list=bankPays(c).slice().sort((a,b)=>b.date.localeCompare(a.date));
+  openModal('🏦 Bank payments — '+c.name,`
+    <p class="small" style="margin-top:0">${list.length} Zelle payment${list.length===1?'':'s'} · ${money(list.reduce((a,p)=>a+(p.covers||[]).filter(x=>x.cid===c.id).reduce((s,x)=>s+(Number(x.amt)||0),0),0))} for ${escapeHtml(c.name)}</p>
+    <div class="tblscroll"><table><thead><tr><th>Date</th><th>Sender · memo</th><th class="right">Amount</th><th>Paid for</th>${AUTH==='owner'?'<th></th>':''}</tr></thead><tbody>
+      ${list.map(p=>{const mine=(p.covers||[]).filter(x=>x.cid===c.id), used=(p.covers||[]).reduce((a,x)=>a+(Number(x.amt)||0),0);
+        return `<tr><td>${fmtDate(p.date)}</td><td><b>${escapeHtml(p.sender||'')}</b>${p.memo?`<div class="clienttag">“${escapeHtml(p.memo)}”</div>`:''}</td><td class="right">${money(p.amount)}</td>
+        <td>${mine.map(x=>`<span class="pill">${escapeHtml(bankCoverLabel(x))} · ${money(x.amt)}</span>`).join(' ')||'<span class="muted">—</span>'}${p.amount-used>0.009?`<div class="clienttag" style="color:var(--red)">${money(p.amount-used)} not linked</div>`:''}</td>
+        ${AUTH==='owner'?`<td><button class="iconbtn" onclick="openBankPay('${cid}','${p.id}')">Edit</button></td>`:''}</tr>`;}).join('')
+        ||'<tr><td colspan="5"><div class="empty">No bank payments yet. Import a statement from Finance → 🏦 Import bank statement.</div></td></tr>'}
+    </tbody></table></div>`,
+    `<button class="btn ghost" onclick="viewCustomer('${cid}')">Back</button><button class="btn" onclick="closeModal()">Close</button>`,{full:true});
+}
+function openBankPay(cid,pid){
+  const c=custById(cid), p=c&&bankPays(c).find(x=>x.id===pid); if(!p)return;
+  const kids=(DB.customers||[]).filter(x=>x.id===c.id||payerNamesOf(x).some(n=>payerNamesOf(c).some(m=>namesMatch(n,m))));
+  const key=x=>x.k+':'+x.id+':'+x.cid, mine=new Set((p.covers||[]).map(key));
+  const taken=bankTakenSet(); mine.forEach(k=>taken.delete(k));
+  const pd=new Date(p.date+'T12:00:00').getTime()/864e5;
+  const cands=bankCandidates(kids).filter(x=>x.date&&Math.abs(new Date(x.date+'T12:00:00').getTime()/864e5-pd)<=120&&(x.amt-(taken.get(key(x))||0))>0.009);
+  window.__bankEdit={cid,pid,cands};
+  openModal('🏦 '+fmtDate(p.date)+' · '+money(p.amount)+' from '+escapeHtml(p.sender||''),`
+    ${p.memo?`<p class="small" style="margin-top:0">Memo: “${escapeHtml(p.memo)}”</p>`:''}
+    <p class="clienttag">Tick what this payment paid for. Items already linked to another payment are not listed.</p>
+    <div style="max-height:52vh;overflow-y:auto">${cands.slice().reverse().map((x,i)=>`<label class="f" style="display:flex;gap:8px;align-items:center;margin:4px 0">
+      <input type="checkbox" class="bkx" data-i="${cands.length-1-i}" style="width:auto" ${mine.has(key(x))?'checked':''}> ${fmtDate(x.date)} · ${escapeHtml(x.label)} · ${money(x.amt)}${x.paid?'':' <span class="pill yellow">unpaid</span>'}</label>`).join('')||'<div class="empty">Nothing near this date.</div>'}</div>`,
+    `<button class="btn danger" onclick="delBankPay('${cid}','${pid}')">Delete</button><button class="btn ghost" onclick="openBankPays('${cid}')">Cancel</button><button class="btn" onclick="saveBankPay()">Save</button>`);
+}
+function bankPayEverywhere(pid,fn){ const touched=[]; (DB.customers||[]).forEach(c=>{const i=bankPays(c).findIndex(x=>x.id===pid); if(i>=0){fn(c,i);touched.push(c.id);}}); return touched; }
+function saveBankPay(){
+  const st=window.__bankEdit; if(!st||bankColMissing())return;
+  const c=custById(st.cid), p=bankPays(c).find(x=>x.id===st.pid); if(!p)return;
+  let left=p.amount; const covers=[];
+  [...document.querySelectorAll('.bkx')].filter(b=>b.checked).map(b=>st.cands[+b.dataset.i]).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time))
+    .forEach(x=>{const amt=Math.round(Math.min(x.amt,Math.max(0,left))*100)/100; covers.push({k:x.k,id:x.id,cid:x.cid,amt}); left-=amt;});
+  const next={...p,covers}, owners=new Set(covers.map(x=>x.cid)); owners.add(st.cid);
+  const touched=new Set(bankPayEverywhere(p.id,(cc,i)=>{cc.bankPayments=bankPays(cc).filter(x=>x.id!==p.id);}));
+  owners.forEach(id=>{const cc=custById(id); if(cc){cc.bankPayments=bankPays(cc).concat([next]);touched.add(id);}});
+  save(); pushRows('customers',[...touched].map(id=>custRow(custById(id))));
+  flash('Bank payment links saved'); openBankPays(st.cid);
+}
+function delBankPay(cid,pid){
+  if(!confirm('Remove this bank payment record? Sessions it covered stay paid; only the bank link goes.'))return;
+  const touched=bankPayEverywhere(pid,(cc)=>{cc.bankPayments=bankPays(cc).filter(x=>x.id!==pid);});
+  save(); pushRows('customers',touched.map(id=>custRow(custById(id))));
+  flash('Bank payment removed'); openBankPays(cid);
 }
 /* The money panel at the top of a client's profile: what they owe (with Remind), what is on their
    account, credits left and what they have paid in. The history itself opens from a button. */
@@ -11098,7 +11378,8 @@ function custMoneyHtml(c){
   return `<div class="panel" style="background:var(--panel2);margin:0 0 14px">
     <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:8px"><b>💰 Credit &amp; payments</b>
       <div class="actions">${owed>0?`<button class="btn sm" style="background:var(--red);border-color:var(--red)" onclick="openRemind('${c.id}')">🔔 Remind · ${money(owed)}</button>`:''}
-        <button class="btn sm ghost" onclick="openPayHistory('${c.id}')">📜 Payment history${hist.length?' ('+hist.length+')':''}</button></div></div>
+        <button class="btn sm ghost" onclick="openPayHistory('${c.id}')">📜 Payment history${hist.length?' ('+hist.length+')':''}</button>
+        <button class="btn sm ghost" onclick="openBankPays('${c.id}')">🏦 Bank payments${bankPays(c).length?' ('+bankPays(c).length+')':''}</button></div></div>
     <div style="display:flex;flex-wrap:wrap;gap:8px">
       ${tile('Owes',money(owed),owed>0?due.length+' unpaid item'+(due.length>1?'s':''):'nothing outstanding',owed>0?'var(--red)':'var(--a6)')}
       ${tile('On account',money(accountLeft(c)),accountLeft(c)>0?'spends on any session or event':'')}
@@ -11119,11 +11400,12 @@ function openPayHistory(cid,filter){
         <div>Paid <b style="color:var(--a6)">${money(st.paid)}</b></div><div>Still owed <b style="color:${st.owed>0?'var(--red)':'var(--a6)'}">${money(st.owed)}</b></div>
         <div>💳 On account <b>${money(accountLeft(c))}</b></div></div>
       <div class="actions" style="margin-bottom:8px">${chip('statement','📄 Statement (every session)')}${chip('all','In / Out')}${chip('in','⬇ In — what they paid')}${chip('out','⬆ Out — sessions used')}</div>
-      <div class="tblscroll"><table><thead><tr><th>Date</th><th>Training</th><th>Coach</th><th class="right">Amount</th><th>Paid?</th><th class="right">Owed so far</th></tr></thead><tbody>
+      <div class="tblscroll"><table><thead><tr><th>Date</th><th>Training</th><th>Coach</th><th class="right">Amount</th><th>Paid?</th><th>🏦 Bank payment</th><th class="right">Owed so far</th></tr></thead><tbody>
         ${st.rows.map(x=>`<tr${x.paid?'':' style="background:rgba(196,31,49,.06)"'}><td>${x.time?fmtDT(x.date,x.time):fmtDate(x.date)}</td><td>${escapeHtml(x.item)}</td><td>${escapeHtml(x.coach)}</td>
           <td class="right">${money(x.amt)}</td><td>${x.paid?`<span class="pill green">${escapeHtml(x.how)}</span>`:'<span class="pill red">UNPAID</span>'}</td>
-          <td class="right" style="${x.owedSoFar>0?'font-weight:800;color:var(--red)':''}">${money(x.owedSoFar)}</td></tr>`).join('')||'<tr><td colspan="6"><div class="empty">No sessions yet.</div></td></tr>'}
-        <tr><td colspan="3"><b>Total</b></td><td class="right"><b>${money(st.total)}</b></td><td><b>Paid ${money(st.paid)}</b></td><td class="right"><b style="color:${st.owed>0?'var(--red)':'var(--a6)'}">${money(st.owed)}</b></td></tr>
+          <td class="clienttag">${x.bank?escapeHtml(x.bank):(x.paid&&/^Paid/.test(x.how)?'<span class="muted">—</span>':'')}</td>
+          <td class="right" style="${x.owedSoFar>0?'font-weight:800;color:var(--red)':''}">${money(x.owedSoFar)}</td></tr>`).join('')||'<tr><td colspan="7"><div class="empty">No sessions yet.</div></td></tr>'}
+        <tr><td colspan="3"><b>Total</b></td><td class="right"><b>${money(st.total)}</b></td><td><b>Paid ${money(st.paid)}</b></td><td></td><td class="right"><b style="color:${st.owed>0?'var(--red)':'var(--a6)'}">${money(st.owed)}</b></td></tr>
       </tbody></table></div>
       <p class="clienttag" style="margin-top:8px">Every completed session and past event, oldest first. <b>Owed so far</b> adds up the unpaid ones as it goes, so the last line is what they owe today. Sessions not yet held are not counted.</p>`,
       `${st.owed>0?`<button class="btn ghost" onclick="openRemind('${cid}')">🔔 Remind</button>`:''}<button class="btn ghost" onclick="viewCustomer('${cid}')">Back</button><button class="btn" onclick="closeModal()">Close</button>`,{full:true});
@@ -11195,10 +11477,10 @@ function remindPayLine(){
 /* The statement section of a reminder: a summary line and every session in the period, paid or
    not, with the running total owed — so the family can see exactly which sessions make up the
    amount. */
-const STMT_HEAD=['Date','Training','Amount','Paid?','Owed so far'];
+const STMT_HEAD=['Date','Training','Amount','Paid?','Bank payment (date · amount · Zelle memo)','Owed so far'];
 function stmtRows(st){
   const cell=v=>String(v==null?'':v).replace(/\|/g,'/').replace(/\s+/g,' ').trim();
-  return st.rows.map(x=>[x.time?fmtDT(x.date,x.time):fmtDate(x.date),x.item+' · '+x.coach,money(x.amt),x.paid?x.how:'UNPAID',money(x.owedSoFar)].map(cell));
+  return st.rows.map(x=>[x.time?fmtDT(x.date,x.time):fmtDate(x.date),x.item+' · '+x.coach,money(x.amt),x.paid?x.how:'UNPAID',x.bank||(x.paid?'':'No payment found'),money(x.owedSoFar)].map(cell));
 }
 function stmtSummary(st){
   return 'Since '+fmtDate(st.from)+': '+st.count+' sessions & events, '+money(st.total)+' in total — '+money(st.paid)+' paid, '+money(st.owed)+' still owed.';
@@ -11219,7 +11501,7 @@ function remindHtml(c,items,note,st){
   const stmt=st&&st.rows.length?`<p style="margin-top:18px"><b>Your full statement.</b> ${escapeHtml(stmtSummary(st))}</p>
     <table style="border-collapse:collapse;border:1px solid #dde9cf;min-width:420px">
       <tr style="background:#edf6e2">${STMT_HEAD.map(h=>`<th style="${td}">${h}</th>`).join('')}</tr>
-      ${stmtRows(st).map((r,i)=>`<tr${st.rows[i].paid?'':' style="background:#fdecee"'}>${r.map((v,j)=>`<td style="${td}${j===2||j===4?';text-align:right':''}">${escapeHtml(v)}</td>`).join('')}</tr>`).join('')}
+      ${stmtRows(st).map((r,i)=>`<tr${st.rows[i].paid?'':' style="background:#fdecee"'}>${r.map((v,j)=>`<td style="${td}${j===2||j===5?';text-align:right':''}${j===4?';font-size:12px;color:#555':''}">${escapeHtml(v)}</td>`).join('')}</tr>`).join('')}
     </table>`:'';
   return `<div style="font-family:Arial,sans-serif;color:#131a10;font-size:14px">
     <p>Hi ${escapeHtml(firstName(c.parent||c.name))},</p>
@@ -12757,8 +13039,9 @@ function renderMoney(){
       const statusCell=custSettled(s,targetId)
         ?'<span class="pill green">'+(p.paidVia==='package'?t('Prepaid'):(t('Paid')+(p.paidVia?' · '+p.paidVia:'')))+'</span>'
         :'<span class="pill red">'+t('Unpaid')+'</span>';
+      const bk=bankText(bankFor(custById(targetId),'s',s.id));
       rows.push({k:(s.date||'')+(s.time||''),html:`<tr><td>${fmtDT(s.date,s.time)}</td>
-        <td>${typeShort(s.type)} · ${escapeHtml(coachName(s.coachId))}</td><td>${statusCell}</td>
+        <td>${typeShort(s.type)} · ${escapeHtml(coachName(s.coachId))}</td><td>${statusCell}${bk?`<div class="clienttag">🏦 ${escapeHtml(bk)}</div>`:''}</td>
         <td>${creditUseHtml(s,targetId)||'<span class="muted">—</span>'}</td>
         <td class="right">${shareLabel(s)}</td></tr>`});
     });
@@ -12767,11 +13050,12 @@ function renderMoney(){
       const statusCell=!ev.price ? '<span class="pill green">'+t('Free')+'</span>'
         : r.paid ? '<span class="pill green">'+(r.paidVia==='package'?t('Prepaid'):t('Paid'))+'</span>'
                  : '<span class="pill red">'+t('Unpaid')+'</span>';
+      const bke=bankText(bankFor(custById(targetId),'e',r.id));
       const cu=(r.paidVia==='package')?eventRegCreditUse(r):null;
       rows.push({k:(ev.date||'9999')+(ev.time||''),html:`<tr><td>${eventWhen(ev)}</td>
         <td>🎉 ${escapeHtml(mlText(ev.title))}${eventCoachNames(ev)?' · '+escapeHtml(eventCoachNames(ev)):''}
           <div class="clienttag">${t('Event')}${r.status==='pending'?' · '+t('⏳ Pending approval'):''}</div></td>
-        <td>${statusCell}</td>
+        <td>${statusCell}${bke?`<div class="clienttag">🏦 ${escapeHtml(bke)}</div>`:''}</td>
         <td>${cu?(cu.account
               ? `<span class="credit" title="${attrEsc(t('Paid from money on account'))}">${escapeHtml(t('Account'))} · ${money(cu.amount)}</span>`
               : cu.over
@@ -16120,7 +16404,7 @@ function renderFinance(){
     <div class="twocol" style="margin-top:16px">
       <div class="panel" style="padding:6px 14px;overflow-x:auto">
         <div class="row" style="justify-content:space-between;align-items:center;padding:12px 6px 0">
-          <h3 style="margin:0">Cash &amp; other income <span class="pill green">${money(cashTotal)}</span></h3><button class="btn sm" onclick="openCashEntry()">+ Add cash</button></div>
+          <h3 style="margin:0">Cash &amp; other income <span class="pill green">${money(cashTotal)}</span></h3><div class="actions"><button class="btn sm ghost" onclick="openBankImport()" title="Match Zelle payments from a bank statement CSV to sessions">🏦 Import bank statement</button><button class="btn sm" onclick="openCashEntry()">+ Add cash</button></div></div>
         <table><thead><tr><th>Date</th><th>Coach</th><th>Source</th><th>Note</th><th class="right">Amount</th><th></th></tr></thead><tbody>${cashRows}</tbody></table>
         <div class="clienttag" style="padding:6px">Session payments edit via their session; manual cash is editable here.</div>
       </div>
