@@ -263,9 +263,35 @@
      the max-content + horizontal scroller layout above; frozen columns have nothing to freeze
      against now and simply sit in place. */
   .tblscroll{overflow-x:hidden;overflow-y:auto;background-image:none}
-  .tblscroll>table{min-width:0;width:100%;max-width:100%;table-layout:auto}
-  .tblscroll>table td,.tblscroll>table th{max-width:none;white-space:normal!important;overflow-wrap:anywhere;word-break:normal}
-  .tblscroll>table .pill,.tblscroll>table .credit,.tblscroll>table .badge{white-space:normal;overflow-wrap:anywhere}
+  /* 6.45: a table is as wide as its content needs (never wider than its panel). Stretching every
+     table to 100% handed the spare width to the text column — a "Package" column half a screen wide
+     with its Edit button stranded at the far edge. */
+  .tblscroll>table{min-width:0;width:auto;max-width:100%;table-layout:auto}
+  .tblscroll>table td,.tblscroll>table th{max-width:40ch;white-space:normal!important;overflow-wrap:break-word;word-break:normal}
+  /* short columns (dates, money, counts, chips, buttons — tagged by enhanceTable) never wrap */
+  .tblscroll>table .tc-fit{white-space:nowrap!important;width:1%}
+  .tblscroll>table td.tc-fit .actions{flex-wrap:nowrap!important}
+  /* headings may wrap ("Next / session") — a heading should never be what makes a column wide */
+  .tblscroll>table th.tc-fit{white-space:normal!important}
+  /* very wide tables (12+ columns, e.g. Customers) run a little more compact so they fit */
+  .tblscroll>table.tbl-wide td,.tblscroll>table.tbl-wide th{font-size:12px;padding-left:6px;padding-right:6px}
+  .tblscroll>table.tbl-wide th{font-size:10.5px;letter-spacing:.2px}
+  .tblscroll>table.tbl-wide td:first-child{white-space:normal!important}
+  /* a big button group (4+) wraps into a neat block instead of one very long line */
+  .tblscroll>table td.tc-fit:has(.actions > :nth-child(4)){white-space:normal!important;width:auto;min-width:150px;max-width:200px}
+  .tblscroll>table td.tc-fit:has(.actions > :nth-child(4)) .actions{flex-wrap:wrap!important;gap:4px}
+  /* Two tables side by side leave each about 480px — not enough for six columns, so names broke over
+     two lines. Below 1500px wide, a pair of tables stacks: each gets the full row. Chart pairs stay
+     side by side. */
+  @media(max-width:1500px){.twocol:has(.tblscroll){grid-template-columns:1fr}}
+  /* names and text wrap between words, never mid-word, and never squeeze below a readable width */
+  .tblscroll>table td:not(.tc-fit),.tblscroll>table th:not(.tc-fit){min-width:9ch}
+  .tblscroll>table td,.tblscroll>table th{padding-left:9px;padding-right:9px}
+  .tblscroll>table .pill,.tblscroll>table .badge{white-space:nowrap}
+  /* credit badges carry a pool name ("Group & weekend classes 1/1 used") — let them wrap as a block */
+  .tblscroll>table .credit{white-space:normal;display:inline-block;max-width:17ch;line-height:1.25;vertical-align:top;margin:1px 0}
+  /* long text (emails, notes) may break anywhere rather than widen its column */
+  .tblscroll>table td:not(.tc-fit){overflow-wrap:anywhere}
   .tblscroll>table td.right,.tblscroll>table td .right{white-space:nowrap}
   .tblscroll .actions{flex-wrap:wrap!important}
   .tblscroll .frz,.tblscroll .frz-edge{position:static;box-shadow:none}
@@ -6797,7 +6823,30 @@ function enhanceTable(t){
   const st=TBL_STATE[key]||{};
   /* column names on every body cell, for the phone card layout */
   const labs=heads.map(h=>{const c=h.cloneNode(true);c.querySelectorAll('.colgrip,.srtind').forEach(x=>x.remove());return c.textContent.replace(/[↑↓▲▼]/g,'').trim();});
-  [...t.tBodies[0].rows].forEach(r=>{ if(r.cells.length===heads.length)[...r.cells].forEach((c,i)=>{ if(c.dataset.label!==labs[i])c.dataset.label=labs[i]; }); });
+  const bodyRows=[...t.tBodies[0].rows].filter(r=>r.cells.length===heads.length);
+  bodyRows.forEach(r=>[...r.cells].forEach((c,i)=>{ if(c.dataset.label!==labs[i])c.dataset.label=labs[i]; }));
+  /* A column is "short" when every cell's longest line is brief (a date, an amount, a count, a chip)
+     or the cell holds only buttons. Short columns keep to one line and take only the width they
+     need; the long-text columns share what is left and wrap. */
+  t.classList.toggle('tbl-wide',heads.length>=12);
+  const textOutsideButtons=c=>{const k=c.cloneNode(true);k.querySelectorAll('button,a.btn,.iconbtn').forEach(b=>b.remove());return (k.textContent||'').trim();};
+  heads.forEach((h,i)=>{
+    const cells=bodyRows.map(r=>r.cells[i]);
+    if(!cells.length){h.classList.remove('tc-fit');return;}
+    // a buttons-only column (Edit / View / Remind…) always fits
+    const buttonsOnly=cells.every(c=>c.querySelector('button,a.btn,.iconbtn')?!textOutsideButtons(c):!(c.textContent||'').trim());
+    /* one-line values: a date, an amount, a count, a short single token, or a lone status chip.
+       Names and notes are NOT forced onto one line — they wrap at spaces when space is tight. */
+    const oneLine=s=>{s=s.trim(); if(!s||s==='—')return true;
+      return /^[−\-+]?\s*\$?\s*[\d,.]+(\.\d+)?\s*%?$/.test(s)          // money / numbers
+        || parseDateVal(s)!=null                                       // dates
+        || (!/\s/.test(s)&&s.length<=12)                              // one short word
+        || /^\d+\s*(\/\s*\d+)?\s*\w{0,10}$/.test(s);};                 // "3 / 10", "4 done"
+    const valueOnly=cells.every(c=>{const first=((c.innerText||c.textContent||'').split('\n')[0]||'');
+      return oneLine(first)||(c.querySelector('.pill,.badge,.credit')&&first.trim().length<=18);});
+    const fit=buttonsOnly||valueOnly;
+    [h,...cells].forEach(c=>c.classList.toggle('tc-fit',fit));
+  });
   if(st.w&&innerWidth>700)Object.keys(st.w).forEach(i=>setColWidth(t,+i,st.w[i]));
   if(t.dataset.enh)return; t.dataset.enh='1';
   if(appSorted)return;
@@ -6918,6 +6967,12 @@ $('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal();}
    ============================================================================ */
 const BUILD='2026-12-26 10:00 UTC';
 const CHANGELOG=[
+ {v:'6.45', d:'2026-12-26', t:'Tidier tables', items:[
+   'Tables take only the width their content needs, so a short table no longer stretches one text column across the panel with its Edit button stranded at the far edge (e.g. Package revenue).',
+   'Dates, amounts, counts, status chips and buttons stay on one line; names and notes wrap between words. Long button groups wrap into a neat block.',
+   'Below 1500px wide, two tables that sat side by side each get a full row, so nothing is squeezed. Chart pairs stay side by side.',
+   'Customers table: related details share a cell (contact · town · WeChat; sessions done · booked · cancels; joined · last seen), 16 columns down to 11, so it fits a laptop screen.'
+ ]},
  {v:'6.44', d:'2026-12-26', t:'No sideways scrolling on any page', items:[
    'Every table now fits its panel on every page: columns share the width, text wraps inside its cell and button groups wrap onto a second line. Tables still scroll up and down with the header row on top. No left-right scrollbars anywhere.',
    'On a phone each table row shows as a card: column name on the left, value on the right, so a 16-column table stays readable without scrolling sideways.'
@@ -10769,16 +10824,13 @@ const CUST_COLS=[
   {id:'age',label:'Age',num:true,get:c=>(c.age!=null&&c.age!==''&&!isNaN(c.age))?Number(c.age):-1},
   {id:'parent',label:'Parent / guardian',get:c=>c.parent||''},
   {id:'waiver',label:'Waiver',num:true,get:c=>custWaiverOK(c)?2:(custWaiver(c)?1:0)},
-  {id:'contact',label:'Contact',get:c=>c.email||c.phone||''},
-  {id:'town',label:'Town',get:c=>c.town||''},
-  {id:'wechat',label:'WeChat',get:c=>c.wechat||''},
+  /* 6.45: related columns share a cell (contact + town + WeChat; done + booked + cancels; joined +
+     last seen) so the table fits a laptop screen without sideways scrolling. */
+  {id:'contact',label:'Contact · town · WeChat',get:c=>c.email||c.phone||''},
   {id:'coaches',label:'Coaches',get:c=>[...new Set(DB.sessions.filter(s=>s.customerIds.includes(c.id)).map(s=>coachName(s.coachId)))].join(', ')},
-  {id:'completed',label:'Completed',num:true,get:c=>completedCount(c)},
-  {id:'booked',label:'Booked',num:true,get:c=>bookedCount(c)},
-  {id:'cancels',label:'Cancels',num:true,get:c=>clientCancelCount(c)},
+  {id:'completed',label:'Sessions',num:true,get:c=>completedCount(c)},
   {id:'credits',label:'Credits (used/total)',num:true,get:c=>TYPE_ORDER.reduce((a,ty)=>a+totalFor(c,ty),0)},
-  {id:'joined',label:'Joined',get:c=>c.created||''},
-  {id:'seen',label:'Last seen',get:c=>lastLoginOf(c)||''},
+  {id:'joined',label:'Joined · last seen',get:c=>c.created||''},
   {id:'next',label:'Next session',get:c=>{const n=sortSessions(DB.sessions.filter(s=>s.customerIds.includes(c.id)&&s.date>=todayISO()&&s.status==='scheduled'))[0];return n?(n.date+n.time):'';}}
 ];
 const COACH_COLS=[
@@ -10826,16 +10878,13 @@ function renderCustomers(){
         if(custWaiverOK(c))return `<span class="pill green" title="${attrEsc((w.by||'')+' · '+waiverWhenText(w))}">✓ v${w.version}</span>`;
         if(w)return `<span class="pill yellow" title="Signed v${w.version} — the waiver has changed since">out of date</span>`;
         return '<span class="pill red">not signed</span>';})()}</td>
-      <td>${c.phone||''}<div class="clienttag">${c.email||''}</div></td>
-      <td>${c.town||'<span class="muted">—</span>'}</td>
-      <td>${c.wechat||'<span class="muted">—</span>'}<div class="clienttag">${c.inGroup?'<span style="color:var(--green)">✓ in group</span>':'not in group'}</div></td>
+      <td>${c.phone?escapeHtml(c.phone):''}${c.email?`<div class="clienttag">${escapeHtml(c.email)}</div>`:''}
+        <div class="clienttag">${c.town?'📍 '+escapeHtml(c.town):''}${c.town&&(c.wechat||c.inGroup)?' · ':''}${c.wechat?'WeChat '+escapeHtml(c.wechat):''}${c.inGroup?' <span style="color:var(--green)">✓ in group</span>':''}</div>
+        ${!c.phone&&!c.email&&!c.town&&!c.wechat?'<span class="muted">—</span>':''}</td>
       <td>${[...new Set(DB.sessions.filter(s=>s.customerIds.includes(c.id)).map(s=>coachName(s.coachId)))].join(', ')||'<span class="muted">—</span>'}</td>
-      <td>${completedCount(c)}<div class="clienttag">completed</div></td>
-      <td>${bookedCount(c)}<div class="clienttag">upcoming</div></td>
-      <td>${cancelBadge(clientCancelCount(c))}<div class="clienttag">cancels</div></td>
+      <td><b>${completedCount(c)}</b> <span class="clienttag">done</span><div class="clienttag">${bookedCount(c)} booked</div><div class="clienttag">${clientCancelCount(c)?cancelBadge(clientCancelCount(c))+' cancels':'0 cancels'}</div></td>
       <td>${creditBadge(c)}</td>
-      <td>${c.created?fmtDate(c.created):'<span class="muted">—</span>'}</td>
-      <td>${lastSeenHtml(c)}</td>
+      <td>${c.created?fmtDate(c.created):'<span class="muted">—</span>'}<div class="clienttag">seen ${lastSeenHtml(c)}</div></td>
       <td>${next?fmtDT(next.date,next.time):'<span class="muted">—</span>'}</td></tr>`;
   }).join('');
 
