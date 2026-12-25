@@ -1483,6 +1483,7 @@ const ZH={
   'Total paid':'累计付款','By period':'按周期','All payments':'全部付款','Detail':'明细','Amount':'金额',
   'Week':'周','Month':'月','Quarter':'季度','Year':'年',
   'payment(s) all-time':'笔付款（累计）',
+  'Sessions completed':'已完成课程','sessions & events':'课程和活动','Paid':'已付','paid session(s)':'节已付款','You owe':'待付款','unpaid session(s)':'节未付款','See what it is for ↓':'查看明细 ↓','nothing outstanding':'没有欠款','Money paid in':'付款总额','What you owe':'待付款明细','These completed sessions and events have no payment recorded yet. Once paid, they move to Paid.':'以下已完成的课程和活动尚未记录付款。付款后会自动移到“已付”。','Training':'训练','Where':'地点','Total':'合计','Pay by Zelle to RX.TRAINING at':'请通过 Zelle 付款至 RX.TRAINING：','Please contact RX.TRAINING to pay.':'请联系 RX.TRAINING 付款。','Owed':'待付','owed':'待付',
   'All times are Boston (ET).':'所有时间为波士顿时间（ET）。',
   '🎉 Events':'🎉 活动',
   // signup
@@ -1700,6 +1701,7 @@ const KO={
   'Total paid':'총 결제액','By period':'기간별','All payments':'전체 결제','Detail':'상세','Amount':'금액',
   'Week':'주','Month':'월','Quarter':'분기','Year':'년',
   'payment(s) all-time':'건 (누적)',
+  'Sessions completed':'완료한 세션','sessions & events':'세션 및 이벤트','Paid':'결제 완료','paid session(s)':'건 결제 완료','You owe':'미결제 금액','unpaid session(s)':'건 미결제','See what it is for ↓':'내역 보기 ↓','nothing outstanding':'미결제 없음','Money paid in':'입금 총액','What you owe':'미결제 내역','These completed sessions and events have no payment recorded yet. Once paid, they move to Paid.':'아래 완료된 세션과 이벤트는 아직 결제 기록이 없습니다. 결제하면 ‘결제 완료’로 옮겨집니다.','Training':'훈련','Where':'장소','Total':'합계','Pay by Zelle to RX.TRAINING at':'Zelle로 RX.TRAINING에 결제:','Please contact RX.TRAINING to pay.':'결제는 RX.TRAINING에 문의해 주세요.','Owed':'미결제','owed':'미결제',
   'All times are Boston (ET).':'모든 시간은 보스턴 시간(ET)입니다.',
   '🎉 Events':'🎉 이벤트',
   'New here? Create an account':'신규 회원? 계정 만들기','Create your account':'계정 만들기','Apply':'신청','Back':'뒤로',
@@ -1915,6 +1917,7 @@ const JA={
   'Total paid':'支払い合計','By period':'期間別','All payments':'すべての支払い','Detail':'詳細','Amount':'金額',
   'Week':'週','Month':'月','Quarter':'四半期','Year':'年',
   'payment(s) all-time':'件（累計）',
+  'Sessions completed':'完了したセッション','sessions & events':'セッションとイベント','Paid':'支払い済み','paid session(s)':'件 支払い済み','You owe':'未払い','unpaid session(s)':'件 未払い','See what it is for ↓':'内訳を見る ↓','nothing outstanding':'未払いなし','Money paid in':'入金合計','What you owe':'未払いの内訳','These completed sessions and events have no payment recorded yet. Once paid, they move to Paid.':'以下の完了したセッションとイベントはまだ支払いが記録されていません。支払い後は「支払い済み」に移ります。','Training':'トレーニング','Where':'場所','Total':'合計','Pay by Zelle to RX.TRAINING at':'Zelle で RX.TRAINING へお支払い:','Please contact RX.TRAINING to pay.':'お支払いは RX.TRAINING までご連絡ください。','Owed':'未払い','owed':'未払い',
   'All times are Boston (ET).':'すべての時間はボストン時間（ET）です。',
   '🎉 Events':'🎉 イベント',
   'New here? Create an account':'新規の方？アカウント作成','Create your account':'アカウント作成','Apply':'申請する','Back':'戻る',
@@ -6870,8 +6873,13 @@ $('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal();}
    does, and several entries below exist because a bug was found in production. When you ship a
    change, add an entry here rather than relying on memory.
    ============================================================================ */
-const BUILD='2026-12-26 08:00 UTC';
+const BUILD='2026-12-26 10:00 UTC';
 const CHANGELOG=[
+ {v:'6.38', d:'2026-12-26', t:'Families see what they owe and why', items:[
+   '<b>My Payments opens with three answers</b>: <b>Sessions completed</b>, <b>Paid</b> (the value of completed sessions that are paid) and <b>You owe</b>. They are the same figures the owner sees on the statement. Tapping <b>You owe</b> jumps to the breakdown; the money paid in remains as a fourth card.',
+   '<b>What you owe</b>: a red-edged panel lists each completed session or event with no payment yet: when, training, coach, where and amount, then the total and how to pay (Zelle number).',
+   '<b>The charts show owed money too</b>: in Payments by period and Payments by type, each bar has a red part for what is still owed (“+ $70 owed”), dated by the session it is for, so the unpaid months and types stand out.',
+   'All new wording is translated into Chinese, Korean and Japanese.']},
  {v:'6.37', d:'2026-12-26', t:'Every table: sort, resize, newest first', items:[
    '<b>Click any column heading to sort by it</b>, and click again to reverse. ▼ / ▲ shows the current order. Dates, money and numbers sort as values, not text, and names ignore a leading emoji. Customers and Coaches keep the sorting they already had.',
    '<b>Drag the right edge of a heading to make a column wider or narrower.</b> Your sort and widths are remembered for the rest of the visit, even though tables redraw after every change.',
@@ -10864,13 +10872,13 @@ function custUnpaidItems(c){
     // nothing behind it, and the session pill already says Unpaid for it
     if(custSettled(s,c.id))return;
     const n=Math.max(1,(s.customerIds||[]).length), group=s.type!=='1on1'&&n>1;
-    out.push({kind:'session',id:s.id,date:s.date,time:s.time||'',what:typeDef(s.type).label+(group?' · '+n+' players':''),
+    out.push({kind:'session',id:s.id,type:typeShort(s.type),date:s.date,time:s.time||'',what:typeDef(s.type).label+(group?' · '+n+' players':''),
       coach:coachName(s.coachId),where:s.location||'',who:custNames(s.customerIds),amt:group?priceOf(s)/n:priceOf(s)});
   });
   (DB.eventRegs||[]).forEach(r=>{
     if(r.customerId!==c.id||r.paid||!isEventPlace(r))return;
     const ev=eventById(r.eventId); if(!ev||!ev.price||!ev.date||eventUpcoming(ev))return;
-    out.push({kind:'event',id:r.id,date:ev.date,time:ev.time||'',what:mlText(ev.title),
+    out.push({kind:'event',id:r.id,type:t('Event'),date:ev.date,time:ev.time||'',what:mlText(ev.title),
       coach:eventCoachIds(ev).map(coachName).join(', '),where:ev.location||'',who:c.name,amt:Number(ev.price)||0});
   });
   return out.sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));
@@ -12579,8 +12587,20 @@ function renderMoney(){
   // each chart is filtered by the OTHER one, so a selection narrows without hiding itself
   const buckets=bucketPayments(items.filter(inType),payRange);
   const typeRows=bucketTypes(items.filter(inPeriod));
-  const maxB=Math.max(1,...buckets.map(b=>b.total));
-  const maxT=Math.max(1,...typeRows.map(b=>b.total));
+  /* A family's charts show what is still OWED next to what was paid: a red part on the same bar,
+     dated by the session it is for, so "October" reads "$140 paid · $70 owed" and the unpaid
+     months stand out. A period or type with only owed money still gets its row. */
+  const owedAll=isCoach?[]:custUnpaidItems(custById(targetId)).map(x=>({date:x.date,amount:x.amt,type:x.type||'—'}));
+  owedAll.filter(inType).forEach(x=>{const {key,label}=periodKey(x.date,payRange);
+    let b=buckets.find(y=>y.key===key); if(!b){b={key,label,total:0,n:0};buckets.push(b);} b.owed=(b.owed||0)+x.amount; b.on=(b.on||0)+1;});
+  owedAll.filter(inPeriod).forEach(x=>{
+    let b=typeRows.find(y=>y.key===x.type); if(!b){b={key:x.type,label:x.type,total:0,n:0};typeRows.push(b);} b.owed=(b.owed||0)+x.amount; b.on=(b.on||0)+1;});
+  buckets.sort((a,b)=>b.key.localeCompare(a.key));
+  const maxB=Math.max(1,...buckets.map(b=>b.total+(b.owed||0)));
+  const maxT=Math.max(1,...typeRows.map(b=>b.total+(b.owed||0)));
+  const barHtml=(b,max)=>`<div class="bar" style="display:flex"><i style="width:${b.total/max*100}%"></i>${b.owed?`<i style="width:${b.owed/max*100}%;background:var(--red)" title="${attrEsc(t('Owed'))} ${money(b.owed)}"></i>`:''}</div>`;
+  const valHtml=b=>`<div class="val">${money(b.total)}${b.owed?`<div style="color:var(--red);font-size:11.5px">+ ${money(b.owed)} ${t('owed')}</div>`:`<div class="clienttag" style="text-align:right">${b.n}</div>`}</div>`;
+  const owedLegend=owedAll.length?`<div class="clienttag" style="margin-top:6px"><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:var(--accent);vertical-align:middle"></span> ${t('Paid')} &nbsp; <span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:var(--red);vertical-align:middle"></span> ${t('Owed')}</div>`:'';
   const title=isCoach?'My Earnings':t('My Payments');
   /* A coach's page used to headline "Total collected" — the gross taken from clients, which is
      not what they are paid. Somebody on a 15% split saw $35 for a session that earns them $29.75.
@@ -12591,12 +12611,10 @@ function renderMoney(){
   const myEventPay=isCoach?coachPayoutRows(targetId).filter(r=>r.kind==='evpay').reduce((a,r)=>a+r.amount,0):0;
   const bucketHtml=buckets.length?buckets.map(b=>`<div class="barrow" style="cursor:pointer${payPeriodFilter===b.key?';font-weight:800':''}" onclick="setPayPeriod('${b.key}')" title="${t('Tap to filter')}">
       <div class="lab" style="width:140px">${payPeriodFilter===b.key?'✓ ':''}${b.label}</div>
-      <div class="bar"><i style="width:${b.total/maxB*100}%"></i></div>
-      <div class="val">${money(b.total)}<div class="clienttag" style="text-align:right">${b.n}</div></div></div>`).join(''):'<div class="empty">—</div>';
+      ${barHtml(b,maxB)}${valHtml(b)}</div>`).join(''):'<div class="empty">—</div>';
   const typeHtml=typeRows.length?typeRows.map(b=>`<div class="barrow" style="cursor:pointer${payTypeFilter===b.key?';font-weight:800':''}" onclick="setPayType(${JSON.stringify(b.key).replace(/"/g,'&quot;')})" title="${t('Tap to filter')}">
       <div class="lab" style="width:140px">${payTypeFilter===b.key?'✓ ':''}${escapeHtml(b.label)}</div>
-      <div class="bar"><i style="width:${b.total/maxT*100}%"></i></div>
-      <div class="val">${money(b.total)}<div class="clienttag" style="text-align:right">${b.n}</div></div></div>`).join(''):'<div class="empty">—</div>';
+      ${barHtml(b,maxT)}${valHtml(b)}</div>`).join(''):'<div class="empty">—</div>';
   const detail=items.length?items.map(i=>`<tr><td>${fmtDate(i.date)}</td>${isCoach?'':`<td>${i.type?`<span class="pill">${escapeHtml(i.type)}</span>`:'<span class="muted">—</span>'}</td>`}<td>${escapeHtml(i.label)}</td><td class="right">${money(i.amount)}</td></tr>`).join(''):`<tr><td colspan="${isCoach?3:4}"><div class="empty">—</div></td></tr>`;
   /* One list of everything this family owes or has paid — sessions and event places together,
      in date order. Splitting them across two tables meant a parent had to add up two places to
@@ -12642,8 +12660,32 @@ function renderMoney(){
       <div class="stat"><div class="k">Earned</div><div class="v" style="color:var(--green)">${money(myPay)}</div><div class="d muted">${myEventPay>0?money(myEventPay)+' of it from events':'all completed work'}</div></div>
       <div class="stat"><div class="k">RX owes you</div><div class="v" style="color:${myOwed>0?'var(--red)':'var(--muted)'}">${money(myOwed)}</div><div class="d muted">not paid over yet</div></div>
       <div class="stat"><div class="k">Received</div><div class="v">${money(myPaid)}</div><div class="d muted">already paid to you</div></div>
-      `:`<div class="stat"><div class="k">${(payTypeFilter||payPeriodFilter)?t('Shown'):t('Total paid')}</div><div class="v">${money(total)}</div><div class="d muted">${shown.length} ${t('payment(s) all-time')}</div></div>`}
+      `:(()=>{
+        /* What a family asks first: how much training, how much of it is paid, and what is left —
+           the same figures the owner sees on their statement, so both sides read one number. */
+        const c=custById(targetId); if(!c)return '';
+        const st=custStatement(c), due=custUnpaidItems(c), owed=Math.round(due.reduce((a,x)=>a+x.amt,0)*100)/100;
+        const paidN=st.rows.filter(x=>x.paid).length;
+        return `<div class="stat"><div class="k">${t('Sessions completed')}</div><div class="v">${completedCount(c)}</div><div class="d muted">${t('sessions & events')}</div></div>
+        <div class="stat"><div class="k">${t('Paid')}</div><div class="v" style="color:var(--green)">${money(st.paid)}</div><div class="d muted">${paidN} ${t('paid session(s)')}</div></div>
+        <div class="stat"${owed>0?` style="cursor:pointer" onclick="(document.getElementById('oweBox')||{}).scrollIntoView&&document.getElementById('oweBox').scrollIntoView({behavior:'smooth',block:'start'})"`:''}>
+          <div class="k">${t('You owe')}</div><div class="v" style="color:${owed>0?'var(--red)':'var(--muted)'}">${money(owed)}</div>
+          <div class="d ${owed>0?'':'muted'}"${owed>0?' style="color:var(--red);font-weight:700"':''}>${owed>0?due.length+' '+t('unpaid session(s)')+' · '+t('See what it is for ↓'):t('nothing outstanding')}</div></div>
+        <div class="stat"><div class="k">${(payTypeFilter||payPeriodFilter)?t('Shown'):t('Money paid in')}</div><div class="v">${money(total)}</div><div class="d muted">${shown.length} ${t('payment(s) all-time')}</div></div>`;})()}
     </div>
+    ${(!isCoach)?(()=>{
+      /* Where the amount owed comes from: each completed session or event with no payment yet. */
+      const c=custById(targetId); if(!c)return '';
+      const due=custUnpaidItems(c); if(!due.length)return '';
+      const tot=due.reduce((a,x)=>a+x.amt,0), z=(DB.settings.zellePhone||'').trim();
+      return `<div class="panel" id="oweBox" style="margin-top:16px;border-left:5px solid var(--red)">
+        <h3 style="margin:0 0 6px">${t('What you owe')} · <span style="color:var(--red)">${money(tot)}</span></h3>
+        <div class="clienttag" style="margin-bottom:8px">${t('These completed sessions and events have no payment recorded yet. Once paid, they move to Paid.')}</div>
+        <table><thead><tr><th>${t('Date')}</th><th>${t('Training')}</th><th>${t('Coach')}</th><th>${t('Where')}</th><th class="right">${t('Amount')}</th></tr></thead><tbody>
+          ${due.map(x=>`<tr><td>${fmtDT(x.date,x.time)}</td><td>${escapeHtml(x.what)}</td><td>${escapeHtml(x.coach)}</td><td>${escapeHtml(x.where||'—')}</td><td class="right"><b>${money(x.amt)}</b></td></tr>`).join('')}
+          <tr><td colspan="4"><b>${t('Total')}</b></td><td class="right"><b style="color:var(--red)">${money(tot)}</b></td></tr></tbody></table>
+        <div class="small" style="margin-top:10px"><b>${z?t('Pay by Zelle to RX.TRAINING at')+' '+escapeHtml(z):t('Please contact RX.TRAINING to pay.')}</b></div>
+      </div>`;})():''}
     ${(payTypeFilter||payPeriodFilter)?`<div class="row" style="gap:8px;margin-top:14px;align-items:center">
       <span class="clienttag">${t('Showing')} <b style="color:var(--txt)">${money(total)}</b> ${t('of')} ${money(items.reduce((a,i)=>a+i.amount,0))}</span>
       ${payTypeFilter?`<span class="pill">${escapeHtml(payTypeFilter)} <a href="#" onclick="event.preventDefault();setPayType(${JSON.stringify(payTypeFilter).replace(/"/g,'&quot;')})">✕</a></span>`:''}
@@ -12678,11 +12720,11 @@ function renderMoney(){
           <h3 style="margin:0">${isCoach?'Earned by period':t('Payments by period')}</h3>
           <div class="seg" style="margin:0">${['week','month','quarter','year'].map(r=>`<button class="${payRange===r?'active':''}" onclick="setPayRange('${r}')">${t(r[0].toUpperCase()+r.slice(1))}</button>`).join('')}</div>
         </div>
-        ${bucketHtml}
+        ${bucketHtml}${owedLegend}
       </div>
       <div class="panel">
         <h3 style="margin:0 0 12px">${isCoach?'Earned by type':t('Payments by type')}</h3>
-        ${typeHtml}
+        ${typeHtml}${owedLegend}
         <div class="clienttag" style="margin-top:10px">${t('Tap either chart to filter the other.')}</div>
       </div>
     </div>
