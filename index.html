@@ -6977,6 +6977,10 @@ $('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal();}
    ============================================================================ */
 const BUILD='2026-12-26 10:00 UTC';
 const CHANGELOG=[
+ {v:'6.52', d:'2026-12-26', t:'Session counts on payment history', items:[
+   '<b>Payment history</b> (owner) opens with KPI cards: <b>Sessions done</b> (free events included), <b>Sessions paid</b> with the amount, <b>Still owed</b> and <b>On account</b>. The button\'s count now matches: Stephen shows <b>Payment history (43)</b>, and the In / Out view lists the free event at $0 too.',
+   'Coaches\' <b>My Earnings</b> adds <b>Sessions done</b> and <b>Sessions paid</b> cards. Families\' My Payments already shows Sessions completed, Paid and You owe on the same counts.'
+ ]},
  {v:'6.51', d:'2026-12-26', t:'Newest first everywhere', items:[
    'Owed and payment history read newest first in every view: the owner\'s statement and In / Out history, the family\'s What you owe and Paid for other players, and the tables in 🔔 Remind emails and messages. The running "Owed so far" / Balance at the top is today\'s figure. The coach\'s pay and payments lists were already newest first.'
  ]},
@@ -11070,7 +11074,9 @@ function custPayHistory(c){
   });
   (DB.eventRegs||[]).forEach(r=>{
     if(!isEventPlace(r))return;
-    const ev=eventById(r.eventId); if(!ev||!ev.price||!ev.date||eventUpcoming(ev))return;
+    const ev=eventById(r.eventId); if(!ev||!ev.date||eventUpcoming(ev)||ev.active===false)return;
+    // a free event is listed at $0 so the history counts every session, as the statement does
+    if(!Number(ev.price)){ if(r.customerId===c.id)out.push({date:ev.date,time:ev.time||'',item:mlText(ev.title),how:'Free',inAmt:0,outAmt:0}); return; }
     const amt=Number(ev.price)||0;
     /* An event place this client paid for on someone else's behalf. The account balance has always
        taken it off (paidForOthers); the ledger missed it, so the two disagreed by the place's price. */
@@ -11405,7 +11411,7 @@ function custMoneyHtml(c){
   return `<div class="panel" style="background:var(--panel2);margin:0 0 14px">
     <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:8px"><b>💰 Credit &amp; payments</b>
       <div class="actions">${owed>0?`<button class="btn sm" style="background:var(--red);border-color:var(--red)" onclick="openRemind('${c.id}')">🔔 Remind · ${money(owed)}</button>`:''}
-        <button class="btn sm ghost" onclick="openPayHistory('${c.id}')">📜 Payment history${hist.length?' ('+hist.length+')':''}</button>
+        <button class="btn sm ghost" onclick="openPayHistory('${c.id}')">📜 Payment history${(()=>{const n=custStatement(c).count;return n?' ('+n+')':'';})()}</button>
         <button class="btn sm ghost" onclick="openBankPays('${c.id}')">🏦 Bank payments${bankPays(c).length?' ('+bankPays(c).length+')':''}</button></div></div>
     <div style="display:flex;flex-wrap:wrap;gap:8px">
       ${tile('Owes',money(owed),owed>0?due.length+' unpaid item'+(due.length>1?'s':''):'nothing outstanding',owed>0?'var(--red)':'var(--a6)')}
@@ -11415,6 +11421,18 @@ function custMoneyHtml(c){
     </div>
   </div>`;
 }
+/* The KPI cards at the top of Payment history (owner and coach): sessions done (free ones included,
+   so it matches "Sessions completed"), sessions paid, what is still owed and what is on account. */
+function payHistoryCards(c){
+  const st=custStatement(c), free=st.rows.filter(x=>x.free).length, paidRows=st.rows.filter(x=>x.paid&&!x.free), due=st.rows.filter(x=>!x.paid);
+  const card=(k,v,d,col)=>`<div class="stat"><div class="k">${k}</div><div class="v"${col?` style="color:${col}"`:''}>${v}</div><div class="d muted">${d}</div></div>`;
+  return `<div class="stats" style="margin-bottom:10px">
+    ${card('Sessions done',st.count,'sessions &amp; events'+(free?' · '+free+' free':''))}
+    ${card('Sessions paid',paidRows.length,money(st.paid)+' paid','var(--green)')}
+    ${card('Still owed',money(st.owed),due.length?due.length+' unpaid session'+(due.length>1?'s':''):'nothing outstanding',st.owed>0?'var(--red)':'var(--muted)')}
+    ${card('On account',money(accountLeft(c)),'money left to spend')}
+  </div>`;
+}
 function openPayHistory(cid,filter){
   const c=custById(cid); if(!c)return;
   const f=filter||'statement';
@@ -11422,10 +11440,8 @@ function openPayHistory(cid,filter){
     const st=custStatement(c);
     const chip=(k,l)=>`<button class="btn sm ${f===k?'':'ghost'}" onclick="openPayHistory('${cid}','${k}')">${l}</button>`;
     openModal('📜 Payment history — '+c.name,`
-      <div style="display:flex;flex-wrap:wrap;gap:14px;margin-bottom:10px" class="small">
-        <div>${st.count} sessions &amp; events since ${st.from?fmtDate(st.from):'—'}</div><div>Total <b>${money(st.total)}</b></div>
-        <div>Paid <b style="color:var(--a6)">${money(st.paid)}</b></div><div>Still owed <b style="color:${st.owed>0?'var(--red)':'var(--a6)'}">${money(st.owed)}</b></div>
-        <div>💳 On account <b>${money(accountLeft(c))}</b></div></div>
+      ${payHistoryCards(c)}
+      <div class="clienttag" style="margin:-4px 0 10px">${st.count} sessions &amp; events since ${st.from?fmtDate(st.from):'—'} · ${money(st.total)} in total</div>
       <div class="actions" style="margin-bottom:8px">${chip('statement','📄 Statement (every session)')}${chip('all','In / Out')}${chip('in','⬇ In — what they paid')}${chip('out','⬆ Out — sessions used')}</div>
       <div class="tblscroll"><table><thead><tr><th>Date</th><th>Training</th><th>Coach</th><th class="right">Amount</th><th>Paid?</th><th>🏦 Bank payment</th><th class="right">Owed so far</th></tr></thead><tbody>
         ${stmtNewestFirst(st).map(x=>`<tr${x.paid?'':' style="background:rgba(196,31,49,.06)"'}><td>${x.time?fmtDT(x.date,x.time):fmtDate(x.date)}</td><td>${escapeHtml(x.item)}</td><td>${escapeHtml(x.coach)}</td>
@@ -11444,6 +11460,7 @@ function openPayHistory(cid,filter){
   const balTxt=v=>v>0?`<b style="color:var(--red)">${money(v)} owed</b>`:v<0?`<b style="color:var(--a6)">${money(-v)} prepaid</b>`:'<b>$0</b>';
   const chip=(k,l)=>`<button class="btn sm ${f===k?'':'ghost'}" onclick="openPayHistory('${cid}','${k}')">${l}</button>`;
   openModal('📜 Payment history — '+c.name,`
+    ${payHistoryCards(c)}
     <div style="display:flex;flex-wrap:wrap;gap:14px;margin-bottom:10px" class="small">
       <div>⬇ In — training received <b>${money(tin)}</b></div><div>⬆ Out — payments <b style="color:var(--a6)">${money(tout)}</b></div>
       <div>Balance ${balTxt(bal)}</div><div>💳 On account <b>${money(accountLeft(c))}</b></div></div>
@@ -13126,6 +13143,11 @@ function renderMoney(){
     <div class="sub">${isCoach?'What you have earned for completed sessions and events, and what RX still owes you.':t('All money you\'ve paid, grouped by period.')} <b style="color:var(--txt)">Boston (ET).</b></div>
     <div class="stats">
       ${isCoach?`
+      ${(()=>{ /* sessions done / paid, counted from the pay rows (one per completed session or event coached) */
+        const rows=coachPayoutRows(targetId).filter(r=>r.kind!=='gas'), al=usesTransfers(targetId)?coachAlloc(targetId):null;
+        const paidN=rows.filter(r=>payoutRowState(targetId,r,al)==='paid').length;
+        return `<div class="stat"><div class="k">Sessions done</div><div class="v">${rows.length}</div><div class="d muted">sessions &amp; events you coached</div></div>
+        <div class="stat"><div class="k">Sessions paid</div><div class="v" style="color:var(--green)">${paidN}</div><div class="d muted">${rows.length-paidN?(rows.length-paidN)+' awaiting payment':'all paid to you'}</div></div>`;})()}
       <div class="stat"><div class="k">Earned</div><div class="v" style="color:var(--green)">${money(myPay)}</div><div class="d muted">${myEventPay>0?money(myEventPay)+' of it from events':'all completed work'}</div></div>
       ${coachAheadTotal(targetId)>0
         ?`<div class="stat"><div class="k">Paid ahead</div><div class="v" style="color:var(--a6)">${money(coachAheadTotal(targetId))}</div><div class="d muted">received beyond what you have earned — covers your next sessions</div></div>`
