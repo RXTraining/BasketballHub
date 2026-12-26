@@ -430,7 +430,7 @@ Players join with a **Viewer** invite. They can read every practice, game, box s
 
 You sign in under **Owner** with the RX.TRAINING owner password and see every league, school and team. When you are already signed in to RX.TRAINING as owner, the 🏀 Team Master button in its top bar opens Team Master directly.
 
-1. **+ New team**: school or club, league (optional), team name, level, season and sport. The team starts with the standard drill library.
+1. **+ New team**: school or club, league (optional), team name, level, season and sport (🏀 Basketball or ⚽ Soccer). The team starts with that sport's standard drill library, stat buttons and ratings. Soccer games are 2 halves, 11 v 11 (or 9, 7, 5 a side), with no foul-outs, and the best lineup always includes a goalkeeper.
 2. Open the team, then **👥 People → + Invite someone**. Pick the role — Manager, Coach or Viewer — and tap **Create code**.
 3. Tap **Copy message** and send it by text or email. It carries the link and the 8-character code.
 4. On **👥 People** you can change anyone’s role or **Remove** them; access ends at once. Unused invites can be cancelled.
@@ -561,7 +561,7 @@ const SPORTS={
     camDemo:['fg2_make','fg3_miss','dreb','ast','stl','fg2_miss']
   },
   soccer:{
-    label:'Soccer', icon:'⚽', status:'soon', positions:['GK','DEF','MID','FWD'],
+    label:'Soccer', icon:'⚽', status:'live', positions:['GK','DEF','MID','FWD'],
     actions:[
       {k:'goal',l:'Goal ⚽',pts:1,c:'good'},{k:'shot_on',l:'Shot on target'},{k:'shot_off',l:'Shot off target',c:'miss'},
       {k:'ast',l:'Assist'},{k:'key_pass',l:'Key pass'},{k:'tackle',l:'Tackle won'},
