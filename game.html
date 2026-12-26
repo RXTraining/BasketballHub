@@ -217,7 +217,7 @@ const LEVELS=[
   {name:'College',lv:[2,4], secs:7,  mult:2,   blurb:'Harder reads, less time.'},
   {name:'Pro',    lv:[1,4], secs:5,  mult:3,   blurb:'Everything. Five seconds a read.'}];
 const CATS={brk:'Fast break',pnr:'Pick & roll',help:'Help & passing',close:'Closeouts',clutch:'End of game',def:'Defense',cut:'Cutting',
-  zone:'Zone offense',inb:'Inbounds',post:'Post play',trans:'Transition',
+  zone:'Zone offense',inb:'Inbounds',post:'Post play',trans:'Transition',shot:'Shot selection',handle:'Ball handling',
   att:'Attacking',defs:'Defending',build:'Build-up play',setp:'Set pieces',gk:'Goalkeeping',   // soccer
   relay:'Relays',pace:'Pacing',cond:'Conditioning',start:'Starts & sprinting',race:'Race tactics',
   warm:'Warm-up & recovery',fuel:'Fuel & hydration'};        // track & conditioning
@@ -703,6 +703,207 @@ const SC_BASKETBALL=[
        {t:'Shoot right away',a:[{k:'shoot',id:'o1',make:false}],r:'Missed, and they have 14 seconds to close it out.'},
        {t:'Wait until 1 second',a:[],r:'No time for a good shot or a rebound.'}],
  ok:0, tip:'Down 1 late, attack with about 6–8 seconds left: enough time for a good shot and a rebound, not enough for them to answer.'},
+
+// ================= MORE BASKETBALL =================
+// ---------- OFF-BALL SCREENS & SPACING ----------
+{id:'curl',since:'2026-12-27',cat:'cut',lvl:2,
+ q:'You come up off a screen from the block. Your defender is trailing right behind you.',
+ o:{o1:S.top,o2:[150,112],o5:[140,155],o3:S.rw}, d:{d1:[250,298],d2:[160,92],d5:[118,160],d3:[392,218]}, ball:'o1', you:'o2', arrows:[['o2',[150,182]]],
+ opts:[{t:'Curl tight around the screen toward the basket',a:[{k:'move',id:'o2',path:[[160,178],[215,150],[235,110]]},{k:'pass',to:'o2'},{k:'shoot',id:'o2',make:true}],r:'Your defender was trailing, so the curl gets you a layup.'},
+       {t:'Pop out to the wing',a:[[{k:'move',id:'o2',path:[[130,190],[85,235]]},{k:'move',id:'d2',path:[[140,178],[106,222]]}],{k:'pass',to:'o2'},{k:'shoot',id:'o2',make:false}],r:'Your defender follows you right out. Contested.'},
+       {t:'Stop at the screen and wait',a:[{k:'move',id:'o2',path:[[150,138]]}],r:'Your defender catches up. Nothing gained.'}],
+ ok:0, tip:'Read your defender coming off a screen. If they trail right behind you, curl toward the basket.'},
+
+{id:'fade',since:'2026-12-27',cat:'cut',lvl:3,
+ q:'You come up off a screen from the block. Your defender cuts under the screen to beat you to the wing.',
+ o:{o1:S.top,o2:[150,112],o5:[140,155],o3:S.rw}, d:{d1:[250,298],d2:[118,200],d5:[162,162],d3:[392,218]}, ball:'o1', you:'o2', arrows:[['d2',[96,226]]],
+ opts:[{t:'Fade to the corner',a:[{k:'move',id:'o2',path:[[100,95],[36,56]]},{k:'pass',to:'o2'},{k:'shoot',id:'o2',make:true}],r:'Your defender went to the wing, so the corner is wide open. 3 points.'},
+       {t:'Curl into the lane',a:[{k:'move',id:'o2',path:[[188,150]]},{k:'steal',by:'d5'}],r:'Their big is waiting in the lane. Stripped.'},
+       {t:'Pop out to the wing',a:[{k:'move',id:'o2',path:[[100,200]]},{k:'pass',to:'d2'}],r:'Your defender is already there. Picked off.'}],
+ ok:0, tip:'If your defender cuts under the screen to beat you to the wing, fade away to the corner.'},
+
+{id:'spacing-drift',since:'2026-12-27',cat:'cut',lvl:1,
+ q:'Your teammate drives toward your side of the floor.',
+ o:{o1:[282,292],o3:[390,215],o5:S.lb}, d:{d1:[285,262],d3:[372,198],d5:[195,85]}, ball:'o1', you:'o3', arrows:[['o1',[345,202]]],
+ opts:[{t:'Drift to the corner',a:[[{k:'move',id:'o3',path:[[468,60]]},{k:'drive',id:'o1',path:[[345,206]]},{k:'move',id:'d3',path:[[352,190]]}],{k:'pass',to:'o3'},{k:'shoot',id:'o3',make:true}],r:'Your defender helped on the drive. Open corner three.'},
+       {t:'Stand still where you are',a:[{k:'drive',id:'o1',path:[[350,210]]},{k:'steal',by:'d3'}],r:'You brought your defender right into the drive. Stripped.'},
+       {t:'Run toward the ball',a:[{k:'move',id:'o3',path:[[330,240]]},{k:'drive',id:'o1',path:[[345,215]]},{k:'steal',by:'d3'}],r:'Too crowded. Turnover.'}],
+ ok:0, tip:'When a teammate drives toward you, move to open space they can pass to. Don’t crowd the drive.'},
+
+// ---------- PICK & ROLL / HANDOFFS ----------
+{id:'dho-cut',since:'2026-12-27',cat:'pnr',lvl:4,
+ q:'You run toward your big for a handoff. Your defender jumps in front to take it away.',
+ o:{o5:[380,245],o1:[300,322],o2:S.lw}, d:{d5:[372,215],d1:[340,298],d2:[110,220]}, ball:'o5', you:'o1', arrows:[['o1',[360,270]]],
+ opts:[{t:'Cut behind your defender to the basket',a:[{k:'move',id:'o1',path:[[315,240],[285,95]]},{k:'pass',to:'o1'},{k:'shoot',id:'o1',make:true}],r:'Bounce pass from your big. Layup.'},
+       {t:'Take the handoff anyway',a:[{k:'move',id:'o1',path:[[362,264]]},{k:'steal',by:'d1'}],r:'Your defender jumps the handoff. Turnover.'},
+       {t:'Stop and wait at the top',a:[],r:'The play stalls.'}],
+ ok:0, tip:'If your defender jumps the handoff, cut behind them to the basket instead.'},
+
+{id:'iso-mismatch',since:'2026-12-27',cat:'pnr',lvl:2,
+ q:'After a switch, their slow center is guarding you at the top.',
+ o:{o1:[250,330],o2:S.lw,o3:S.rc}, d:{d5:[250,298],d2:[110,220],d3:[440,70]}, ball:'o1', you:'o1',
+ opts:[{t:'Attack them off the dribble',a:[{k:'drive',id:'o1',path:[[210,270],[230,90]]},{k:'shoot',id:'o1',make:true}],r:'Too quick for them. Layup.'},
+       {t:'Pass it back and reset',a:[{k:'pass',to:'o2'}],r:'You let the mismatch go.'},
+       {t:'Post them up',a:[{k:'drive',id:'o1',path:[[240,180]]},{k:'steal',by:'d5'}],r:'Posting up a bigger player plays to their strength. Stripped.'}],
+ ok:0, tip:'When a big switches onto you on the perimeter, attack them off the dribble and use your quickness.'},
+
+// ---------- TRANSITION ----------
+{id:'drag-screen',since:'2026-12-27',cat:'trans',lvl:3,
+ q:'Early offense: your big sets a screen as you bring the ball up. Their big hasn’t got back yet.',
+ o:{o1:[300,345],o5:[265,325],o2:S.lw,o3:S.rc}, d:{d1:[300,312],d2:[110,220],d3:[440,70]}, ball:'o1', you:'o1',
+ opts:[{t:'Use the screen and attack the paint now',a:[{k:'drive',id:'o1',path:[[235,270],[245,90]]},{k:'shoot',id:'o1',make:true}],r:'Nobody at the rim. Layup.'},
+       {t:'Wait for everyone to set up',a:[],r:'Their big gets back and the chance is gone.'},
+       {t:'Shoot a deep three right away',a:[{k:'shoot',id:'o1',make:false}],r:'Rushed. Miss.'}],
+ ok:0, tip:'Attack before the defense is set. A screen in early offense can catch their big still running back.'},
+
+{id:'crash-or-back',since:'2026-12-27',cat:'trans',lvl:2,
+ q:'Your teammate shoots from the wing. You’re the guard at the top of the key.',
+ o:{o3:S.rw,o1:[250,330],o5:S.lb}, d:{d3:[392,220],d1:[250,298],d5:[195,85]}, ball:'o3', you:'o1',
+ opts:[{t:'Get back on defense',a:[{k:'shoot',id:'o3',make:false},{k:'move',id:'o1',path:[[250,375]]}],r:'You’re back to stop any fast break.'},
+       {t:'Crash the offensive glass',a:[{k:'move',id:'o1',path:[[262,112]]},{k:'shoot',id:'o3',make:false},{k:'grab',by:'d5'},{k:'fx',t:'Fast break the other way',c:'#c41f31',at:[250,200]}],r:'They grab it and run, and nobody is back.'},
+       {t:'Stand and watch the shot',a:[{k:'shoot',id:'o3',make:false},{k:'grab',by:'d5'}],r:'You’re late getting back.'}],
+ ok:0, tip:'When a shot goes up, the guard at the top usually gets back first, so the team isn’t beaten by a fast break.'},
+
+{id:'pass-ahead',since:'2026-12-27',cat:'trans',lvl:1,
+ q:'You grab the rebound and turn up the floor. A teammate is sprinting ahead, wide open.',
+ o:{o1:[250,372],o2:[390,220]}, d:{d1:[250,300],d2:[200,240]}, ball:'o1', you:'o1',
+ opts:[{t:'Pass it ahead',a:[{k:'pass',to:'o2'},{k:'drive',id:'o2',path:[[320,85]]},{k:'shoot',id:'o2',make:true}],r:'The ball beats the defense. Layup.'},
+       {t:'Dribble it up yourself',a:[{k:'drive',id:'o1',path:[[250,322]]}],r:'The defense gets back.'},
+       {t:'Wait for a guard to bring it up',a:[],r:'The fast break is gone.'}],
+ ok:0, tip:'The ball moves faster than any dribbler. Pass ahead to an open teammate.'},
+
+// ---------- SHOT SELECTION & FINISHING ----------
+{id:'floater',since:'2026-12-27',cat:'shot',lvl:2,
+ q:'You’re in the middle of the lane. Their big is waiting at the rim.',
+ o:{o1:[262,168],o2:S.lw,o3:S.rw}, d:{d5:[250,82],d1:[272,206],d2:[110,220],d3:[392,218]}, ball:'o1', you:'o1',
+ opts:[{t:'Float it up over the big',a:[{k:'shoot',id:'o1',make:true}],r:'Over their reach. 2 points.'},
+       {t:'Keep driving for a layup',a:[{k:'drive',id:'o1',path:[[255,102]]},{k:'steal',by:'d5'}],r:'Blocked by their big.'},
+       {t:'Pass back out',a:[{k:'pass',to:'o2'}],r:'Safe, but you had a good shot.'}],
+ ok:0, tip:'When a big waits at the rim, a floater from the middle of the lane goes over their reach.'},
+
+{id:'shot-selection',since:'2026-12-27',cat:'shot',lvl:1, info:'Shot clock 20',
+ q:'Shot clock at 20. Your defender is right in your face and a teammate at the top is wide open.',
+ o:{o1:S.rw,o2:S.top,o5:S.lb}, d:{d1:[398,222],d2:[205,215],d5:[195,85]}, ball:'o1', you:'o1',
+ opts:[{t:'Swing it to the open teammate',a:[{k:'pass',to:'o2'},{k:'shoot',id:'o2',make:true}],r:'Open three. 3 points.'},
+       {t:'Shoot the contested three',a:[{k:'shoot',id:'o1',make:false}],r:'Hand in your face. Miss.'},
+       {t:'Dribble out the clock',a:[{k:'drive',id:'o1',path:[[430,280]]}],r:'Time wasted and the chance is gone.'}],
+ ok:0, tip:'With plenty of time on the shot clock, pass up a contested shot for a teammate’s open one.'},
+
+{id:'and-one',since:'2026-12-27',cat:'shot',lvl:1,
+ q:'You beat your man to the rim. A defender is reaching in as you go up.',
+ o:{o1:[270,112],o2:S.lw}, d:{d1:[286,136],d2:[110,220]}, ball:'o1', you:'o1',
+ opts:[{t:'Finish strong with two hands through the contact',a:[{k:'shoot',id:'o1',make:true},{k:'fx',t:'AND ONE',c:'#0b7a42',at:[250,130]}],r:'Basket plus the foul. And-one!'},
+       {t:'Pull the ball back out',a:[{k:'drive',id:'o1',path:[[300,190]]}],r:'You gave up a great chance.'},
+       {t:'Throw up a wild flip shot',a:[{k:'shoot',id:'o1',make:false}],r:'Off the backboard and out.'}],
+ ok:0, tip:'Going to the rim with contact coming, protect the ball with two hands and finish strong.'},
+
+{id:'dunker',since:'2026-12-27',cat:'help',lvl:2,
+ q:'You drive baseline. Their big leaves your center to stop you at the rim.',
+ o:{o1:[385,92],o5:[195,45],o2:S.lw,o3:S.top}, d:{d5:[300,68],d1:[400,130],d2:[110,220],d3:[250,298]}, ball:'o1', you:'o1', arrows:[[[230,66],'d5']],
+ opts:[{t:'Dump it off to your center at the dunker spot',a:[{k:'pass',to:'o5'},{k:'shoot',id:'o5',make:true}],r:'Easy finish at the rim.'},
+       {t:'Shoot over their big',a:[{k:'shoot',id:'o1',make:false}],r:'Blocked.'},
+       {t:'Kick it out to the top',a:[{k:'pass',to:'o3'}],r:'Not bad, but you gave up a layup.'}],
+ ok:0, tip:'When the big comes over to help, their player is open. A dump-off to the dunker spot is a layup.'},
+
+// ---------- BALL HANDLING ----------
+{id:'triple-threat',since:'2026-12-27',cat:'handle',lvl:1,
+ q:'You catch the ball on the wing, facing your defender.',
+ o:{o2:S.lw,o1:S.top}, d:{d2:[110,222],d1:[250,298]}, ball:'o2', you:'o2',
+ opts:[{t:'Catch in triple-threat: ready to shoot, pass or drive',a:[{k:'fx',t:'Triple threat',c:'#0b7a42',at:[100,190]}],r:'The defender has to respect all three options.'},
+       {t:'Start dribbling right away',a:[{k:'drive',id:'o2',path:[[85,262]]},{k:'fx',t:'Dribble used up',c:'#ffd84a',at:[100,200]}],r:'You’ve used your dribble with nowhere to go.'},
+       {t:'Hold the ball over your head',a:[{k:'fx',t:'No threat',c:'#c41f31',at:[100,190]}],r:'The defender crowds you. You can’t shoot or drive quickly.'}],
+ ok:0, tip:'Catch the ball in triple-threat: knees bent, ball at your hip, ready to shoot, pass or drive.'},
+
+{id:'weak-hand',since:'2026-12-27',cat:'handle',lvl:2,
+ q:'Your defender is overplaying your right hand.',
+ o:{o1:[250,330],o2:S.lw,o3:S.rw}, d:{d1:[276,302],d2:[110,220],d3:[392,218]}, ball:'o1', you:'o1',
+ opts:[{t:'Drive left, away from the overplay',a:[{k:'drive',id:'o1',path:[[205,270],[220,90]]},{k:'shoot',id:'o1',make:true}],r:'They were leaning the wrong way. Layup.'},
+       {t:'Force it right anyway',a:[{k:'drive',id:'o1',path:[[284,312]]},{k:'steal',by:'d1'}],r:'Straight into your defender. Stripped.'},
+       {t:'Pick up the ball',a:[],r:'Your dribble is gone and the defender is in your face.'}],
+ ok:0, tip:'If a defender overplays one hand, attack the other way. Practice both hands so you can.'},
+
+// ---------- INBOUNDS ----------
+{id:'sideline-inb',since:'2026-12-27',cat:'inb',lvl:2, info:'Sideline inbound',
+ q:'Sideline inbound. Your guard is being denied, and your big flashes toward you.',
+ o:{o1:[486,300],o2:[405,335],o5:[360,215],o3:S.lw}, d:{d1:[462,300],d2:[422,318],d5:[345,195],d3:[110,220]}, ball:'o1', you:'o1', arrows:[['o5',[410,255]]],
+ opts:[{t:'Hit the big as they flash to the ball',a:[{k:'move',id:'o5',path:[[410,255]]},{k:'pass',to:'o5'}],r:'Clean entry. Your team keeps the ball.'},
+       {t:'Force it to the denied guard',a:[{k:'pass',to:'d2'}],r:'Picked off.'},
+       {t:'Lob it to the far side',a:[{k:'pass',to:'d3'}],r:'Too long. Intercepted.'}],
+ ok:0, tip:'On a sideline inbound, look for the teammate moving toward you. Avoid long, floating passes across the floor.'},
+
+{id:'blob-zone',since:'2026-12-27',cat:'inb',lvl:3, info:'Baseline inbound vs zone',
+ q:'Baseline inbound against a zone. The defenders are all facing you and the ball.',
+ o:{o1:[250,14],o2:[200,112],o5:[300,112],o3:S.rc,o4:S.top}, d:{d1:[205,138],d2:[295,138],d3:[172,90],d5:[250,82],d4:[330,90]}, ball:'o1', you:'o1',
+ opts:[{t:'Pass to the shooter in the corner',a:[{k:'pass',to:'o3'},{k:'shoot',id:'o3',make:true}],r:'The zone was watching the ball. Open three.'},
+       {t:'Force it inside to your big',a:[{k:'pass',to:'d5'}],r:'Picked off in the paint.'},
+       {t:'Lob it out to the top',a:[{k:'pass',to:'o4'}],r:'Safe, but you passed up an open shot.'}],
+ ok:0, tip:'Against a zone on a baseline inbound, defenders face the ball, so shooters in the corners are often open behind them.'},
+
+// ---------- TEAM DEFENSE ----------
+{id:'hedge-recover',since:'2026-12-27',cat:'def',lvl:3,
+ q:'Ball screen at the top. You’re guarding the screener, and the plan is to show and recover.',
+ o:{o1:[268,332],o5:[296,312],o2:S.lw,o3:S.rc}, d:{d1:[262,300],d5:[300,282],d2:[110,220],d3:[440,70]}, ball:'o1', you:'d5',
+ opts:[{t:'Step out to slow the ball, then get back to your player',a:[[{k:'move',id:'d5',path:[[318,320]]},{k:'drive',id:'o1',path:[[308,332]]}],[{k:'move',id:'d5',path:[[290,232]]},{k:'move',id:'o5',path:[[285,215]]}],{k:'fx',t:'Recovered',c:'#0b7a42',at:[250,170]}],r:'The ball handler is slowed down and you got back to the roller.'},
+       {t:'Stay back in the paint',a:[{k:'drive',id:'o1',path:[[315,300]]},{k:'shoot',id:'o1',make:true}],r:'Open pull-up jumper.'},
+       {t:'Stay out on the guard',a:[{k:'move',id:'d5',path:[[318,320]]},{k:'pass',to:'o5'},{k:'drive',id:'o5',path:[[270,85]]},{k:'shoot',id:'o5',make:true}],r:'Your player rolls free. Layup.'}],
+ ok:0, tip:'Show and recover: step out hard to slow the ball handler, then sprint back to your own player.'},
+
+{id:'ice',since:'2026-12-27',cat:'def',lvl:4,
+ q:'Their big comes to set a side ball screen. Your team’s plan is to “ice” it.',
+ o:{o1:[415,235],o5:[340,270],o2:S.lw}, d:{d1:[395,222],d5:[335,245],d2:[110,220]}, ball:'o1', you:'d1', arrows:[['o5',[392,262]]],
+ opts:[{t:'Jump to the screen side and force them toward the baseline',a:[{k:'move',id:'d1',path:[[398,258]]},[{k:'drive',id:'o1',path:[[440,140]]},{k:'move',id:'d5',path:[[402,130]]}]],r:'They’re forced baseline, right into your big.'},
+       {t:'Let them use the screen toward the middle',a:[{k:'drive',id:'o1',path:[[330,262],[282,182]]},{k:'shoot',id:'o1',make:true}],r:'They come off the screen into the middle. Open jumper.'},
+       {t:'Go under the screen',a:[{k:'move',id:'d1',path:[[362,212]]},{k:'shoot',id:'o1',make:true}],r:'Open three over the top.'}],
+ ok:0, tip:'In “ice” coverage, the on-ball defender jumps to the screen side and forces the ball handler toward the baseline and your big.'},
+
+{id:'post-position',since:'2026-12-27',cat:'def',lvl:3,
+ q:'Their center posts up on the block. The ball is on the wing, about to be passed in.',
+ o:{o1:S.lw,o5:[170,95],o3:S.rw}, d:{d1:[110,220],d5:[186,110],d3:[392,218]}, ball:'o1', you:'d5',
+ opts:[{t:'Fight for position on the ball side before the catch',a:[{k:'move',id:'d5',path:[[150,120]]},{k:'pass',to:'o3'}],r:'No easy entry. They swing it away.'},
+       {t:'Play behind and let them catch it deep',a:[{k:'pass',to:'o5'},{k:'shoot',id:'o5',make:true}],r:'They catch it right under the rim. 2 points.'},
+       {t:'Leave your player to double the wing',a:[{k:'move',id:'d5',path:[[120,190]]},{k:'pass',to:'o5'},{k:'shoot',id:'o5',make:true}],r:'Lob over the top. Layup.'}],
+ ok:0, tip:'Fight for position before the catch. Making them catch farther from the rim is half the battle.'},
+
+{id:'zone-corner',since:'2026-12-27',cat:'def',lvl:3,
+ q:'You’re the bottom-right defender in a 2-3 zone. The ball is skipped to the right corner.',
+ o:{o2:S.lw,o3:S.rc,o1:S.top,o5:[250,190]}, d:{d1:[205,255],d2:[295,255],d3:[130,120],d4:[250,85],d5:[350,110]}, ball:'o2', you:'d5',
+ opts:[{t:'Close out to the corner shooter',a:[{k:'pass',to:'o3'},[{k:'move',id:'d5',path:[[445,62]]},{k:'move',id:'d4',path:[[320,92]]}]],r:'Contested, and the center slides over to cover the paint.'},
+       {t:'Stay in the paint',a:[{k:'pass',to:'o3'},{k:'shoot',id:'o3',make:true}],r:'Wide-open corner three.'},
+       {t:'Wait for a guard to rotate down',a:[{k:'pass',to:'o3'},{k:'move',id:'d2',path:[[400,150]]},{k:'shoot',id:'o3',make:true}],r:'Too far and too late. Open three.'}],
+ ok:0, tip:'In a 2-3 zone, when the ball goes to the corner, the bottom defender on that side takes the shooter and the center slides over.'},
+
+{id:'ft-boxout',since:'2026-12-27',cat:'def',lvl:1, info:'Opponent free throw',
+ q:'They’re shooting a free throw. You have the inside spot on the lane.',
+ o:{o1:[250,190],o4:[180,122],o5:[320,122]}, d:{d4:[182,78],d5:[318,78]}, ball:'o1', you:'d4',
+ opts:[{t:'Step in and box out the player beside you',a:[{k:'shoot',id:'o1',make:false,land:[215,92]},{k:'move',id:'d4',path:[[196,100]]},{k:'grab',by:'d4'}],r:'Clean box-out. Your rebound.'},
+       {t:'Watch the shot',a:[{k:'shoot',id:'o1',make:false,land:[215,92]},{k:'move',id:'o4',path:[[205,95]]},{k:'grab',by:'o4'}],r:'Their player cuts in front of you. Offensive rebound.'},
+       {t:'Leak out for a fast break',a:[{k:'move',id:'d4',path:[[150,250]]},{k:'shoot',id:'o1',make:false,land:[215,92]},{k:'move',id:'o4',path:[[205,95]]},{k:'grab',by:'o4'}],r:'Second chance for them.'}],
+ ok:0, tip:'On a free throw, step into the player beside you as the shot is released, box out, then go get the ball.'},
+
+{id:'loose-ball',since:'2026-12-27',cat:'def',lvl:1,
+ q:'The ball is loose on the floor between you and an opponent.',
+ o:{o3:[215,215]}, d:{d1:[290,215]}, ball:null, ballAt:[252,222], you:'d1',
+ opts:[{t:'Get there first and dive on it',a:[[{k:'move',id:'d1',path:[[258,222]]},{k:'move',id:'o3',path:[[236,220]]}],{k:'grab',by:'d1'}],r:'Your ball. Hustle play!'},
+       {t:'Wait for it to bounce up',a:[{k:'move',id:'o3',path:[[248,222]]},{k:'grab',by:'o3'}],r:'They get there first.'},
+       {t:'Kick it away',a:[{k:'fx',t:'Kicked ball',c:'#c41f31',at:[250,170]}],r:'Kicking the ball on purpose is a violation. Their ball.'}],
+ ok:0, tip:'Loose ball? Get low and get there first. Hustle plays win games.'},
+
+// ---------- MORE END OF GAME ----------
+{id:'foul-to-give',since:'2026-12-27',cat:'clutch',lvl:4, info:'Q4 · 0:08 · UP 3 · Foul to give',
+ q:'Up 3, 8 seconds left. They’re not in the bonus, so your team has a foul to give.',
+ o:{o1:[250,345],o2:S.lw,o3:S.rc}, d:{d1:[250,312],d2:[110,220],d3:[440,70]}, ball:'o1', you:'d1',
+ opts:[{t:'Foul before they start a shot',a:[{k:'move',id:'d1',path:[[250,330]]},{k:'fx',t:'Foul: side out',c:'#0b7a42',at:[250,280]}],r:'No free throws. They inbound with less time and have to start again.'},
+       {t:'Play straight up',a:[{k:'drive',id:'o1',path:[[230,300]]},{k:'shoot',id:'o1',make:true}],r:'They get a clean look at a tying three. It goes in.'},
+       {t:'Foul them as they shoot a three',a:[{k:'shoot',id:'o1',make:false},{k:'fx',t:'3 free throws',c:'#c41f31',at:[250,280]}],r:'Three free throws: they can tie it.'}],
+ ok:0, tip:'With a foul to give and the other team not in the bonus, fouling before a shot costs nothing and uses up time. Never foul a three-point shooter.'},
+
+{id:'timeout-trap',since:'2026-12-27',cat:'clutch',lvl:2, info:'Timeouts left: 2',
+ q:'You’ve picked up your dribble and two defenders trap you on the sideline. Your team has timeouts left.',
+ o:{o1:[470,330],o2:[300,320],o5:[400,200]}, d:{d1:[448,348],d2:[455,300],d3:[300,298],d5:[390,180]}, ball:'o1', you:'o1',
+ opts:[{t:'Call timeout',a:[],r:'Possession saved.'},
+       {t:'Throw a risky pass out of the trap',a:[{k:'pass',to:'d3'}],r:'Picked off. Turnover.'},
+       {t:'Hold it and keep pivoting',a:[{k:'fx',t:'Held ball',c:'#c41f31',at:[420,280]}],r:'Held ball. You could lose the possession.'}],
+ ok:0, tip:'Trapped with no dribble and no safe pass? If you have timeouts, call one before you turn it over.'},
 ];
 
 /* ---------- SOCCER (preview) — attacking half, goal at the top. Goal line y=20; 7.35 units = 1 m.
@@ -1301,7 +1502,7 @@ function setup(sc){
   $('#court').classList.toggle('hidden',card);$('#cardView').classList.toggle('hidden',!card);
   if(card)$('#cardView').innerHTML=`<div class="ic">${sc.card.icon}</div><div class="st">${(sc.card.stats||[]).map(s=>`<span>${s}</span>`).join('')}</div>`;
   $('#actors').innerHTML='';$('#arrows').innerHTML='';$('#fx').innerHTML='';$('#marks').innerHTML='';
-  st={pos:{},els:{},ballOn:sc.ball||null,ballAt:null};
+  st={pos:{},els:{},ballOn:sc.ball||null,ballAt:sc.ballAt||null};   // ballAt: a loose ball on the floor
   for(const [x1,y1,x2,y2,c] of sc.marks||[]){const l=document.createElementNS(NS,'line');
     Object.entries({x1,y1,x2,y2,stroke:c||'#fff','stroke-width':4}).forEach(([k,v])=>l.setAttribute(k,v));$('#marks').appendChild(l);}
   for(const [id,p] of Object.entries(sc.d||{}))addActor(id,p,'d',sc.you===id,sc.lbl&&sc.lbl[id]);
@@ -1421,7 +1622,7 @@ const setDaily=v=>{try{localStorage.setItem(sk('daily'),JSON.stringify(v));}catc
 function seeded(str){let h=1779033703^str.length;for(let i=0;i<str.length;i++){h=Math.imul(h^str.charCodeAt(i),3432918353);h=h<<13|h>>>19;}
   return ()=>{h=Math.imul(h^h>>>16,2246822507);h=Math.imul(h^h>>>13,3266489909);h^=h>>>16;return (h>>>0)/4294967296;};}
 function dailyList(day){                                   // same 10 for everyone that day, easiest first
-  const r=seeded(SP.id==='basketball'?'gm-daily-'+day:`gm-daily-${SP.id}-${day}`);const a=[...SP.sc];
+  const r=seeded(SP.id==='basketball'?'gm-daily-'+day:`gm-daily-${SP.id}-${day}`);const a=SP.sc.filter(s=>!s.since||s.since<=day);   // situations added later carry since:'YYYY-MM-DD', so a day's set never changes mid-day
   for(let i=a.length-1;i>0;i--){const j=Math.floor(r()*(i+1));[a[i],a[j]]=[a[j],a[i]];}
   return a.slice(0,10).sort((x,y)=>x.lvl-y.lvl);
 }
