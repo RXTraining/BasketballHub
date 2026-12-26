@@ -289,6 +289,7 @@ A practice is a list of drill runs; every tap you make is saved as one entry, an
 4. Tap **▶ Run a drill** and pick one from the list.
 5. Record the drill:
     - **Team drill** (squads compete): tap **+1 / +2 / +3** on a squad’s score. To credit a player, tap their jersey, then what they did (2 pt ✓, 3 pt ✗, Off reb, Assist, Steal, Turnover…). A made shot also counts for that player’s squad. A 🏆 shows when a squad reaches the target.
+    - **Several games in one drill** (5-on-5, game to 11, again and again): when a game ends, tap **🏆 Blue won game 1** (or White). The record shows *Games: Blue 1 – 0 White* with each game’s score, and the board starts again at 0–0. Every game counts in the players’ drill W-L and win rating, and the drill’s winner is the squad that won more games. Tapped the wrong squad? **↶ Undo last**.
     - **Individual drill**: each player has their own row — ✓ / ✗ for makes, **+1** for a count, or a **1–5** coach rating.
 6. Tap **✓ End drill** when it finishes, then run the next one.
 7. Tap **✓ Finish practice**. The **📊 Summary** shows every drill result, a box score and each player’s team-drill wins and losses.
@@ -818,8 +819,42 @@ const liveEv=list=>list.filter(e=>!e.void);
 const segEvents=id=>S.events.filter(e=>e.segment_id===id);
 function evPts(e){if(e.type==='team_pts')return Number(e.value)||0;const a=actOf(e.type);return (a&&a.pts)||0;}
 function squadScore(segId,sqId){return liveEv(segEvents(segId)).filter(e=>e.squad===sqId).reduce((s,e)=>s+evPts(e),0);}
+/* Games inside one team drill ("5-on-5, game to 11", played several times): a 'game_end' entry
+   (squad = the winner, value = game number, meta.scores) closes a game and the board starts again
+   at 0. drillGames splits a drill's live entries at those markers:
+   [{scores:{sqId:pts}, winner, done}] — the last one is the game in progress (done:false). */
+function drillGames(g,ev){
+  ev=(ev||liveEv(segEvents(g.id))).slice().sort((a,b)=>a.ts<b.ts?-1:a.ts>b.ts?1:0);
+  const blank=()=>{const s={};(g.squads||[]).forEach(q=>s[q.id]=0);return s;};
+  const out=[];let cur=blank();
+  ev.forEach(e=>{
+    if(e.type==='game_end'){out.push({scores:cur,winner:e.squad||null,done:true});cur=blank();return;}
+    if(e.squad!=null&&cur[e.squad]!=null)cur[e.squad]+=evPts(e);
+  });
+  out.push({scores:cur,winner:null,done:false});
+  return out;
+}
+const gamesDone=g=>drillGames(g).filter(x=>x.done);
+/* A game's score with the winner's points first: "11–7" for whoever won */
+const winFirst=(g,sc,win)=>(g.squads||[]).slice().sort((a,b)=>(b.id===win)-(a.id===win)).map(q=>sc[q.id]||0).join('–');
+function curScore(g,sqId){const gs=drillGames(g);return gs[gs.length-1].scores[sqId]||0;}
+function gameWins(g,sqId){return gamesDone(g).filter(x=>x.winner===sqId).length;}
+/* The matches that feed W-L and the WIN rating: each finished game, plus the game in progress if
+   anyone scored in it. A drill with no games marked is one match, as before. */
+function drillMatches(g,ev){
+  return drillGames(g,ev).filter(x=>x.done||Object.values(x.scores).some(v=>v>0)).map(x=>{
+    if(x.winner)return x;
+    const v=Object.entries(x.scores),top=Math.max(...v.map(y=>y[1])),w=v.filter(y=>y[1]===top);
+    return Object.assign({},x,{winner:(w.length===1&&top>0)?w[0][0]:null});});
+}
 function segWinner(g){
   if(!g||g.kind!=='team'||!(g.squads||[]).length)return null;
+  const done=gamesDone(g);
+  if(done.length){                   // games marked: the squad that won the most games
+    const c=g.squads.map(q=>({id:q.id,n:done.filter(x=>x.winner===q.id).length}));
+    const top=Math.max(...c.map(x=>x.n));const w=c.filter(x=>x.n===top);
+    return (w.length===1&&top>0)?w[0].id:null;
+  }
   const sc=g.squads.map(q=>({id:q.id,s:squadScore(g.id,q.id)}));
   const top=Math.max(...sc.map(x=>x.s));const w=sc.filter(x=>x.s===top);
   return (w.length===1&&top>0)?w[0].id:null;
@@ -844,7 +879,9 @@ function boxScore(){                 // per player, whole session
     }
   });
   S.segments.filter(g=>g.kind==='team'&&g.ended).forEach(g=>{
-    const w=segWinner(g);(g.squads||[]).forEach(q=>(q.players||[]).forEach(pid=>{const r=get(pid);r.dp++;if(w&&q.id===w)r.dw++;}));
+    // every game in the drill counts (a drill with no games marked is one game, as before)
+    const ms=drillMatches(g);if(!ms.length)ms.push({winner:segWinner(g)});
+    ms.forEach(m=>(g.squads||[]).forEach(q=>(q.players||[]).forEach(pid=>{const r=get(pid);r.dp++;if(m.winner&&q.id===m.winner)r.dw++;})));
   });
   return Object.values(rows);
 }
@@ -921,18 +958,18 @@ function computeRatings(opt){
       (g.squads||[]).forEach(q=>(q.players||[]).forEach(pid=>{if(P[pid]){P[pid].apps+=w;P[pid].appsN++;}}));
       // Elo — ratings are read before any update so every squad is judged against the same snapshot
       const sq=(g.squads||[]).filter(q=>(q.players||[]).some(pid=>P[pid]));
-      const score=q=>ev.filter(e=>e.squad===q.id).reduce((a,e)=>a+evPts(e),0);
-      const sc=sq.map(score);
-      if(sq.length>=2&&sc.some(v=>v>0)){
+      // each game in the drill is its own match (a drill with no games marked is one match)
+      drillMatches(g,ev).forEach(m=>{
+        const sc=sq.map(q=>m.scores[q.id]||0);
+        if(sq.length<2||!(sc.some(v=>v>0)||m.winner))return;
         const R=sq.map(q=>avg(q.players.filter(pid=>P[pid]).map(pid=>P[pid].elo)));
-        const top=Math.max(...sc),nTop=sc.filter(v=>v===top).length;
         sq.forEach((q,i)=>{
           const Ro=avg(R.filter((_,j)=>j!==i)),E=1/(1+Math.pow(10,(Ro-R[i])/400));
-          const res=sc[i]===top?(nTop>1?.5:1):0;
+          const res=m.winner?(q.id===m.winner?1:0):.5;
           const mult=Math.min(2,1+Math.abs(sc[i]-avg(sc.filter((_,j)=>j!==i)))/10);
           q.players.forEach(pid=>{if(P[pid]){P[pid].elo+=24*mult*(res-E);P[pid].eloN++;}});
         });
-      }
+      });
     } else if((d.scoring||{}).type==='count'){
       // a count only means something next to everyone else's count in the same run
       const per={};ev.filter(e=>e.type==='drill_count'&&P[e.player_id]).forEach(e=>per[e.player_id]=(per[e.player_id]||0)+1);
@@ -1022,13 +1059,13 @@ function computeRatingsEloOnly(){
   H.segments.filter(g=>g.kind==='team'&&sessById[g.session_id])
     .sort((a,b)=>{const da=sessById[a.session_id].date,db=sessById[b.session_id].date;return da<db?-1:da>db?1:((a.started||'')<(b.started||'')?-1:1);})
     .forEach(g=>{const ev=segEv[g.id]||[];const sq=(g.squads||[]).filter(q=>(q.players||[]).some(pid=>elo[pid]!=null));
-      const sc=sq.map(q=>ev.filter(e=>e.squad===q.id).reduce((a,e)=>a+evPts(e),0));
-      if(sq.length<2||!sc.some(v=>v>0))return;
-      const R=sq.map(q=>avg(q.players.filter(pid=>elo[pid]!=null).map(pid=>elo[pid])));
-      const top=Math.max(...sc),nTop=sc.filter(v=>v===top).length;
-      sq.forEach((q,i)=>{const Ro=avg(R.filter((_,j)=>j!==i)),E=1/(1+Math.pow(10,(Ro-R[i])/400));
-        const res=sc[i]===top?(nTop>1?.5:1):0,mult=Math.min(2,1+Math.abs(sc[i]-avg(sc.filter((_,j)=>j!==i)))/10);
-        q.players.forEach(pid=>{if(elo[pid]!=null)elo[pid]+=24*mult*(res-E);});});});
+      drillMatches(g,ev).forEach(m=>{
+        const sc=sq.map(q=>m.scores[q.id]||0);
+        if(sq.length<2||!(sc.some(v=>v>0)||m.winner))return;
+        const R=sq.map(q=>avg(q.players.filter(pid=>elo[pid]!=null).map(pid=>elo[pid])));
+        sq.forEach((q,i)=>{const Ro=avg(R.filter((_,j)=>j!==i)),E=1/(1+Math.pow(10,(Ro-R[i])/400));
+          const res=m.winner?(q.id===m.winner?1:0):.5,mult=Math.min(2,1+Math.abs(sc[i]-avg(sc.filter((_,j)=>j!==i)))/10);
+          q.players.forEach(pid=>{if(elo[pid]!=null)elo[pid]+=24*mult*(res-E);});});});});
   Object.keys(elo).forEach(k=>elo[k]=Math.round(elo[k]));
   return elo;
 }
@@ -2402,7 +2439,9 @@ function vSession(){
 }
 function segLine(g){
   let res='';
-  if(g.kind==='team'){const w=segWinner(g);res=(g.squads||[]).map(q=>`<span style="color:${q.color==='#ffffff'?'var(--txt)':q.color};font-weight:900">${esc(q.name)} ${squadScore(g.id,q.id)}</span>`).join(' – ')+(w?'':' <span class="small muted">(tie)</span>');}
+  if(g.kind==='team'){const w=segWinner(g);const n=gamesDone(g).length;
+    res=(g.squads||[]).map(q=>`<span style="color:${q.color==='#ffffff'?'var(--txt)':q.color};font-weight:900">${esc(q.name)} ${n?gameWins(g,q.id):squadScore(g.id,q.id)}</span>`).join(' – ')
+      +(n?` <span class="small muted">in games (${n} played)</span>`:'')+(w?'':' <span class="small muted">(tie)</span>');}
   else{const n=liveEv(segEvents(g.id)).length;res=`<span class="small muted">${n} entr${n===1?'y':'ies'}</span>`;}
   return `<div class="item" onclick="go('drill',{segmentId:'${g.id}'})"><div class="grow"><b>${esc(g.name)}</b><div class="small">${res}</div></div>
     <span class="pill ${g.ended?'gray':''}">${g.ended?'Done':'● Live'}</span></div>`;
@@ -2555,13 +2594,24 @@ function undoLast(){
 function checkTarget(){
   const g=seg(V.segmentId);const d=g&&drill(g.drill_id);const t=d&&d.scoring&&d.scoring.target;
   if(!t||g.ended)return;
-  const hit=(g.squads||[]).find(q=>squadScore(g.id,q.id)>=t);
-  if(hit)setTimeout(()=>toast('🏆 '+hit.name+' reaches '+t+'!'),300);
+  const hit=(g.squads||[]).find(q=>curScore(g,q.id)>=t);
+  if(hit)setTimeout(()=>toast('🏆 '+hit.name+' reaches '+t+'! Tap “'+hit.name+' won game '+(gamesDone(g).length+1)+'” to record it'),300);
+}
+/* Close the current game with a winner: one entry, so ↶ Undo / the log's Undo takes it back. */
+function winGame(sqId){
+  const g=seg(V.segmentId);if(!g||g.ended)return;
+  const gs=drillGames(g),cur=gs[gs.length-1],n=gs.length;const q=(g.squads||[]).find(x=>x.id===sqId);
+  record('game_end',{squad:sqId,value:n,meta:{scores:Object.assign({},cur.scores)}});
+  const rec=(g.squads||[]).map(x=>x.name+' '+gameWins(g,x.id)).join(' – ');
+  toast('🏆 '+(q?q.name:'Squad')+' wins game '+n+' · '+rec);render();
 }
 function endDrill(){const g=seg(V.segmentId);put('tm_segments',Object.assign({},g,{ended:new Date().toISOString()}));go('session');toast('Drill saved');}
 function reopenDrill(){const g=seg(V.segmentId);put('tm_segments',Object.assign({},g,{ended:null}));render();}
 function evLabel(e){
   if(e.type==='team_pts'){const g=seg(e.segment_id);const q=g&&(g.squads||[]).find(x=>x.id===e.squad);return (q?q.name:'Squad')+' +'+e.value;}
+  if(e.type==='game_end'){const g=seg(e.segment_id);const q=g&&(g.squads||[]).find(x=>x.id===e.squad);
+    const line=g?winFirst(g,(e.meta&&e.meta.scores)||{},e.squad):'';
+    return '🏆 '+(q?q.name:'Squad')+' wins game '+(e.value||'')+(line?' ('+line+')':'');}
   const p=player(e.player_id);const a=actOf(e.type);
   const what=a?a.l:e.type==='rating'?('rated '+e.value):(IND_TYPES[e.type]||e.type);
   return (e.source==='camera'?'📷 ':'')+pname(p)+' · '+what;
@@ -2582,12 +2632,28 @@ function vDrill(){
   return recBanner()+head+(g.kind==='team'?teamDrillBody(g,d,feedHtml):indDrillBody(g,d,feedHtml))+bottom;
 }
 function teamDrillBody(g,d,feed){
-  const w=g.ended?segWinner(g):null;const t=d.scoring&&d.scoring.target;
-  const board=`<div class="board" style="margin-top:12px">${(g.squads||[]).map(q=>{
-    const light=q.color==='#ffffff';const sc=squadScore(g.id,q.id);const won=(w===q.id)||(t&&sc>=t);
+  const t=d.scoring&&d.scoring.target;
+  const games=drillGames(g),done=games.filter(x=>x.done),cur=games[games.length-1],gameNo=games.length;
+  const multi=done.length>0;           // once a game is marked, the board shows the current game
+  const w=g.ended?segWinner(g):null;
+  const qc=q=>q.color==='#ffffff'?'var(--txt)':q.color;
+  // series record: Blue 1 – 1 White, with each finished game's score
+  const record=multi?`<div class="panel" style="margin:12px 0 0;padding:8px 12px"><div class="row" style="align-items:baseline">
+      <b class="grow">Games: ${(g.squads||[]).map(q=>`<span style="color:${qc(q)}">${esc(q.name)} ${gameWins(g,q.id)}</span>`).join(' – ')}</b>
+      ${g.ended?'':`<span class="small muted">Now: game ${gameNo}</span>`}</div>
+      <div class="small muted" style="margin-top:2px">${done.map((x,i)=>{const q=(g.squads||[]).find(y=>y.id===x.winner);
+        return `G${i+1}: ${q?esc(q.name):'—'} ${winFirst(g,x.scores,x.winner)}`;}).join(' · ')}</div></div>`:'';
+  const board=record+`<div class="board" style="margin-top:12px">${(g.squads||[]).map(q=>{
+    const light=q.color==='#ffffff';const sc=multi?(cur.scores[q.id]||0):squadScore(g.id,q.id);
+    const won=(w===q.id)||(!g.ended&&t&&sc>=t);
     return `<div class="sq ${light?'light':''} ${won?'win':''}" style="${light?'':'background:'+q.color}">
       <div class="nm">${esc(q.name)}${won?' 🏆':''}</div><div class="sc">${sc}</div>
-      <div class="row">${[1,2,3].map(n=>`<button onclick="teamPts('${q.id}',${n})" ${g.ended?'disabled':''}>+${n}</button>`).join('')}</div></div>`;}).join('')}</div>`;
+      <div class="row">${[1,2,3].map(n=>`<button onclick="teamPts('${q.id}',${n})" ${g.ended?'disabled':''}>+${n}</button>`).join('')}</div></div>`;}).join('')}</div>`
+    // one tap closes the game for its winner and starts the next at 0–0; the squad that reached the target is highlighted
+    +(g.ended||(g.squads||[]).length<2?'':`<div class="row" style="margin-top:8px">${(g.squads||[]).map(q=>{
+      const hot=t&&(cur.scores[q.id]||0)>=t;
+      return `<button class="btn ${hot?'':'ghost'} grow sm" onclick="winGame('${q.id}')">🏆 ${esc(q.name)} won game ${gameNo}</button>`;}).join('')}</div>
+      <div class="small muted" style="margin-top:4px">Playing several games${t?' to '+t:''}? Tap the winner when a game ends: the record updates and the score starts again at 0–0.</div>`);
   const chips=(g.squads||[]).map(q=>`<div style="margin-top:10px"><div class="small" style="font-weight:800;color:${q.color==='#ffffff'?'var(--muted)':q.color}">${esc(q.name)}</div>
     <div class="chips">${(q.players||[]).map(pid=>{const p=player(pid);if(!p)return '';
       return `<div class="chip ${SEL===pid?'sel':''}" style="border-color:${q.color==='#ffffff'?'#c9d4bd':q.color}" onclick="pickPlayer('${pid}')"><div class="n">${esc(p.jersey||'–')}</div><div class="nm">${esc(p.name)}</div></div>`;}).join('')}</div></div>`).join('');
