@@ -108,6 +108,10 @@ h1{font-size:26px;margin:6px 0 4px} h2{font-size:17px;margin:18px 0 8px}
 .post{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
 .post input{flex:1;min-width:160px;border:1px solid var(--line);border-radius:12px;padding:12px;font-size:16px;font-family:inherit}
 .err{color:var(--red);font-weight:700;font-size:14px;margin-top:6px}
+.grow{flex:1;min-width:0}
+.daily{border:2px solid var(--accent);background:linear-gradient(180deg,#f4ffd6,#fff 70%)}
+.daily b.t{font-size:19px}
+.okmsg{color:var(--green);font-weight:700;font-size:14px;margin-top:8px}
 </style>
 </head>
 <body>
@@ -124,6 +128,7 @@ h1{font-size:26px;margin:6px 0 4px} h2{font-size:17px;margin:18px 0 8px}
     <h1>🏆 Basketball IQ</h1>
     <p>Read the defense. Make the right play. <span class="hl">10 situations, beat the clock.</span></p>
   </div>
+  <div id="dailyCard"></div>
   <h2>Pick your level</h2>
   <div class="levels" id="levels"></div>
   <div class="panel">
@@ -169,10 +174,8 @@ h1{font-size:26px;margin:6px 0 4px} h2{font-size:17px;margin:18px 0 8px}
     <div class="muted" id="rLevel"></div>
     <div class="big" id="rScore"></div>
     <div id="rLine"></div>
-    <div class="row" style="justify-content:center;margin-top:14px">
-      <button class="btn" onclick="start(G.li)">↻ Play again</button>
-      <button class="btn ghost" onclick="home()">Change level</button>
-    </div>
+    <div class="row" style="justify-content:center;margin-top:14px" id="rBtns"></div>
+    <div id="shareMsg"></div>
   </div>
   <div class="panel" id="postPanel"></div>
   <div class="panel">
@@ -199,7 +202,11 @@ const LEVELS=[
   {name:'Varsity',lv:[1,3], secs:9,  mult:1.5, blurb:'Adds pick-and-roll reads and end-of-game calls.'},
   {name:'College',lv:[2,4], secs:7,  mult:2,   blurb:'Harder reads, less time.'},
   {name:'Pro',    lv:[1,4], secs:5,  mult:3,   blurb:'Everything. Five seconds a read.'}];
-const CATS={brk:'Fast break',pnr:'Pick & roll',help:'Help & passing',close:'Closeouts',clutch:'End of game',def:'Defense',cut:'Cutting'};
+const CATS={brk:'Fast break',pnr:'Pick & roll',help:'Help & passing',close:'Closeouts',clutch:'End of game',def:'Defense',cut:'Cutting',
+  zone:'Zone offense',inb:'Inbounds',post:'Post play',trans:'Transition'};
+/* Today's Challenge: the same 10 plays for everyone on a Boston calendar day. Stored as level 4. */
+const DAILY={name:'Daily Challenge',short:'Daily',secs:8,mult:2};
+const lvlOf=i=>i===4?DAILY:LEVELS[i];
 
 /* ============================================================================
    SITUATIONS — the correct option is always `ok` (options are shuffled on screen).
@@ -453,6 +460,230 @@ const SC=[
        {t:'Hold the ball and let the quarter end',a:[],r:'Wasted a free possession.'},
        {t:'Pass back to a teammate',a:[{k:'pass',to:'o2'}],r:'Time runs out.'}],
  ok:0, tip:'At the end of a quarter, a quick shot is free: a miss costs nothing. Push it and get one up.'},
+
+// ================= PHASE 3 ADDITIONS =================
+// ---------- ZONE OFFENSE (vs a 2-3 zone) ----------
+{id:'zone-middle',cat:'zone',lvl:2,
+ q:'Against a 2-3 zone, your big flashes to the free-throw line and is open in the middle.',
+ o:{o1:[250,345],o2:S.lw,o3:S.rw,o4:S.rc,o5:[250,195]}, d:{d1:[200,255],d2:[300,255],d3:[130,125],d4:[250,95],d5:[370,125]}, ball:'o1', you:'o1', arrows:[[[330,105],'o5']],
+ opts:[{t:'Pass to the big at the free-throw line',a:[{k:'pass',to:'o5'},{k:'shoot',id:'o5',make:true}],r:'The zone collapses too late. Open jumper.'},
+       {t:'Shoot a three over the zone',a:[{k:'shoot',id:'o1',make:false}],r:'Contested by the top defenders. Miss.'},
+       {t:'Pass to the wing and wait',a:[{k:'pass',to:'o2'}],r:'Safe, but the zone just shifts with the ball.'}],
+ ok:0, tip:'The free-throw line is the weak spot of a 2-3 zone. Get the ball there and the whole zone has to collapse.'},
+
+{id:'zone-high-low',cat:'zone',lvl:3,
+ q:'You catch at the free-throw line against a 2-3 zone. The middle defender steps up to you.',
+ o:{o5:[250,195],o4:[200,45],o1:[250,345],o2:S.lw,o3:S.rw}, d:{d4:[250,160],d3:[130,125],d5:[370,125],d1:[200,255],d2:[300,255]}, ball:'o5', you:'o5', arrows:[[[250,100],'d4']],
+ opts:[{t:'Drop it to the big behind the zone',a:[{k:'pass',to:'o4'},{k:'shoot',id:'o4',make:true}],r:'Layup behind the zone.'},
+       {t:'Shoot with the center in your face',a:[{k:'shoot',id:'o5',make:false}],r:'Contested. Miss.'},
+       {t:'Pass back out to the top',a:[{k:'pass',to:'o1'}],r:'Safe, but you gave up a layup.'}],
+ ok:0, tip:'When the middle defender steps up to the free-throw line, the space behind them opens. Look high-low.'},
+
+{id:'zone-reverse',cat:'zone',lvl:2,
+ q:'The zone has shifted to your side of the floor.',
+ o:{o1:[250,345],o2:S.lw,o3:S.rw,o4:S.rc,o5:[300,100]}, d:{d1:[275,280],d2:[370,225],d3:[200,110],d4:[300,75],d5:[440,80]}, ball:'o3', you:'o3',
+ opts:[{t:'Skip pass to the far wing',a:[{k:'pass',to:'o2'},{k:'shoot',id:'o2',make:true}],r:'The zone can’t shift that far. Open three.'},
+       {t:'Pass to the corner',a:[{k:'pass',to:'d5'}],r:'The corner is covered. Picked off.'},
+       {t:'Hold it and dribble',a:[{k:'drive',id:'o3',path:[[430,262]]}],r:'The zone stays set. Nothing opens.'}],
+ ok:0, tip:'A zone shifts with the ball. Move it fast, side to side, and the far side is always short a defender.'},
+
+{id:'zone-short-corner',cat:'zone',lvl:3,
+ q:'You have the ball on the wing. The bottom defender of the zone steps up to guard you.',
+ o:{o2:S.rw,o4:[400,70],o1:[250,345],o3:S.lw}, d:{d5:[400,205],d4:[270,85],d3:[150,120],d1:[210,255],d2:[300,255]}, ball:'o2', you:'o2', arrows:[[[400,120],'d5']],
+ opts:[{t:'Bounce pass to the short corner',a:[{k:'pass',to:'o4'},{k:'drive',id:'o4',path:[[300,58]]},{k:'shoot',id:'o4',make:true}],r:'Behind the zone. Layup.'},
+       {t:'Shoot over the closeout',a:[{k:'shoot',id:'o2',make:false}],r:'Hand in your face. Miss.'},
+       {t:'Pass back to the top',a:[{k:'pass',to:'o1'}],r:'Safe, but the short corner was open.'}],
+ ok:0, tip:'When the bottom defender of a 2-3 zone steps up to the wing, the short corner behind them is open.'},
+
+{id:'zone-gap',cat:'zone',lvl:1,
+ q:'You have the ball at the top against a 2-3 zone. There’s a gap between the two top defenders.',
+ o:{o1:[250,345],o2:S.lw,o3:S.rw}, d:{d1:[180,262],d2:[320,262],d3:[130,125],d4:[250,95],d5:[370,125]}, ball:'o1', you:'o1',
+ opts:[{t:'Dribble into the gap, then pass to the open wing',a:[{k:'drive',id:'o1',path:[[250,278]]},[{k:'move',id:'d1',path:[[226,268]]},{k:'move',id:'d2',path:[[274,268]]}],{k:'pass',to:'o3'},{k:'shoot',id:'o3',make:true}],r:'Both top defenders came to you. Open three.'},
+       {t:'Pass around the outside without attacking',a:[{k:'pass',to:'o2'},{k:'pass',to:'o1'}],r:'The zone just shifts. Nothing opens.'},
+       {t:'Shoot from deep',a:[{k:'shoot',id:'o1',make:false}],r:'A long three with no rhythm. Miss.'}],
+ ok:0, tip:'Against a zone, dribble into the gap between two defenders. When both come to you, a teammate is open.'},
+
+// ---------- INBOUNDS ----------
+{id:'inb-5sec',cat:'inb',lvl:1, info:'Inbound · 4 seconds counted',
+ q:'You’re inbounding under your basket. The ref has counted 4 seconds and nobody is open.',
+ o:{o1:[250,14],o2:[200,110],o3:[300,110],o4:[100,200],o5:[400,200]}, d:{d1:[250,40],d2:[190,98],d3:[312,98],d4:[115,185],d5:[385,185]}, ball:'o1', you:'o1',
+ opts:[{t:'Call timeout',a:[],r:'Possession saved. Draw up a new play.'},
+       {t:'Throw it anyway into traffic',a:[{k:'pass',to:'d2'}],r:'Picked off. Turnover.'},
+       {t:'Hold it a little longer',a:[],r:'Five-second violation. Their ball.'}],
+ ok:0, tip:'About to get a five-second call with a timeout left? Use it. A turnover costs more than a timeout.'},
+
+{id:'inb-cutter',cat:'inb',lvl:2, info:'Baseline inbound',
+ q:'Baseline inbound play. Your teammate curls around a screen toward the rim, a step ahead of their defender.',
+ o:{o1:[250,14],o2:[200,120],o3:[135,170],o4:[250,330],o5:[400,150]}, d:{d1:[262,40],d3:[150,190],d4:[250,300],d5:[380,140]}, ball:'o1', you:'o1', arrows:[['o3',[212,64]]],
+ opts:[{t:'Hit the cutter at the rim',a:[{k:'move',id:'o3',path:[[212,64]]},{k:'pass',to:'o3'},{k:'shoot',id:'o3',make:true}],r:'Layup off the inbound play.'},
+       {t:'Pass out to the guard far away',a:[{k:'pass',to:'o4'}],r:'Safe, but the play was there.'},
+       {t:'Lob it to the far side',a:[{k:'pass',to:'d5'}],r:'Picked off. Turnover.'}],
+ ok:0, tip:'Watch the play develop. A cutter a step ahead of their defender near the rim is the best look an inbound play gets.'},
+
+{id:'inb-screener',cat:'inb',lvl:3, info:'Baseline inbound',
+ q:'The defense switches and covers your cutter. The screener’s new defender is stuck behind him.',
+ o:{o1:[250,14],o3:[220,72],o2:[195,122],o4:[250,330]}, d:{d1:[262,40],d2:[214,94],d3:[175,152],d4:[250,300]}, ball:'o1', you:'o1', arrows:[['o2',[240,48]]],
+ opts:[{t:'Pass to the screener slipping to the rim',a:[{k:'move',id:'o2',path:[[240,48]]},{k:'pass',to:'o2'},{k:'shoot',id:'o2',make:true}],r:'The screener was the open one. Layup.'},
+       {t:'Force it to the covered cutter',a:[{k:'pass',to:'d2'}],r:'Picked off.'},
+       {t:'Call timeout',a:[],r:'Wasted a timeout with a player open.'}],
+ ok:0, tip:'After a screen, the screener is often the open player, especially when the defense switches.'},
+
+// ---------- POST PLAY ----------
+{id:'post-lob',cat:'post',lvl:2,
+ q:'You have the ball on the wing. Your big’s defender is fronting him, with no help behind.',
+ o:{o1:S.lw,o5:[170,95],o4:S.rw}, d:{d1:[110,220],d5:[142,125],d4:[400,205]}, ball:'o1', you:'o1',
+ opts:[{t:'Lob over the top to your big',a:[{k:'pass',to:'o5'},{k:'shoot',id:'o5',make:true}],r:'No help behind. Easy basket.'},
+       {t:'Bounce pass into the post',a:[{k:'pass',to:'d5'}],r:'The fronting defender picks it off.'},
+       {t:'Hold and wait',a:[],r:'The defense recovers. The chance is gone.'}],
+ ok:0, tip:'If a defender fronts the post and there is no help behind, a lob over the top is a layup.'},
+
+{id:'post-dropstep',cat:'post',lvl:1,
+ q:'You get the ball on the block. Your defender is on your high side, toward the free-throw line.',
+ o:{o5:[170,90],o1:S.top,o3:S.rw}, d:{d5:[184,122],d1:[250,298],d3:[392,218]}, ball:'o5', you:'o5',
+ opts:[{t:'Drop step to the baseline and finish',a:[{k:'drive',id:'o5',path:[[205,52]]},{k:'shoot',id:'o5',make:true}],r:'Beat them baseline. Layup.'},
+       {t:'Spin into the middle',a:[{k:'drive',id:'o5',path:[[192,116]]},{k:'steal',by:'d5'}],r:'Spun right into your defender.'},
+       {t:'Pass back out',a:[{k:'pass',to:'o1'}],r:'Safe, but you had an easy move.'}],
+ ok:0, tip:'Feel where your defender is. If they’re on your high side, the baseline is open: drop step that way.'},
+
+// ---------- TRANSITION ----------
+{id:'sprint-back',cat:'trans',lvl:1,
+ q:'Your team missed and they grabbed the rebound. You’re behind the play.',
+ o:{o1:[270,300],o2:[130,300]}, d:{d1:[250,372]}, ball:'o1', you:'d1', arrows:[['o1',[262,200]]],
+ opts:[{t:'Sprint back to the paint',a:[[{k:'move',id:'d1',path:[[330,300],[262,150]]},{k:'drive',id:'o1',path:[[262,225]]}]],r:'You got back in front of the ball. No easy basket.'},
+       {t:'Stop and complain to the ref',a:[{k:'drive',id:'o1',path:[[258,80]]},{k:'shoot',id:'o1',make:true}],r:'Layup at the other end.'},
+       {t:'Jog back',a:[[{k:'move',id:'d1',path:[[255,330]]},{k:'drive',id:'o1',path:[[258,80]]}],{k:'shoot',id:'o1',make:true}],r:'Too slow. Layup.'}],
+ ok:0, tip:'After a miss, sprint back to the paint first. Complaining or jogging gives up easy baskets.'},
+
+{id:'stop-ball',cat:'trans',lvl:2,
+ q:'They’re running a fast break and nobody is guarding the ball. You’re the closest defender.',
+ o:{o1:[250,330],o2:[100,300],o3:[400,300]}, d:{d2:[180,220],d1:[270,372],d3:[370,230]}, ball:'o1', you:'d2',
+ opts:[{t:'Stop the ball first',a:[{k:'move',id:'d2',path:[[245,262]]}],r:'The ball is stopped and your teammates catch up.'},
+       {t:'Run to your own player',a:[{k:'move',id:'d2',path:[[115,280]]},{k:'drive',id:'o1',path:[[255,80]]},{k:'shoot',id:'o1',make:true}],r:'Nobody stopped the ball. Layup.'},
+       {t:'Wait for the trailing defender',a:[{k:'drive',id:'o1',path:[[255,80]]},{k:'shoot',id:'o1',make:true}],r:'Layup before help arrives.'}],
+ ok:0, tip:'In transition, stop the ball first, then find your player. The ball scores; your player doesn’t, yet.'},
+
+{id:'trailer',cat:'trans',lvl:2,
+ q:'Fast break, but the defense got back and packed the paint. Your big is trailing the play.',
+ o:{o1:[400,220],o2:[100,220],o5:[250,362]}, d:{d1:[372,192],d2:[130,182],d3:[250,122]}, ball:'o1', you:'o1', arrows:[['o5',[250,318]]],
+ opts:[{t:'Pass back to the trailer',a:[{k:'move',id:'o5',path:[[250,318]]},{k:'pass',to:'o5'},{k:'shoot',id:'o5',make:true}],r:'Wide-open three for the trailer.'},
+       {t:'Force a layup through the defense',a:[{k:'drive',id:'o1',path:[[300,92]]},{k:'shoot',id:'o1',make:false}],r:'Three defenders in the paint. Blocked.'},
+       {t:'Wait for the offense to set up',a:[],r:'Fine, but you passed up an open shot.'}],
+ ok:0, tip:'When the defense gets back and packs the paint, the trailer coming up the middle is often wide open.'},
+
+{id:'fast-break-lane',cat:'trans',lvl:1,
+ q:'Your teammate grabs the rebound and pushes it. You’re running next to the ball.',
+ o:{o1:[262,370],o2:[228,370]}, d:{d1:[250,200]}, ball:'o1', you:'o2',
+ opts:[{t:'Sprint wide in your lane',a:[[{k:'move',id:'o2',path:[[90,250]]},{k:'drive',id:'o1',path:[[258,292]]}]],r:'Good spacing: one defender can’t guard you both.'},
+       {t:'Run right next to the ball',a:[[{k:'move',id:'o2',path:[[226,292]]},{k:'drive',id:'o1',path:[[258,292]]}]],r:'One defender can guard you both.'},
+       {t:'Stay back',a:[{k:'drive',id:'o1',path:[[258,292]]}],r:'The ball handler is alone. No 2-on-1.'}],
+ ok:0, tip:'Run wide lanes on the break. Spacing is what makes a 2-on-1 or 3-on-2 work.'},
+
+{id:'press-break',cat:'trans',lvl:2,
+ q:'Two defenders trap you against the sideline in a full-court press.',
+ o:{o1:[468,330],o5:[300,300],o2:[468,180]}, d:{d1:[442,348],d2:[456,298],d3:[452,202],d4:[150,250]}, ball:'o1', you:'o1',
+ opts:[{t:'Pass to the middle',a:[{k:'pass',to:'o5'},{k:'drive',id:'o5',path:[[270,160]]}],r:'The trap is beaten, and your team has numbers going the other way.'},
+       {t:'Dribble out along the sideline',a:[{k:'drive',id:'o1',path:[[470,380]]},{k:'steal',by:'d1'}],r:'Trapped in the corner. Turnover.'},
+       {t:'Lob it up the sideline',a:[{k:'pass',to:'d3'}],r:'Picked off. Turnover.'}],
+ ok:0, tip:'Beat a trap with a pass, not the dribble. With two defenders on you, the middle is open.'},
+
+// ---------- MORE OFFENSE ----------
+{id:'relocate',cat:'cut',lvl:2,
+ q:'Your teammate drives baseline toward your corner. Your defender steps toward the drive.',
+ o:{o1:[430,112],o3:S.rc,o5:S.lb}, d:{d1:[442,152],d3:[450,72],d5:[195,85]}, ball:'o1', you:'o3', arrows:[['o1',[385,55]]],
+ opts:[{t:'Lift up to the wing',a:[{k:'move',id:'o3',path:[[430,205]]},{k:'pass',to:'o3'},{k:'shoot',id:'o3',make:true}],r:'Passing window open. 3 points.'},
+       {t:'Stay in the corner',a:[{k:'drive',id:'o1',path:[[440,64]]},{k:'steal',by:'d3'}],r:'The drive ran into your defender, and you. Turnover.'},
+       {t:'Cut to the basket',a:[{k:'move',id:'o3',path:[[300,56]]},{k:'drive',id:'o1',path:[[420,70]]},{k:'steal',by:'d3'}],r:'Two of you jammed near the rim. Turnover.'}],
+ ok:0, tip:'When a teammate drives baseline toward your corner, lift up to the wing so they have a passing window.'},
+
+{id:'pnr-reject',cat:'pnr',lvl:4,
+ q:'Your big comes to set a screen on your right. Your defender jumps to that side early.',
+ o:{o1:[250,330],o5:[290,322],o2:S.lw,o3:S.rc}, d:{d1:[286,298],d5:[308,296],d2:[110,220],d3:[440,70]}, ball:'o1', you:'o1',
+ opts:[{t:'Reject the screen and drive left',a:[{k:'drive',id:'o1',path:[[200,260],[215,90]]},{k:'shoot',id:'o1',make:true}],r:'Your defender was on the wrong side. Layup.'},
+       {t:'Use the screen anyway',a:[{k:'drive',id:'o1',path:[[300,302]]},{k:'steal',by:'d1'}],r:'Ran into both defenders. Turnover.'},
+       {t:'Pass to the corner',a:[{k:'pass',to:'o3'}],r:'Nothing gained. The chance is gone.'}],
+ ok:0, tip:'If your defender jumps to the screen side early, go the other way. “Reject” the screen.'},
+
+{id:'weakside-tag',cat:'pnr',lvl:4,
+ q:'You come off the ball screen. The corner defender steps in to stop your rolling big.',
+ o:{o1:[300,270],o5:[270,150],o4:S.rc,o2:S.lw}, d:{d4:[290,128],d5:[302,298],d1:[332,312],d2:[110,220]}, ball:'o1', you:'o1', arrows:[[[440,72],'d4']],
+ opts:[{t:'Throw it to the open corner',a:[{k:'pass',to:'o4'},{k:'shoot',id:'o4',make:true}],r:'The tagger left the corner. 3 points.'},
+       {t:'Force it to the roller',a:[{k:'pass',to:'d4'}],r:'The tag defender picks it off.'},
+       {t:'Pull up over their big',a:[{k:'shoot',id:'o1',make:false}],r:'Contested. Miss.'}],
+ ok:0, tip:'When a weak-side defender steps in to stop the roller, the shooter they left is open. Throw it to the corner.'},
+
+{id:'crash-weak',cat:'help',lvl:1,
+ q:'A shot goes up from the far corner. You’re on the opposite wing.',
+ o:{o4:S.rc,o2:S.lw,o1:S.top}, d:{d4:[442,66],d2:[110,220],d1:[250,298]}, ball:'o4', you:'o2',
+ opts:[{t:'Crash to the far side of the rim',a:[{k:'shoot',id:'o4',make:false,land:[200,92]},{k:'move',id:'o2',path:[[196,98]]},{k:'grab',by:'o2'}],r:'Offensive rebound!'},
+       {t:'Stand and watch the shot',a:[{k:'shoot',id:'o4',make:false,land:[200,92]},{k:'move',id:'d2',path:[[192,98]]},{k:'grab',by:'d2'}],r:'Their player beat you to it.'},
+       {t:'Run to the near side of the rim',a:[{k:'move',id:'o2',path:[[330,90]]},{k:'shoot',id:'o4',make:false,land:[200,92]},{k:'move',id:'d2',path:[[192,98]]},{k:'grab',by:'d2'}],r:'The ball came off the other side.'}],
+ ok:0, tip:'Most missed shots bounce to the far side of the rim. From the weak side, crash the glass.'},
+
+// ---------- MORE DEFENSE ----------
+{id:'switch-call',cat:'def',lvl:2,
+ q:'Their big sets a screen on you, and your big calls “Switch!”',
+ o:{o1:[250,330],o5:[272,312]}, d:{d1:[250,298],d5:[296,300]}, ball:'o1', you:'d1',
+ opts:[{t:'Switch as called',a:[[{k:'move',id:'d1',path:[[290,322]]},{k:'move',id:'d5',path:[[232,306]]}]],r:'Clean switch. Everyone is covered.'},
+       {t:'Fight over the screen alone',a:[{k:'move',id:'d1',path:[[300,330]]},{k:'pass',to:'o5'},{k:'drive',id:'o5',path:[[270,85]]},{k:'shoot',id:'o5',make:true}],r:'Your big switched and you didn’t. The screener rolled free.'},
+       {t:'Both stay with the ball',a:[[{k:'move',id:'d1',path:[[238,320]]},{k:'move',id:'d5',path:[[255,334]]}],{k:'pass',to:'o5'},{k:'drive',id:'o5',path:[[270,85]]},{k:'shoot',id:'o5',make:true}],r:'Two on the ball. The screener rolls free.'}],
+ ok:0, tip:'Talk on every screen. If your teammate calls switch, switch. Two players on the ball leaves someone open.'},
+
+{id:'on-ball',cat:'def',lvl:1,
+ q:'You’re guarding the ball handler at the top. They start to drive.',
+ o:{o1:[250,330]}, d:{d1:[250,298]}, ball:'o1', you:'d1', arrows:[['o1',[200,300]]],
+ opts:[{t:'Stay in front, slide your feet, don’t reach',a:[[{k:'drive',id:'o1',path:[[205,312]]},{k:'move',id:'d1',path:[[207,282]]}]],r:'You cut off the drive. They pick it up.'},
+       {t:'Reach for the ball',a:[{k:'drive',id:'o1',path:[[212,245],[230,90]]},{k:'shoot',id:'o1',make:true}],r:'They went right past your reach. Layup.'},
+       {t:'Back way off',a:[{k:'move',id:'d1',path:[[250,215]]},{k:'shoot',id:'o1',make:true}],r:'Open three.'}],
+ ok:0, tip:'On the ball, move your feet and stay between your player and the basket. Reaching gets you beaten or called for a foul.'},
+
+{id:'charge',cat:'def',lvl:2,
+ q:'A driver is heading to the rim. You’re the help defender near the lane.',
+ o:{o1:[340,150],o4:S.lw}, d:{d4:[220,135],d1:[356,190]}, ball:'o1', you:'d4', arrows:[['o1',[270,80]]],
+ opts:[{t:'Slide over and set your feet outside the circle',a:[[{k:'move',id:'d4',path:[[268,106]]},{k:'drive',id:'o1',path:[[292,118]]}],{k:'steal',by:'d4'}],r:'Charge! Their ball becomes yours.'},
+       {t:'Jump and swipe at the ball',a:[{k:'move',id:'d4',path:[[258,90]]},{k:'drive',id:'o1',path:[[262,70]]},{k:'shoot',id:'o1',make:true}],r:'Foul, and the basket counts. And-one.'},
+       {t:'Stay with your player',a:[{k:'drive',id:'o1',path:[[265,70]]},{k:'shoot',id:'o1',make:true}],r:'Uncontested layup.'}],
+ ok:0, tip:'Get there early and set your feet outside the restricted circle. A charge turns their drive into your ball.'},
+
+{id:'tag-roller',cat:'def',lvl:3,
+ q:'Your teammates both go with the ball screen, and their big rolls free. You’re guarding the corner shooter.',
+ o:{o1:[300,270],o5:[270,170],o4:S.rc}, d:{d4:[440,75],d5:[310,290],d1:[332,312]}, ball:'o1', you:'d4', arrows:[['o5',[260,95]]],
+ opts:[{t:'Step in to stop the roller, then recover',a:[{k:'move',id:'d4',path:[[286,106]]}],r:'You stopped the lob. The pass out to the corner is long, so you can recover.'},
+       {t:'Stay glued to the corner',a:[{k:'pass',to:'o5'},{k:'drive',id:'o5',path:[[255,80]]},{k:'shoot',id:'o5',make:true}],r:'Nobody stopped the roller. Dunk.'},
+       {t:'Run at the ball handler',a:[{k:'move',id:'d4',path:[[320,262]]},{k:'pass',to:'o4'},{k:'shoot',id:'o4',make:true}],r:'Three on the ball, corner wide open.'}],
+ ok:0, tip:'The weak-side defender “tags” the roller: step in to take away the easy basket, then recover to your shooter.'},
+
+// ---------- MORE END OF GAME ----------
+{id:'up2-nofoul',cat:'clutch',lvl:3, info:'Q4 · 0:06 · UP 2',
+ q:'Up 2, 6 seconds left. The player you’re guarding is dribbling up to tie or win it.',
+ o:{o1:[250,345]}, d:{d1:[250,310]}, ball:'o1', you:'d1',
+ opts:[{t:'Play solid defense without fouling',a:[[{k:'drive',id:'o1',path:[[230,262]]},{k:'move',id:'d1',path:[[232,240]]}],{k:'shoot',id:'o1',make:false}],r:'Contested. Miss. You win.'},
+       {t:'Foul right away',a:[],r:'Two free throws to tie it.'},
+       {t:'Help in the paint and leave your player',a:[{k:'move',id:'d1',path:[[250,180]]},{k:'shoot',id:'o1',make:true}],r:'Open three. You lose.'}],
+ ok:0, tip:'Up 2, a foul sends them to the line to tie. Defend hard without fouling.'},
+
+{id:'two-for-one',cat:'clutch',lvl:4, info:'Q2 · 0:38 · Shot clock 24',
+ q:'38 seconds left in the half. You bring the ball up.',
+ o:{o1:[250,345],o2:S.lw,o3:S.rc}, d:{d1:[250,312],d2:[110,220],d3:[440,70]}, ball:'o1', you:'o1',
+ opts:[{t:'Attack now and shoot by about 30 seconds',a:[],r:'You get the ball back for the last shot too: two possessions to their one.'},
+       {t:'Hold it for the last shot',a:[],r:'One possession for you, and you risk a shot-clock violation.'},
+       {t:'Take a deep three right away',a:[{k:'shoot',id:'o1',make:false}],r:'Rushed, bad shot. Quick is good; bad is not.'}],
+ ok:0, tip:'With about 35–40 seconds left, shoot early (but a good shot) to get two possessions to their one: a “2-for-1”.'},
+
+{id:'ft-miss',cat:'clutch',lvl:4, info:'Q4 · 0:03 · DOWN 2 · 2nd free throw',
+ q:'Down 2, 3 seconds left. You’re at the line for your second free throw.',
+ o:{o1:[250,190],o4:[180,122],o5:[320,122]}, d:{d4:[182,78],d5:[318,78]}, ball:'o1', you:'o1',
+ opts:[{t:'Miss it on purpose, hard off the rim',a:[{k:'shoot',id:'o1',make:false,land:[290,108]},{k:'move',id:'o5',path:[[292,108]]},{k:'grab',by:'o5'},{k:'shoot',id:'o5',make:true}],r:'Offensive rebound, putback. Overtime!'},
+       {t:'Make it',a:[{k:'shoot',id:'o1',make:true}],r:'Down 1. They inbound and the clock runs out.'},
+       {t:'Step over the line as you shoot',a:[],r:'Lane violation. Their ball.'}],
+ ok:0, tip:'Down 2 with 3 seconds left, a made free throw still loses. Miss it hard off the rim and crash for a putback.'},
+
+{id:'down1-timing',cat:'clutch',lvl:2, info:'Q4 · 0:15 · DOWN 1 · Shot clock off',
+ q:'Down 1, 15 seconds left, and the shot clock is off. You have the ball.',
+ o:{o1:[250,345],o2:S.lw,o3:S.rc,o5:S.rb}, d:{d1:[250,312],d2:[110,220],d3:[440,70],d5:[305,92]}, ball:'o1', you:'o1',
+ opts:[{t:'Attack with about 6–8 seconds left',a:[],r:'Time for a good shot and a rebound, and little time for them.'},
+       {t:'Shoot right away',a:[{k:'shoot',id:'o1',make:false}],r:'Missed, and they have 14 seconds to close it out.'},
+       {t:'Wait until 1 second',a:[],r:'No time for a good shot or a rebound.'}],
+ ok:0, tip:'Down 1 late, attack with about 6–8 seconds left: enough time for a good shot and a rebound, not enough for them to answer.'},
 ];
 
 /* ============================================================================
@@ -536,7 +767,7 @@ async function act(x){
     case 'drive': case 'move': await runPath(x.id,x.path); break;
     case 'shoot': await flyBall(RIM,680,75);
       if(x.make){fxText('SWISH','#0b7a42');await flyBall([250,80],260);}
-      else{fxText('MISS','#c41f31');await flyBall([280,112],320,22);}
+      else{fxText('MISS','#c41f31');await flyBall(x.land||[280,112],320,22);}
       break;
   }
   draw();
@@ -558,18 +789,47 @@ function home(){
     <div class="meta">⏱ ${L.secs}s a read · ×${L.mult} points</div>
     <div class="best">${best[i]?'Your best: '+best[i].toLocaleString():'Not played yet'}</div></button>`).join('');
   show('home');
-  const hb=$('#homeBoard');if(!hb._v)hb._v={level:0,period:'today'};renderBoard(hb);
+  renderDailyCard();
+  const hb=$('#homeBoard');if(!hb._v)hb._v={level:4,period:'today'};renderBoard(hb);
 }
+/* ---------- Today's Challenge ---------- */
+const bostonDay=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+const fmtDay=d=>new Date(d+'T12:00:00').toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'});
+const DAILY_KEY='gm.daily.v1';
+const getDaily=()=>{try{return JSON.parse(localStorage.getItem(DAILY_KEY))||{};}catch(e){return {};}};
+const setDaily=v=>{try{localStorage.setItem(DAILY_KEY,JSON.stringify(v));}catch(e){}};
+function seeded(str){let h=1779033703^str.length;for(let i=0;i<str.length;i++){h=Math.imul(h^str.charCodeAt(i),3432918353);h=h<<13|h>>>19;}
+  return ()=>{h=Math.imul(h^h>>>16,2246822507);h=Math.imul(h^h>>>13,3266489909);h^=h>>>16;return (h>>>0)/4294967296;};}
+function dailyList(day){                                   // same 10 for everyone that day, easiest first
+  const r=seeded('gm-daily-'+day);const a=[...SC];
+  for(let i=a.length-1;i>0;i--){const j=Math.floor(r()*(i+1));[a[i],a[j]]=[a[j],a[i]];}
+  return a.slice(0,10).sort((x,y)=>x.lvl-y.lvl);
+}
+function renderDailyCard(){
+  const day=bostonDay(),rec=getDaily(),done=rec.day===day;
+  $('#dailyCard').innerHTML=`<div class="panel daily"><div class="row">
+    <div class="grow"><b class="t">📅 Today’s Challenge</b>
+      <div class="small muted">${fmtDay(day)} · the same 10 plays for everyone · one try · ${DAILY.secs}s a read</div></div>
+    ${done?`<div style="text-align:right"><div class="small muted">Your score</div><b style="font-size:24px">${(rec.score||0).toLocaleString()}</b></div>`
+          :`<button class="btn" onclick="start(4)">▶ Play</button>`}</div>
+    ${done?`<div class="small muted" style="margin-top:6px">${rec.done?'':'You started today’s challenge, so it counts as your try. '}A new challenge starts at midnight, Boston time.</div>`:''}</div>`;
+}
+
 function start(li){
-  const L=LEVELS[li];
-  const pool=SC.filter(s=>s.lvl>=L.lv[0]&&s.lvl<=L.lv[1]);
-  G={li,list:shuffle(pool).slice(0,10),i:0,score:0,streak:0,correct:0,log:[],started:performance.now(),posted:false};
+  let list;
+  if(li===4){
+    const day=bostonDay();if(getDaily().day===day){home();return;}
+    list=dailyList(day);setDaily({day,score:0,correct:0,done:false});   // starting uses today's try
+  }else{
+    const L=LEVELS[li];list=shuffle(SC.filter(s=>s.lvl>=L.lv[0]&&s.lvl<=L.lv[1])).slice(0,10);
+  }
+  G={li,list,day:li===4?bostonDay():null,i:0,score:0,streak:0,correct:0,log:[],started:performance.now(),posted:false};
   if(!$('#court'))buildCourt();
   show('play');showQ();
 }
 function quit(){animToken++;if(G){G.answered=true;cancelAnimationFrame(G.raf);}G=null;home();}
 function hud(){
-  $('#hLevel').textContent=LEVELS[G.li].name;
+  $('#hLevel').textContent=lvlOf(G.li).name;
   $('#hQ').textContent=`Play ${Math.min(G.i+1,G.list.length)} / ${G.list.length}`;
   $('#hScore').textContent=G.score.toLocaleString();
   const s=$('#hStreak');s.classList.toggle('hidden',G.streak<2);s.textContent=`🔥 ${G.streak} in a row`;
@@ -587,7 +847,7 @@ function showQ(){
   startTimer();
 }
 function startTimer(){
-  const L=LEVELS[G.li];G.t0=performance.now();G.tot=L.secs*1000;G.answered=false;
+  const L=lvlOf(G.li);G.t0=performance.now();G.tot=L.secs*1000;G.answered=false;
   const bar=$('#bar');
   const f=()=>{if(G.answered)return;const left=Math.max(0,G.tot-(performance.now()-G.t0));
     bar.style.width=(left/G.tot*100)+'%';bar.classList.toggle('low',left<G.tot*0.3);
@@ -600,7 +860,7 @@ async function answer(oi){
   const sc=G.list[G.i];const left=Math.max(0,G.tot-(performance.now()-G.t0));
   const ok=oi===sc.ok;let pts=0;
   if(ok){G.streak++;G.correct++;const mult=1+0.2*Math.min(G.streak-1,5);
-    pts=Math.round((100+50*left/G.tot)*mult*LEVELS[G.li].mult);G.score+=pts;}
+    pts=Math.round((100+50*left/G.tot)*mult*lvlOf(G.li).mult);G.score+=pts;}
   else G.streak=0;
   G.log.push({sc,ok,oi,pts});
   hud();
@@ -625,11 +885,21 @@ function replayRight(){const sc=G.list[G.i];animToken++;setup(sc);playSteps(sc.o
 function nextQ(){G.i++;if(G.i>=G.list.length)results();else showQ();}
 function results(){
   animToken++;
-  const best=getBest();const prev=best[G.li]||0;const isBest=G.score>prev;
-  if(isBest){best[G.li]=G.score;try{localStorage.setItem(BEST_KEY,JSON.stringify(best));}catch(e){}}
-  $('#rLevel').textContent=`${LEVELS[G.li].name} · ${G.correct} of ${G.list.length} right`;
+  const daily=G.li===4;
+  if(daily){
+    setDaily({day:G.day,score:G.score,correct:G.correct,done:true});
+    $('#rLevel').textContent=`Today’s Challenge · ${fmtDay(G.day)} · ${G.correct} of ${G.list.length} right`;
+    $('#rLine').innerHTML='<span class="muted">Come back tomorrow for a new challenge.</span>';
+    $('#rBtns').innerHTML=`<button class="btn ghost" onclick="shareScore()">📤 Share</button><button class="btn" onclick="home()">Play a level →</button>`;
+  }else{
+    const best=getBest();const prev=best[G.li]||0;const isBest=G.score>prev;
+    if(isBest){best[G.li]=G.score;try{localStorage.setItem(BEST_KEY,JSON.stringify(best));}catch(e){}}
+    $('#rLevel').textContent=`${lvlOf(G.li).name} · ${G.correct} of ${G.list.length} right`;
+    $('#rLine').innerHTML=isBest&&G.score>0?'<span class="newbest">NEW BEST</span>':`<span class="muted">Best: ${Math.max(prev,G.score).toLocaleString()}</span>`;
+    $('#rBtns').innerHTML=`<button class="btn" onclick="start(G.li)">↻ Play again</button><button class="btn ghost" onclick="shareScore()">📤 Share</button><button class="btn ghost" onclick="home()">Change level</button>`;
+  }
+  $('#shareMsg').innerHTML='';
   $('#rScore').textContent=G.score.toLocaleString();
-  $('#rLine').innerHTML=isBest&&G.score>0?'<span class="newbest">NEW BEST</span>':`<span class="muted">Best: ${Math.max(prev,G.score).toLocaleString()}</span>`;
   $('#review').innerHTML=G.log.map(l=>`<li><span class="c">${l.ok?'✅':l.oi<0?'⏱':'❌'}</span>
     <div><b>${l.sc.q}</b><div class="small muted">Best play: ${l.sc.opts[l.sc.ok].t}${l.ok?` · +${l.pts.toLocaleString()}`:''}</div></div></li>`).join('');
   show('results');
@@ -654,12 +924,16 @@ function errText(e){
   if(m.includes('bad nickname'))return 'Please pick a different nickname: 2–16 letters, numbers, spaces, - _ or .';
   if(m.includes('slow down'))return 'Too many scores from here in the last hour. Try again later.';
   if(m.includes('too fast'))return 'That run was too quick to count.';
+  if(m.includes('already posted'))return 'That nickname already posted a score for today’s challenge.';
+  if(m.includes('bad level'))return 'Today’s Challenge leaderboard isn’t switched on yet.';
   return 'Couldn’t reach the leaderboard. Check your connection and try again.';
 }
 async function renderBoard(el){
   const v=el._v;
-  el.innerHTML=`<div class="tabs">${LEVELS.map((L,i)=>`<button class="tab ${i===v.level?'on':''}" data-l="${i}">${L.name}</button>`).join('')}</div>
-    <div class="tabs">${[['today','Today'],['all','All-time']].map(([k,t])=>`<button class="tab ${k===v.period?'on':''}" data-p="${k}">${t}</button>`).join('')}</div>
+  if(v.level===4)v.period='today';                          // the daily board is always today's
+  el.innerHTML=`<div class="tabs">${[4,0,1,2,3].map(i=>`<button class="tab ${i===v.level?'on':''}" data-l="${i}">${i===4?'📅 '+DAILY.short:LEVELS[i].name}</button>`).join('')}</div>
+    ${v.level===4?`<div class="small muted" style="margin:-2px 0 6px">Today’s Challenge · ${fmtDay(bostonDay())}</div>`
+      :`<div class="tabs">${[['today','Today'],['all','All-time']].map(([k,t])=>`<button class="tab ${k===v.period?'on':''}" data-p="${k}">${t}</button>`).join('')}</div>`}
     <div class="small muted" data-body>Loading…</div>`;
   el.querySelectorAll('[data-l]').forEach(b=>b.onclick=()=>{v.level=+b.dataset.l;renderBoard(el);});
   el.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{v.period=b.dataset.p;renderBoard(el);});
@@ -694,10 +968,50 @@ async function postScore(){
     p_plays:G.list.length,p_ms:Math.round(performance.now()-G.started)});}catch(e){res={error:e};}
   if(res.error){b.disabled=false;b.textContent='Post '+G.score.toLocaleString();msg.innerHTML=`<div class="err">${esc(errText(res.error))}</div>`;return;}
   G.posted=true;try{localStorage.setItem(NICK_KEY,nick);}catch(e){}
-  const d=res.data||{};
+  const d=res.data||{};G.rank=d.rank_today;
   $('#postPanel').innerHTML=`<b>✅ Posted as ${esc(nick)}</b>
-    <div style="margin-top:4px">You’re <b>#${d.rank_today}</b> today and <b>#${d.rank_all}</b> all-time on ${LEVELS[G.li].name}.</div>`;
+    <div style="margin-top:4px">${G.li===4?`You’re <b>#${d.rank_today}</b> in today’s challenge.`
+      :`You’re <b>#${d.rank_today}</b> today and <b>#${d.rank_all}</b> all-time on ${lvlOf(G.li).name}.`}</div>`;
   const rb=$('#resBoard');rb._v={level:G.li,period:'today'};renderBoard(rb);
+}
+
+/* ============================================================================
+   SHARE CARD — a 1080×1080 image of the score, shared with the phone's share sheet
+   (Instagram, WeChat, Messages…) or, on a computer, downloaded with the link copied.
+   ============================================================================ */
+async function shareScore(){
+  const W=1080,c=document.createElement('canvas');c.width=W;c.height=W;const x=c.getContext('2d');
+  const F='-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif';
+  x.fillStyle='#131a10';x.fillRect(0,0,W,W);
+  x.strokeStyle='rgba(200,255,46,.14)';x.lineWidth=12;                       // court lines behind
+  x.beginPath();x.arc(W/2,W+120,560,Math.PI,2*Math.PI);x.stroke();
+  x.strokeRect(W/2-190,W-400,380,420);
+  x.beginPath();x.arc(W/2,W-400,190,Math.PI,2*Math.PI);x.stroke();
+  x.textAlign='center';x.textBaseline='alphabetic';
+  x.fillStyle='#fff';x.font=`900 58px ${F}`;x.fillText('RX.TRAINING',W/2,130);
+  x.fillStyle='#4d8000';const bw=330;x.beginPath();x.roundRect?x.roundRect(W/2-bw/2,160,bw,60,14):x.rect(W/2-bw/2,160,bw,60);x.fill();
+  x.fillStyle='#fff';x.font=`800 34px ${F}`;x.fillText('GAME MASTER',W/2,203);
+  x.fillStyle='#c8ff2e';x.font=`800 64px ${F}`;x.fillText('🏆 Basketball IQ',W/2,320);
+  const lvl=G.li===4?`Today’s Challenge · ${fmtDay(G.day)}`:`${lvlOf(G.li).name} level`;
+  x.fillStyle='#cfe0bf';x.font=`700 44px ${F}`;x.fillText(lvl,W/2,395);
+  x.fillStyle='#fff';x.font=`900 230px ${F}`;x.fillText(G.score.toLocaleString(),W/2,620);
+  x.fillStyle='#cfe0bf';x.font=`700 50px ${F}`;
+  x.fillText(`${G.correct} of ${G.list.length} right`+(G.rank?` · #${G.rank} today`:''),W/2,700);
+  x.fillStyle='#fff';x.font=`800 58px ${F}`;x.fillText('Can you beat me?',W/2,870);
+  x.fillStyle='#c8ff2e';x.font=`800 48px ${F}`;x.fillText('rxtraining.org/game',W/2,945);
+  const blob=await new Promise(r=>c.toBlob(r,'image/png'));
+  const file=new File([blob],'game-master-score.png',{type:'image/png'});
+  const url='https://rxtraining.org/game';
+  const text=`I scored ${G.score.toLocaleString()} on RX.TRAINING Game Master (${G.li===4?'Today’s Challenge':lvlOf(G.li).name}). Can you beat me?`;
+  const msg=t=>$('#shareMsg').innerHTML=`<div class="okmsg">${t}</div>`;
+  if(navigator.canShare&&navigator.canShare({files:[file]})){
+    try{await navigator.share({files:[file],text,url});}catch(e){}
+    return;
+  }
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=file.name;document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+  try{await navigator.clipboard.writeText(text+' '+url);msg('Score image saved, and the link is copied. Paste it with the image.');}
+  catch(e){msg('Score image saved.');}
 }
 document.addEventListener('keydown',e=>{
   if(!G||$('#play').classList.contains('hidden'))return;
