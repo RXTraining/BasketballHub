@@ -6977,6 +6977,9 @@ $('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal();}
    ============================================================================ */
 const BUILD='2026-12-26 10:00 UTC';
 const CHANGELOG=[
+ {v:'6.51', d:'2026-12-26', t:'Newest first everywhere', items:[
+   'Owed and payment history read newest first in every view: the owner\'s statement and In / Out history, the family\'s What you owe and Paid for other players, and the tables in 🔔 Remind emails and messages. The running "Owed so far" / Balance at the top is today\'s figure. The coach\'s pay and payments lists were already newest first.'
+ ]},
  {v:'6.50', d:'2026-12-26', t:'Free events on statements', items:[
    'Statements (Payment history, 🔔 Remind emails and messages) now list free events too, as <b>$0 · Free — no payment needed</b>, so the number of lines matches the "Sessions completed" count (Stephen: 43, not 42). Totals and amounts owed are unchanged, and free events don\'t count toward "paid sessions".'
  ]},
@@ -11425,13 +11428,13 @@ function openPayHistory(cid,filter){
         <div>💳 On account <b>${money(accountLeft(c))}</b></div></div>
       <div class="actions" style="margin-bottom:8px">${chip('statement','📄 Statement (every session)')}${chip('all','In / Out')}${chip('in','⬇ In — what they paid')}${chip('out','⬆ Out — sessions used')}</div>
       <div class="tblscroll"><table><thead><tr><th>Date</th><th>Training</th><th>Coach</th><th class="right">Amount</th><th>Paid?</th><th>🏦 Bank payment</th><th class="right">Owed so far</th></tr></thead><tbody>
-        ${st.rows.map(x=>`<tr${x.paid?'':' style="background:rgba(196,31,49,.06)"'}><td>${x.time?fmtDT(x.date,x.time):fmtDate(x.date)}</td><td>${escapeHtml(x.item)}</td><td>${escapeHtml(x.coach)}</td>
+        ${stmtNewestFirst(st).map(x=>`<tr${x.paid?'':' style="background:rgba(196,31,49,.06)"'}><td>${x.time?fmtDT(x.date,x.time):fmtDate(x.date)}</td><td>${escapeHtml(x.item)}</td><td>${escapeHtml(x.coach)}</td>
           <td class="right">${money(x.amt)}</td><td>${x.paid?`<span class="pill green">${escapeHtml(x.how)}</span>`:'<span class="pill red">UNPAID</span>'}</td>
           <td class="clienttag">${x.free?'Free — no payment needed':x.bank?escapeHtml(x.bank):(x.paid&&/^Paid/.test(x.how)?'<span class="muted">—</span>':'')}</td>
           <td class="right" style="${x.owedSoFar>0?'font-weight:800;color:var(--red)':''}">${money(x.owedSoFar)}</td></tr>`).join('')||'<tr><td colspan="7"><div class="empty">No sessions yet.</div></td></tr>'}
         <tr><td colspan="3"><b>Total</b></td><td class="right"><b>${money(st.total)}</b></td><td><b>Paid ${money(st.paid)}</b></td><td></td><td class="right"><b style="color:${st.owed>0?'var(--red)':'var(--a6)'}">${money(st.owed)}</b></td></tr>
       </tbody></table></div>
-      <p class="clienttag" style="margin-top:8px">Every completed session and past event, oldest first. <b>Owed so far</b> adds up the unpaid ones as it goes, so the last line is what they owe today. Sessions not yet held are not counted.</p>`,
+      <p class="clienttag" style="margin-top:8px">Every completed session and past event, newest first. <b>Owed so far</b> is the running total of unpaid ones, so the top line is what they owe today. Sessions not yet held are not counted.</p>`,
       `${st.owed>0?`<button class="btn ghost" onclick="openRemind('${cid}')">🔔 Remind</button>`:''}<button class="btn ghost" onclick="viewCustomer('${cid}')">Back</button><button class="btn" onclick="closeModal()">Close</button>`,{full:true});
     return;
   }
@@ -11446,14 +11449,14 @@ function openPayHistory(cid,filter){
       <div>Balance ${balTxt(bal)}</div><div>💳 On account <b>${money(accountLeft(c))}</b></div></div>
     <div class="actions" style="margin-bottom:8px">${chip('statement','📄 Statement (every session)')}${chip('all','In / Out')}${chip('in','⬇ In — training received')}${chip('out','⬆ Out — payments')}</div>
     <div class="tblscroll"><table><thead><tr><th>Date</th><th>Item</th><th>How</th><th class="right">⬇ In (training)</th><th class="right">⬆ Out (paid)</th><th class="right">Balance</th></tr></thead><tbody>
-      ${rows.map(x=>`<tr${x.how==='UNPAID'?' style="background:rgba(196,31,49,.06)"':''}><td>${x.date?(x.time?fmtDT(x.date,x.time):fmtDate(x.date)):'—'}</td><td>${escapeHtml(x.item)}</td>
+      ${rows.slice().reverse().map(x=>`<tr${x.how==='UNPAID'?' style="background:rgba(196,31,49,.06)"':''}><td>${x.date?(x.time?fmtDT(x.date,x.time):fmtDate(x.date)):'—'}</td><td>${escapeHtml(x.item)}</td>
         <td>${x.how==='UNPAID'?'<span class="pill red">UNPAID</span>':escapeHtml(x.how)}</td>
         <td class="right">${x.inAmt?money(x.inAmt):''}</td><td class="right" style="color:${x.outAmt<0?'var(--red)':'var(--a6)'};font-weight:800">${x.outAmt?(x.outAmt<0?'−'+money(-x.outAmt):money(x.outAmt)):''}</td>
         <td class="right" style="${x.balance>0?'color:var(--red);font-weight:800':x.balance<0?'color:var(--a6)':''}">${x.balance<0?'−'+money(-x.balance):money(x.balance)}</td></tr>`).join('')
         ||'<tr><td colspan="6"><div class="empty">Nothing here yet.</div></td></tr>'}
       <tr><td colspan="3"><b>Total</b></td><td class="right"><b>${money(rows.reduce((a,x)=>a+x.inAmt,0))}</b></td><td class="right"><b style="color:var(--a6)">${money(rows.reduce((a,x)=>a+x.outAmt,0))}</b></td><td class="right">${f==='all'?balTxt(bal):''}</td></tr>
     </tbody></table></div>
-    <p class="clienttag" style="margin-top:8px"><b>In</b> is the training they received: every completed session and past event, at its value. <b>Out</b> is what they paid: cash for a session, prepaid packages and money added to their account. <b>Balance</b> runs In minus Out down the page. Above zero they owe that much; below zero they have paid ahead (prepaid credit or money on account). A session paid from the account or with a prepaid credit has no payment on its own line: it was paid with the earlier package or top-up.</p>`,
+    <p class="clienttag" style="margin-top:8px"><b>In</b> is the training they received: every completed session and past event, at its value. <b>Out</b> is what they paid: cash for a session, prepaid packages and money added to their account. <b>Balance</b> is the running total of In minus Out, newest first (the top line is today's balance). Above zero they owe that much; below zero they have paid ahead (prepaid credit or money on account). A session paid from the account or with a prepaid credit has no payment on its own line: it was paid with the earlier package or top-up.</p>`,
     `${custOwedTotal(c)>0?`<button class="btn ghost" onclick="openRemind('${cid}')">🔔 Remind</button>`:''}<button class="btn ghost" onclick="viewCustomer('${cid}')">Back</button><button class="btn" onclick="closeModal()">Close</button>`,{full:true});
 }
 /* Money put on a client's account is a cash entry of type 'account'. It gets its own small editor:
@@ -11489,9 +11492,11 @@ function delAcctEntry(eid){
    in-app message to the client. The message carries the table as Markdown-style rows; chat draws
    those rows as a real table (msgTextHtml), and an older copy of the app still shows them as
    readable lines. */
+/* Reminder and statement tables read newest first: the latest session on top, and the top
+   "Owed so far" is today's total. */
 function remindRows(items){
   const cell=v=>String(v==null?'':v).replace(/\|/g,'/').replace(/\s+/g,' ').trim();
-  return items.map(x=>[fmtDT(x.date,x.time),x.what,x.coach,x.where||'—',x.who,money(x.amt)].map(cell));
+  return items.slice().sort((a,b)=>((b.date||'')+(b.time||'')).localeCompare((a.date||'')+(a.time||''))).map(x=>[fmtDT(x.date,x.time),x.what,x.coach,x.where||'—',x.who,money(x.amt)].map(cell));
 }
 const REMIND_HEAD=['When','Training','Coach','Where','Players','Amount'];
 /* Where a family checks the details, and who to ask. The link is their personal sign-in link and
@@ -11519,9 +11524,10 @@ function remindPayLine(){
    not, with the running total owed — so the family can see exactly which sessions make up the
    amount. */
 const STMT_HEAD=['Date','Training','Amount','Paid?','Bank payment (date · amount · Zelle memo)','Owed so far'];
+function stmtNewestFirst(st){ return (st&&st.rows?st.rows:[]).slice().sort((a,b)=>((b.date||'')+(b.time||'')).localeCompare((a.date||'')+(a.time||''))); }
 function stmtRows(st){
   const cell=v=>String(v==null?'':v).replace(/\|/g,'/').replace(/\s+/g,' ').trim();
-  return st.rows.map(x=>[x.time?fmtDT(x.date,x.time):fmtDate(x.date),x.item+' · '+x.coach,money(x.amt),x.paid?x.how:'UNPAID',x.free?'Free — no payment needed':(x.bank||(x.paid?'':'No payment found')),money(x.owedSoFar)].map(cell));
+  return stmtNewestFirst(st).map(x=>[x.time?fmtDT(x.date,x.time):fmtDate(x.date),x.item+' · '+x.coach,money(x.amt),x.paid?x.how:'UNPAID',x.free?'Free — no payment needed':(x.bank||(x.paid?'':'No payment found')),money(x.owedSoFar)].map(cell));
 }
 function stmtSummary(st){
   return 'Since '+fmtDate(st.from)+': '+st.count+' sessions & events, '+money(st.total)+' in total — '+money(st.paid)+' paid, '+money(st.owed)+' still owed.';
@@ -11544,7 +11550,7 @@ function remindHtml(c,items,note,st){
   const stmt=st&&st.rows.length?`<p style="margin-top:18px"><b>Your full statement.</b> ${escapeHtml(stmtSummary(st))}</p>
     <table style="border-collapse:collapse;border:1px solid #dde9cf;min-width:420px">
       <tr style="background:#edf6e2">${STMT_HEAD.map(h=>`<th style="${td}">${h}</th>`).join('')}</tr>
-      ${stmtRows(st).map((r,i)=>`<tr${st.rows[i].paid?'':' style="background:#fdecee"'}>${r.map((v,j)=>`<td style="${td}${j===2||j===5?';text-align:right':''}${j===4?';font-size:12px;color:#555':''}">${escapeHtml(v)}</td>`).join('')}</tr>`).join('')}
+      ${(()=>{const nf=stmtNewestFirst(st);return stmtRows(st).map((r,i)=>`<tr${nf[i].paid?'':' style="background:#fdecee"'}>${r.map((v,j)=>`<td style="${td}${j===2||j===5?';text-align:right':''}${j===4?';font-size:12px;color:#555':''}">${escapeHtml(v)}</td>`).join('')}</tr>`).join('');})()}
     </table>`:'';
   return `<div style="font-family:Arial,sans-serif;color:#131a10;font-size:14px">
     <p>Hi ${escapeHtml(firstName(c.parent||c.name))},</p>
@@ -13147,7 +13153,7 @@ function renderMoney(){
         <h3 style="margin:0 0 6px">${t('What you owe')} · <span style="color:var(--red)">${money(tot)}</span></h3>
         <div class="clienttag" style="margin-bottom:8px">${t('These completed sessions and events have no payment recorded yet. Once paid, they move to Paid.')}</div>
         <table><thead><tr><th>${t('Date')}</th><th>${t('Training')}</th><th>${t('Coach')}</th><th>${t('Where')}</th><th class="right">${t('Amount')}</th></tr></thead><tbody>
-          ${due.map(x=>`<tr><td>${fmtDT(x.date,x.time)}</td><td>${escapeHtml(x.what)}</td><td>${escapeHtml(x.coach)}</td><td>${escapeHtml(x.where||'—')}</td><td class="right"><b>${money(x.amt)}</b></td></tr>`).join('')}
+          ${due.slice().reverse().map(x=>`<tr><td>${fmtDT(x.date,x.time)}</td><td>${escapeHtml(x.what)}</td><td>${escapeHtml(x.coach)}</td><td>${escapeHtml(x.where||'—')}</td><td class="right"><b>${money(x.amt)}</b></td></tr>`).join('')}
           <tr><td colspan="4"><b>${t('Total')}</b></td><td class="right"><b style="color:var(--red)">${money(tot)}</b></td></tr></tbody></table>
         <div class="small" style="margin-top:10px"><b>${z?t('Pay by Zelle to RX.TRAINING at')+' '+escapeHtml(z):t('Please contact RX.TRAINING to pay.')}</b></div>
       </div>`;})():''}
@@ -13170,7 +13176,7 @@ function renderMoney(){
         <h3 style="margin:0 0 6px">${t('Paid for other players')} · ${money(tot)}</h3>
         <div class="clienttag" style="margin-bottom:8px">${t('Places you paid for someone else from your account. They are part of the money you paid in, not of your own sessions.')}</div>
         <table><thead><tr><th>${t('Date')}</th><th>${t('Training')}</th><th class="right">${t('Amount')}</th></tr></thead><tbody>
-          ${others.map(x=>`<tr><td>${fmtDate(x.date)}</td><td>${escapeHtml(x.item)}</td><td class="right">${money(x.inAmt)}</td></tr>`).join('')}
+          ${others.slice().reverse().map(x=>`<tr><td>${fmtDate(x.date)}</td><td>${escapeHtml(x.item)}</td><td class="right">${money(x.inAmt)}</td></tr>`).join('')}
         </tbody></table></div>`;})():''}
     ${(!isCoach)?(()=>{
       /* What is left, where the client is already looking at what they have spent. A family who
