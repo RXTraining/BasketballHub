@@ -219,7 +219,8 @@ const LEVELS=[
 const CATS={brk:'Fast break',pnr:'Pick & roll',help:'Help & passing',close:'Closeouts',clutch:'End of game',def:'Defense',cut:'Cutting',
   zone:'Zone offense',inb:'Inbounds',post:'Post play',trans:'Transition',
   att:'Attacking',defs:'Defending',build:'Build-up play',setp:'Set pieces',gk:'Goalkeeping',   // soccer
-  relay:'Relays',pace:'Pacing',cond:'Conditioning'};         // track & conditioning
+  relay:'Relays',pace:'Pacing',cond:'Conditioning',start:'Starts & sprinting',race:'Race tactics',
+  warm:'Warm-up & recovery',fuel:'Fuel & hydration'};        // track & conditioning
 /* Today's Challenge: the same 10 plays for everyone on a Boston calendar day. Stored as level 4. */
 const DAILY={name:'Daily Challenge',short:'Daily',secs:8,mult:2};
 const lvlOf=i=>i===4?DAILY:LEVELS[i];
@@ -964,6 +965,11 @@ const SC_SOCCER=[
 /* ---------- TRACK & CONDITIONING (preview) — 400 m oval: straights x150–350, centre y200,
    lane n at radius 90 + (n − 0.5) × 10. Runners go counter-clockwise; the home straight is at
    the bottom, finish line at x=330. ---------- */
+const LR=n=>90+(n-0.5)*10;                                   // lane centre radius
+const HS=(n,x)=>[x,200+LR(n)], BS=(n,x)=>[x,200-LR(n)];      // home straight (bottom) · back straight (top)
+const TP=(r,deg,cx)=>[Math.round(cx+r*Math.cos(deg*Math.PI/180)),Math.round(200+r*Math.sin(deg*Math.PI/180))];
+const RB=(n,deg,d=0)=>TP(LR(n)+d,deg,350);                    // right bend: 90° bottom → 0° right → −90° top
+const arcR=(n,a,b,d=0)=>{const p=[],s=a>b?-15:15;for(let t=a+s;s>0?t<=b:t>=b;t+=s)p.push(RB(n,t,d));return p;};
 const SC_TRACK=[
 {id:'tr-relay',cat:'relay',lvl:2,
  q:'4×100 relay. You’re the next runner, waiting in the exchange zone. Your teammate is coming off the bend.',
@@ -989,6 +995,237 @@ const SC_TRACK=[
        {t:'Sit or lie down right away',a:[],r:'Stopping cold can make you dizzy and leaves your legs tight.'},
        {t:'Add more sprints to finish strong',a:[],r:'Tired legs and poor form: that’s how injuries happen.'}],
  ok:0, tip:'After hard running, cool down with an easy jog, then stretch. It brings your heart rate down gradually and helps you recover for the next session.'},
+
+// ---------- RACE TACTICS (on the track) ----------
+{id:'tr-bend-line',cat:'race',lvl:1,
+ q:'200 m race. You’re sprinting the bend in lane 4.',
+ o:{o1:RB(4,75)}, d:{d1:RB(5,82)}, ball:null, you:'o1',
+ opts:[{t:'Run close to the inside of your lane',a:[{k:'move',id:'o1',path:arcR(4,75,-60,-3)},{k:'fx',t:'Shortest way round',c:'#c8ff2e',at:[250,180]}],r:'The shortest legal way round the bend.'},
+       {t:'Drift to the outside of your lane',a:[{k:'move',id:'o1',path:arcR(4,75,-60,4)},{k:'fx',t:'Extra meters',c:'#ffd84a',at:[250,180]}],r:'You run farther than you need to.'},
+       {t:'Step on the inside line',a:[{k:'move',id:'o1',path:arcR(4,75,-60,-6)},{k:'fx',t:'Disqualified',c:'#ff6b6b',at:[250,180]}],r:'Stepping on or over the inside line on the bend can get you disqualified.'}],
+ ok:0, tip:'On the bend, run close to the inside of your lane without touching the line. It’s the shortest legal way round.'},
+
+{id:'tr-finish',cat:'race',lvl:1,
+ q:'100 m race, the last 10 meters. You’re level with the runner beside you.',
+ o:{o1:HS(3,290)}, d:{d1:HS(4,290)}, ball:null, you:'o1',
+ opts:[{t:'Run hard through the finish line',a:[[{k:'move',id:'o1',path:[HS(3,354)]},{k:'move',id:'d1',path:[HS(4,346)]}],{k:'fx',t:'You win by a lean',c:'#c8ff2e',at:[330,272]}],r:'You win.'},
+       {t:'Ease up just before the line',a:[[{k:'move',id:'o1',path:[HS(3,326)]},{k:'move',id:'d1',path:[HS(4,354)]}],{k:'fx',t:'Out-leaned',c:'#ff6b6b',at:[330,272]}],r:'They pass you right at the line.'},
+       {t:'Jump at the line',a:[[{k:'move',id:'o1',path:[HS(3,322)]},{k:'move',id:'d1',path:[HS(4,354)]}],{k:'fx',t:'Lost speed',c:'#ff6b6b',at:[330,272]}],r:'Jumping slows you down. They beat you.'}],
+ ok:0, tip:'Run through the finish line, not to it. Lean your chest on the last step, but never ease up or jump.'},
+
+{id:'tr-pass-straight',cat:'race',lvl:2,
+ q:'800 m, second lap. You want to pass the runner just ahead of you on the bend.',
+ o:{o1:RB(1,60)}, d:{d1:RB(1,35)}, ball:null, you:'o1',
+ opts:[{t:'Stay behind on the bend, pass on the straight',a:[[{k:'move',id:'o1',path:arcR(1,60,-75)},{k:'move',id:'d1',path:arcR(1,35,-90)}],[{k:'move',id:'d1',path:[BS(1,290)]},{k:'move',id:'o1',path:[BS(2,320),BS(2,262)]}],{k:'fx',t:'Passed on the straight',c:'#c8ff2e',at:[250,170]}],r:'You pass without running extra distance.'},
+       {t:'Pass now, wide on the bend',a:[[{k:'move',id:'o1',path:arcR(2,60,-60)},{k:'move',id:'d1',path:arcR(1,35,-80)}],{k:'fx',t:'Extra distance',c:'#ffd84a',at:[250,180]}],r:'Passing wide on the bend adds meters. You spend energy and barely get by.'},
+       {t:'Squeeze past on the inside',a:[{k:'move',id:'o1',path:[RB(1,45,-8)]},{k:'fx',t:'Disqualified',c:'#ff6b6b',at:[250,180]}],r:'There’s no room on the rail. Cutting inside the line or pushing gets you disqualified.'}],
+ ok:0, tip:'Pass on the straight when you can. Passing wide on a bend means running extra distance.'},
+
+{id:'tr-boxed',cat:'race',lvl:3,
+ q:'800 m, 300 m to go. You’re on the rail, boxed in: one runner ahead and one beside you.',
+ o:{o1:BS(1,300)}, d:{d1:BS(1,265),d2:BS(2,298)}, ball:null, you:'o1',
+ opts:[{t:'Ease back a step, then move out and go',a:[{k:'move',id:'o1',path:[BS(1,318),BS(3,306)]},[{k:'move',id:'o1',path:[BS(3,168)]},{k:'move',id:'d1',path:[BS(1,196)]},{k:'move',id:'d2',path:[BS(2,192)]}],{k:'fx',t:'Free to kick',c:'#c8ff2e',at:[250,170]}],r:'You lose a step but get free and finish strong.'},
+       {t:'Wait and hope a gap opens',a:[[{k:'move',id:'o1',path:[BS(1,215)]},{k:'move',id:'d1',path:[BS(1,180)]},{k:'move',id:'d2',path:[BS(2,213)]}],{k:'fx',t:'Still boxed in',c:'#ffd84a',at:[250,170]}],r:'No gap opens until it’s too late.'},
+       {t:'Squeeze between the two runners',a:[{k:'move',id:'o1',path:[BS(1,280)]},{k:'fx',t:'Contact!',c:'#ff6b6b',at:[270,170]}],r:'You clip heels. You could fall or be disqualified.'}],
+ ok:0, tip:'Boxed in? Don’t push. Ease back a step, move out and then go. A step lost is better than no way out.'},
+
+{id:'tr-break',cat:'race',lvl:2,
+ q:'800 m start in lanes. After the first bend you pass the break line and can leave your lane.',
+ o:{o1:BS(5,345)}, d:{d1:BS(3,335),d2:BS(1,318)}, ball:null, you:'o1', marks:[[350,48,350,112,'#4da3ff']],
+ opts:[{t:'Move gradually toward the inside along the straight',a:[[{k:'move',id:'o1',path:[BS(5,282),BS(3,218),BS(2,172)]},{k:'move',id:'d1',path:[BS(3,240)]},{k:'move',id:'d2',path:[BS(1,200)]}],{k:'fx',t:'Smooth cut-in',c:'#c8ff2e',at:[250,170]}],r:'You reach the inside on the shortest line without cutting anyone off.'},
+       {t:'Cut straight across to the rail',a:[[{k:'move',id:'o1',path:[BS(1,326)]},{k:'move',id:'d1',path:[BS(3,300)]}],{k:'fx',t:'Cut off a runner',c:'#ff6b6b',at:[290,170]}],r:'You cut across other runners. That’s dangerous and can get you disqualified.'},
+       {t:'Stay in lane 5 the whole race',a:[[{k:'move',id:'o1',path:[BS(5,200)]},{k:'move',id:'d2',path:[BS(1,200)]}],{k:'fx',t:'Extra meters',c:'#ffd84a',at:[250,170]}],r:'Staying wide on the bends means running extra distance.'}],
+ ok:0, tip:'After the break line, move toward the inside gradually along the straight. It’s the shortest line, and you don’t cut anyone off.'},
+
+{id:'tr-draft',cat:'race',lvl:2,
+ q:'1500 m. There’s a strong headwind on the back straight.',
+ o:{o1:BS(2,320)}, d:{d1:BS(1,300)}, ball:null, you:'o1',
+ opts:[{t:'Tuck in right behind another runner',a:[[{k:'move',id:'o1',path:[BS(1,326),BS(1,222)]},{k:'move',id:'d1',path:[BS(1,196)]}],{k:'fx',t:'Sheltered',c:'#c8ff2e',at:[250,170]}],r:'You save energy for the finish.'},
+       {t:'Go to the front and lead into the wind',a:[[{k:'move',id:'o1',path:[BS(2,250),BS(1,172)]},{k:'move',id:'d1',path:[BS(1,202)]}],{k:'fx',t:'Into the wind',c:'#ffd84a',at:[250,170]}],r:'You take the full force of the wind and tire faster.'},
+       {t:'Run wide in lane 3 on your own',a:[[{k:'move',id:'o1',path:[BS(3,200)]},{k:'move',id:'d1',path:[BS(1,200)]}],{k:'fx',t:'Extra meters, no shelter',c:'#ff6b6b',at:[250,170]}],r:'More distance and no shelter.'}],
+ ok:0, tip:'In a headwind, tuck in behind another runner. Drafting saves energy you can use in the finish.'},
+
+// ---------- RELAYS ----------
+{id:'tr-blind-hand',cat:'relay',lvl:3,
+ q:'4×100 handoff. You’ve started running. When do you reach your hand back?',
+ o:{o1:HS(3,215),o2:HS(3,250)}, ball:null, you:'o2',
+ opts:[{t:'When your teammate calls “Hand!”',a:[[{k:'move',id:'o1',path:[HS(3,276)]},{k:'move',id:'o2',path:[HS(3,292)]}],{k:'fx',t:'“Hand!”',c:'#c8ff2e',at:[285,290]},[{k:'move',id:'o1',path:[HS(3,304)]},{k:'move',id:'o2',path:[HS(3,318)]}],{k:'fx',t:'Clean pass',c:'#c8ff2e',at:[312,290]}],r:'Hand back on the call, eyes forward, full speed.'},
+       {t:'Look back and watch the baton',a:[[{k:'move',id:'o1',path:[HS(3,270)]},{k:'move',id:'o2',path:[HS(3,274)]}],{k:'fx',t:'Slowed down',c:'#ffd84a',at:[272,290]}],r:'Looking back slows you down and you drift in your lane.'},
+       {t:'Reach back from the very start',a:[[{k:'move',id:'o1',path:[HS(3,264)]},{k:'move',id:'o2',path:[HS(3,268)]}],{k:'fx',t:'Slow start',c:'#ffd84a',at:[266,290]}],r:'You can’t sprint with one arm back. Your teammate catches you too early.'}],
+ ok:0, tip:'In a blind handoff, sprint with both arms until your teammate calls “Hand!”, then reach back without looking.'},
+
+{id:'tr-zone-end',cat:'relay',lvl:2,
+ q:'The handoff still hasn’t happened, and you’re almost at the end of the exchange zone.',
+ o:{o1:HS(3,288),o2:HS(3,304)}, ball:null, you:'o2', marks:[[318,302,318,328,'#ffffff']],
+ opts:[{t:'Ease off a touch and take it before the line',a:[[{k:'move',id:'o1',path:[HS(3,306)]},{k:'move',id:'o2',path:[HS(3,313)]}],{k:'fx',t:'Inside the zone',c:'#c8ff2e',at:[300,290]}],r:'You lose a little time but stay in the race.'},
+       {t:'Keep sprinting and take it past the line',a:[[{k:'move',id:'o1',path:[HS(3,330)]},{k:'move',id:'o2',path:[HS(3,346)]}],{k:'fx',t:'Disqualified',c:'#ff6b6b',at:[330,290]}],r:'Passing the baton outside the zone disqualifies your team.'},
+       {t:'Stop and turn around',a:[{k:'move',id:'o1',path:[HS(3,300)]},{k:'fx',t:'Lost all speed',c:'#ffd84a',at:[300,290]}],r:'You stay in the zone, but your team loses a lot of time.'}],
+ ok:0, tip:'The baton must change hands inside the zone. If you’re running out of room, ease off slightly so your teammate reaches you before the line.'},
+
+// ---------- STARTS & SPRINTING ----------
+{id:'tr-false-start',cat:'start',lvl:1,
+ q:'You’re in the blocks at “Set”. Someone in the crowd shouts before the gun.',
+ card:{icon:'🚦',stats:['Set…','Shout from the crowd']}, o:{}, ball:null, you:null,
+ opts:[{t:'Stay completely still until the gun',a:[],r:'You react to the gun and get a clean start.'},
+       {t:'Go: it might have been the gun',a:[],r:'False start. You could be disqualified.'},
+       {t:'Stand up and look around',a:[],r:'Moving after “Set” can be called a false start too.'}],
+ ok:0, tip:'Wait for the gun. Reacting to any other sound is a false start, which can disqualify you.'},
+
+{id:'tr-set-position',cat:'start',lvl:2,
+ q:'In the blocks at “Set”. What should your body do?',
+ card:{icon:'🏁',stats:['On your marks','Set']}, o:{}, ball:null, you:null,
+ opts:[{t:'Hips up slightly above your shoulders, still, eyes down',a:[],r:'A strong, balanced position to push out of the blocks.'},
+       {t:'Lift your head to look at the finish',a:[],r:'It strains your neck and makes you pop up too early.'},
+       {t:'Rock forward and back to get ready',a:[],r:'Moving in the set position can be called a false start.'}],
+ ok:0, tip:'At “Set”, raise your hips slightly above your shoulders, keep still and look down a little ahead of the line.'},
+
+{id:'tr-arms',cat:'start',lvl:1,
+ q:'Sprinting: what should your arms do?',
+ card:{icon:'💪',stats:['Sprint form']}, o:{}, ball:null, you:null,
+ opts:[{t:'Drive forward and back, elbows about 90°',a:[],r:'Your arms power your legs and keep you running straight.'},
+       {t:'Swing them across your body',a:[],r:'It twists your body and wastes energy.'},
+       {t:'Keep them still at your sides',a:[],r:'You lose power and rhythm.'}],
+ ok:0, tip:'Drive your arms forward and back, not across your body, with elbows bent about 90°. Fast arms help make fast legs.'},
+
+// ---------- PACING ----------
+{id:'tr-kick',cat:'pace',lvl:3,
+ q:'Bell lap of the 1600 m. You feel good. When do you start your final kick?',
+ card:{icon:'🔔',stats:['1600 m','Bell lap']}, o:{}, ball:null, you:null,
+ opts:[{t:'Build gradually, then kick hard with about 200 m to go',a:[],r:'You pass runners in the last 200 m.'},
+       {t:'Sprint all-out from the bell',a:[],r:'You tie up badly in the last 100 m.'},
+       {t:'Wait until the last 50 m',a:[],r:'Too late. You finish with energy left over.'}],
+ ok:0, tip:'On the last lap, build gradually and save your hardest sprint for about the last 200 m. Few runners can hold a full sprint for a whole lap.'},
+
+{id:'tr-split',cat:'pace',lvl:2,
+ q:'Your 1600 m goal is 6:00, which is 90 seconds a lap. Your first lap was 82 seconds.',
+ card:{icon:'⏱️',stats:['Goal: 90 s per lap','Lap 1: 82 s']}, o:{}, ball:null, you:null,
+ opts:[{t:'Settle into goal pace now',a:[],r:'You recover a little and finish close to your goal.'},
+       {t:'Keep running 82-second laps',a:[],r:'You slow down a lot in the last two laps.'},
+       {t:'Speed up to bank more time',a:[],r:'You run out of energy and finish well over your goal.'}],
+ ok:0, tip:'Too fast early? Don’t panic, and don’t try to bank time. Settle into goal pace. Even pacing is fastest.'},
+
+// ---------- WARM-UP & RECOVERY ----------
+{id:'tr-warmup',cat:'warm',lvl:1,
+ q:'Sprint practice starts soon. What’s the best warm-up?',
+ card:{icon:'🔥',stats:['Sprint practice']}, o:{}, ball:null, you:null,
+ opts:[{t:'Easy jog, then dynamic drills and a few build-ups',a:[],r:'Your muscles are warm and ready to sprint.'},
+       {t:'Long static stretches, holding each for a minute',a:[],r:'Cold muscles, and long holds can make you feel flat for sprinting.'},
+       {t:'Go straight into all-out sprints',a:[],r:'Sprinting on cold muscles risks a pulled hamstring.'}],
+ ok:0, tip:'Warm up with an easy jog, dynamic drills like skips and leg swings, and a few build-ups. Save long static stretches for after.'},
+
+{id:'tr-static',cat:'warm',lvl:1,
+ q:'When is the best time for long, held stretches?',
+ card:{icon:'🧘',stats:['Static stretching']}, o:{}, ball:null, you:null,
+ opts:[{t:'After training, when your muscles are warm',a:[],r:'Good for flexibility and cooling down.'},
+       {t:'Right before sprinting',a:[],r:'Long holds right before sprinting can make you feel flat.'},
+       {t:'Never: stretching doesn’t matter',a:[],r:'Regular stretching helps keep you flexible.'}],
+ ok:0, tip:'Do long, held stretches after training. Before training, use moving (dynamic) stretches instead.'},
+
+{id:'tr-pain',cat:'warm',lvl:2,
+ q:'During a run you feel a sharp pain in your calf, and it gets worse as you keep going.',
+ card:{icon:'⚠️',stats:['Sharp calf pain','Worse when running']}, o:{}, ball:null, you:null,
+ opts:[{t:'Stop and tell your coach',a:[],r:'Stopping early can keep a small injury from becoming a big one.'},
+       {t:'Run through it',a:[],r:'Sharp pain that gets worse is a warning sign. You could make it much worse.'},
+       {t:'Stretch it hard and keep going',a:[],r:'Hard stretching on an injured muscle can make it worse.'}],
+ ok:0, tip:'Sharp pain that gets worse is different from normal tiredness. Stop and tell your coach or a parent.'},
+
+{id:'tr-sore',cat:'warm',lvl:2,
+ q:'Two days after a hard workout, your legs feel stiff and achy, but there’s no sharp pain.',
+ card:{icon:'🦵',stats:['2 days after a hard workout','Stiff, achy legs']}, o:{}, ball:null, you:null,
+ opts:[{t:'Easy jog or light activity',a:[],r:'Gentle movement helps the soreness fade.'},
+       {t:'Another hard workout to toughen up',a:[],r:'Your legs haven’t recovered. Training hard now raises injury risk.'},
+       {t:'Complete rest for a week',a:[],r:'Not needed. Light movement usually helps more.'}],
+ ok:0, tip:'Normal muscle soreness after hard training fades in a few days. Light activity helps; another hard session can wait.'},
+
+{id:'tr-sleep',cat:'warm',lvl:1,
+ q:'It’s the night before a meet.',
+ card:{icon:'😴',stats:['Night before a meet']}, o:{}, ball:null, you:null,
+ opts:[{t:'Go to bed at your usual time and aim for 8+ hours',a:[],r:'You wake up rested and ready.'},
+       {t:'Stay up late watching race videos',a:[],r:'You start the meet tired.'},
+       {t:'Take a long nap in the evening',a:[],r:'You can’t fall asleep at night.'}],
+ ok:0, tip:'Sleep is part of training. Keep your usual routine and get plenty of sleep, especially before competition.'},
+
+{id:'tr-heat',cat:'warm',lvl:3,
+ q:'On a hot, humid day you feel dizzy during a run and have stopped sweating.',
+ card:{icon:'🌡️',stats:['Hot, humid','Dizzy','Stopped sweating']}, o:{}, ball:null, you:null,
+ opts:[{t:'Stop, get into the shade, cool down and tell a coach',a:[],r:'These are signs of heat illness. Stopping and getting help is the right call.'},
+       {t:'Push through to finish the run',a:[],r:'Heat illness can become serious quickly. Never push through these signs.'},
+       {t:'Drink some water and keep running hard',a:[],r:'Water helps, but you need to stop and cool down now.'}],
+ ok:0, tip:'Dizziness, confusion or no longer sweating in the heat are warning signs of heat illness. Stop, cool down in the shade and get help.'},
+
+{id:'tr-shoes',cat:'warm',lvl:3,
+ q:'Your running shoes have about 500 miles on them, and your shins have started to ache.',
+ card:{icon:'👟',stats:['About 500 miles','Shins aching']}, o:{}, ball:null, you:null,
+ opts:[{t:'Replace them, and tell your coach if the aches continue',a:[],r:'Worn-out shoes lose cushioning. New ones may help.'},
+       {t:'Keep wearing them until they fall apart',a:[],r:'Worn shoes can add to shin and knee problems.'},
+       {t:'Switch to running barefoot',a:[],r:'A sudden change like that can cause new injuries.'}],
+ ok:0, tip:'Running shoes usually need replacing every 300–500 miles. If aches continue with new shoes, tell your coach.'},
+
+// ---------- FUEL & HYDRATION ----------
+{id:'tr-hydrate',cat:'fuel',lvl:1,
+ q:'It’s a hot day and practice is 90 minutes long.',
+ card:{icon:'💧',stats:['Hot day','90-minute practice']}, o:{}, ball:null, you:null,
+ opts:[{t:'Drink before, sip during, and drink after',a:[],r:'You stay hydrated the whole session.'},
+       {t:'Only drink when you feel very thirsty',a:[],r:'By then you’re already getting dehydrated.'},
+       {t:'Drink a huge amount right before starting',a:[],r:'You feel sloshy and uncomfortable when you run.'}],
+ ok:0, tip:'Drink steadily: some before, small sips during breaks, and more after, especially in the heat.'},
+
+{id:'tr-pre-meal',cat:'fuel',lvl:2,
+ q:'Your meet starts in 3 hours. What do you eat?',
+ card:{icon:'🍝',stats:['Meet in 3 hours']}, o:{}, ball:null, you:null,
+ opts:[{t:'A familiar meal with carbs, low in fat and fiber',a:[],r:'Energy that’s easy to digest by race time.'},
+       {t:'A big, greasy burger and fries',a:[],r:'Heavy, slow to digest, and it can upset your stomach.'},
+       {t:'Nothing at all',a:[],r:'You run low on energy.'}],
+ ok:0, tip:'A few hours before competing, eat a familiar meal with carbs like pasta, rice or a bagel. Keep fat and fiber low, and don’t try anything new.'},
+
+{id:'tr-refuel',cat:'fuel',lvl:2,
+ q:'You just finished a hard training session.',
+ card:{icon:'🥛',stats:['Just finished','Hard session']}, o:{}, ball:null, you:null,
+ opts:[{t:'Have a snack with carbs and protein within an hour or so',a:[],r:'Your muscles start recovering for tomorrow.'},
+       {t:'Skip eating until tomorrow',a:[],r:'Slower recovery, and you’ll feel flat next session.'},
+       {t:'Just a sports drink at bedtime',a:[],r:'Not enough to recover well.'}],
+ ok:0, tip:'After hard training, eat a snack with carbs and protein (chocolate milk, a sandwich, yogurt and fruit) to help your body recover.'},
+
+// ---------- CONDITIONING ----------
+{id:'tr-intervals',cat:'cond',lvl:2,
+ q:'Workout: 6 × 400 m at goal pace with 90 seconds rest. After rep 3 you feel great.',
+ card:{icon:'🔁',stats:['6 × 400 m','90 s rest','Rep 3 done']}, o:{}, ball:null, you:null,
+ opts:[{t:'Stick to the planned pace and rest',a:[],r:'You finish all six reps on pace, which is what the workout is for.'},
+       {t:'Cut the rest to 30 seconds',a:[],r:'Your last reps fall apart.'},
+       {t:'Run rep 4 all-out',a:[],r:'You blow up and can’t finish the workout well.'}],
+ ok:0, tip:'Interval workouts work because of the planned pace and rest. Feeling good halfway is the goal, not a reason to change it.'},
+
+{id:'tr-hills',cat:'cond',lvl:2,
+ q:'Last rep of hill sprints. You’re tired and your form is falling apart.',
+ card:{icon:'⛰️',stats:['Hill sprints','Last rep','Form falling apart']}, o:{}, ball:null, you:null,
+ opts:[{t:'Run it with good form, even if a bit slower, or stop',a:[],r:'You finish safely and train good habits.'},
+       {t:'Push through with sloppy form',a:[],r:'Sloppy form when tired is when injuries happen.'},
+       {t:'Add two more reps',a:[],r:'More reps with bad form do more harm than good.'}],
+ ok:0, tip:'When fatigue breaks down your form, slow down or stop. Quality beats quantity in speed work.'},
+
+{id:'tr-rest-day',cat:'cond',lvl:1,
+ q:'It’s your scheduled rest day, but you feel fine.',
+ card:{icon:'🛋️',stats:['Scheduled rest day','Feeling fine']}, o:{}, ball:null, you:null,
+ opts:[{t:'Rest, or do light activity like a walk',a:[],r:'Your body rebuilds and you come back stronger.'},
+       {t:'Do a hard workout anyway',a:[],r:'Skipping recovery adds up and raises injury risk.'},
+       {t:'Plan a double workout tomorrow',a:[],r:'Cramming training doesn’t help.'}],
+ ok:0, tip:'Your body gets stronger while it recovers. Rest days are part of the plan, even when you feel fine.'},
+
+{id:'tr-mileage',cat:'cond',lvl:3,
+ q:'You run 15 miles a week and want to build up. How much should you add?',
+ card:{icon:'📈',stats:['15 miles a week now']}, o:{}, ball:null, you:null,
+ opts:[{t:'Increase gradually, about 10% a week',a:[],r:'Steady progress your body can adapt to.'},
+       {t:'Double it next week',a:[],r:'Too much too soon is a common cause of injury.'},
+       {t:'Add 10 miles right away',a:[],r:'A big jump raises injury risk.'}],
+ ok:0, tip:'Build up gradually. A common guideline is to add about 10% a week, with an easier week every few weeks.'},
+
+{id:'tr-strength',cat:'cond',lvl:2,
+ q:'Should sprinters do strength training?',
+ card:{icon:'🏋️',stats:['Sprinter','Strength training?']}, o:{}, ball:null, you:null,
+ opts:[{t:'Yes, 2–3 times a week with good technique',a:[],r:'Stronger legs and core mean more power and fewer injuries.'},
+       {t:'No, only running makes you faster',a:[],r:'Strength work helps sprinters get faster and stay healthy.'},
+       {t:'Only arm exercises',a:[],r:'Legs and core matter most for sprinting.'}],
+ ok:0, tip:'Strength training two or three times a week, with good technique and coaching, builds power and helps prevent injuries.'},
 ];
 
 /* ============================================================================
@@ -1010,7 +1247,7 @@ const SPORTS={
   track:{id:'track',name:'Track & Conditioning',icon:'🏃',status:'soon',sc:SC_TRACK,surface:'track',
     tagline:'Race smart. Train smart.',
     how:'A race situation appears on the track, or a training question on a card. <b style="color:var(--accent)">Green</b> is you and your team, <b style="color:var(--red)">red</b> is the other runners.',
-    goal:[330,320], arc:0, make:'', made:[330,320], miss:[330,320], hold:[0,0], ball:null},
+    goal:[330,320], arc:0, make:'', made:[330,320], miss:[330,320], hold:[0,0], ball:null, scale:0.45},
 };
 const SPORT_ORDER=['basketball','soccer','track'];
 const PREVIEW=new URLSearchParams(location.search).has('preview');
@@ -1074,11 +1311,13 @@ function setup(sc){
 }
 function addActor(id,p,side,you,label){
   const g=document.createElementNS(NS,'g');const t=label||id.slice(1);const fs=t.length>1?11:(side==='o'?14:13);
-  let h=you?`<circle r="21" fill="rgba(212,160,0,.15)" stroke="#d4a000" stroke-width="3" stroke-dasharray="5 4"/><text y="-27" text-anchor="middle" font-size="12" font-weight="900" fill="#8a5600" stroke="#fff" stroke-width="3" paint-order="stroke">YOU</text>`:'';
+  const s=SP.scale||1;                                     // track lanes are narrow, so runners are drawn smaller
+  let h=you?`<circle r="21" fill="rgba(212,160,0,.15)" stroke="#d4a000" stroke-width="3" stroke-dasharray="5 4"/>`:'';
   h+=side==='o'
     ?`<circle r="14" fill="#4d8000" stroke="#fff" stroke-width="1.5"/><text y="${fs/2.8}" text-anchor="middle" font-size="${fs}" font-weight="900" fill="#fff">${t}</text>`
     :`<circle r="14" fill="#fff" stroke="#c41f31" stroke-width="3"/><text y="${fs/2.8}" text-anchor="middle" font-size="${fs}" font-weight="900" fill="#c41f31">${t}</text>`;
-  g.innerHTML=h;$('#actors').appendChild(g);st.els[id]=g;st.pos[id]=[...p];
+  g.innerHTML=`<g transform="scale(${s})">${h}</g>`+(you?`<text y="${-21*s-6}" text-anchor="middle" font-size="12" font-weight="900" fill="#8a5600" stroke="#fff" stroke-width="3" paint-order="stroke">YOU</text>`:'');
+  $('#actors').appendChild(g);st.els[id]=g;st.pos[id]=[...p];
 }
 const pt=v=>typeof v==='string'?st.pos[v]:v;
 function addArrow([from,to]){
@@ -1101,6 +1340,7 @@ function draw(){
 function fxText(txt,color,x=250,y=30){
   const t=document.createElementNS(NS,'text');
   t.setAttribute('x',x);t.setAttribute('y',y);t.setAttribute('text-anchor','middle');t.setAttribute('fill',color);t.setAttribute('class','fxt');
+  t.setAttribute('stroke','#131a10');t.setAttribute('stroke-width','4');t.setAttribute('paint-order','stroke');   // readable on any surface
   t.textContent=txt;$('#fx').appendChild(t);setTimeout(()=>t.remove(),1200);
 }
 
