@@ -295,6 +295,8 @@ A practice is a list of drill runs; every tap you make is saved as one entry, an
 
 Made a mistake? **↶ Undo last** removes the latest entry, and every entry in the drill’s log has its own **Undo**. No signal in the gym is fine: entries are saved on the phone first and sent when the connection returns. The badge at the top shows anything still waiting.
 
+Recorded a practice or game by mistake? Tap **🗑** next to it in the list (or **🗑 Delete practice** at the bottom of the practice). A confirmation screen shows what will be removed (drills, entries, players) before anything is deleted. Deleting takes it out of every player’s stats and ratings and cannot be undone.
+
 ## Recording a game {@m c o}
 
 Game mode tracks the score, who is on the floor and for how long, and suggests substitutions with a reason for each.
@@ -2121,7 +2123,8 @@ function tPractices(){
     <div class="list" style="margin-top:10px">${list.map(s=>`<div class="item" onclick="openSession('${s.id}')">
       <div style="font-size:20px">${isGame(s)?'🏀':'🏋'}</div>
       <div class="grow"><b>${esc(s.title||'Practice')}</b><div class="small muted">${fmtDate(s.date)}${s.location?' · '+esc(s.location):''} · ${(s.attendance||[]).length} ${isGame(s)?'dressed':'present'}</div></div>
-      <span class="pill ${s.status==='open'?'':'gray'}">${s.status==='open'?'● Live':(isGame(s)?'Final':'Done')}</span></div>`).join('')||'<div class="empty">No practices or games recorded yet.</div>'}</div>`;
+      <span class="pill ${s.status==='open'?'':'gray'}">${s.status==='open'?'● Live':(isGame(s)?'Final':'Done')}</span>
+      ${can('manager')?`<button class="btn ghost sm" style="color:var(--red)" title="Delete this ${isGame(s)?'game':'practice'}" aria-label="Delete" onclick="event.stopPropagation();deleteSession('${s.id}')">🗑</button>`:''}</div>`).join('')||'<div class="empty">No practices or games recorded yet.</div>'}</div>`;
 }
 /* ---------- Ratings tab: leaderboard, coach weights, drill records ---------- */
 function needHistory(){             // returns loading html while the event history is fetched
@@ -2388,7 +2391,8 @@ function vSession(){
     <h2>Drills run</h2>
     <div class="list">${segs.map(g=>segLine(g)).join('')||'<div class="empty">Nothing yet — tap <b>Run a drill</b>.</div>'}</div>
     ${s.status==='open'?`<button class="btn ghost wide" data-mgr style="margin-top:16px" onclick="closeSession()">✓ Finish practice</button>`
-      :`<button class="btn ghost wide" data-mgr style="margin-top:16px" onclick="reopenSession()">Reopen practice</button>`}`;
+      :`<button class="btn ghost wide" data-mgr style="margin-top:16px" onclick="reopenSession()">Reopen practice</button>`}
+    <button class="btn ghost wide" data-mgr style="margin-top:10px;color:var(--red)" onclick="deleteSession()">🗑 Delete practice</button>`;
 }
 function segLine(g){
   let res='';
@@ -2408,9 +2412,32 @@ function sessionForm(){
       <button class="btn grow" onclick="saveSessionForm()">Save</button></div>`);
 }
 function saveSessionForm(){const s=sess();put('tm_sessions',Object.assign({},s,{title:$('#sT').value.trim()||'Practice',date:$('#sD').value||s.date,location:$('#sL').value.trim(),notes:$('#sN').value}));closeSheet();render();}
-function deleteSession(){
-  if(!confirm('Delete this practice and everything recorded in it? This cannot be undone.'))return;
-  const id=V.sessionId;del('tm_sessions',id);S.segments=[];S.events=[];closeSheet();go('team',{tab:'practices'});toast('Practice deleted');
+/* Delete a practice or game: a confirmation screen first, showing exactly what goes (drills, entries,
+   players), so nothing is removed by one stray tap. Opened from 🗑 in the list, on the practice page,
+   or Delete in ✎ Details. */
+async function deleteSession(id){
+  id=id||V.sessionId;if(!can('manager'))return toast('Your role cannot delete practices',true);
+  if(V.sessionId!==id||!S.segments.some(g=>g.session_id===id))await openSession(id,true);   // load its drills + entries to count them
+  const s=S.sessions.find(x=>x.id===id);if(!s)return;
+  const game=isGame(s),what=game?'game':'practice';
+  const segs=S.segments.filter(g=>g.session_id===id);
+  const ents=liveEv(S.events.filter(e=>e.session_id===id)).length;
+  const ppl=(s.attendance||[]).length;
+  const row=(n,l)=>`<div class="row" style="justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line,#e5eadf)"><span>${l}</span><b>${n}</b></div>`;
+  openSheet(`<h2 style="margin-top:0;color:var(--red)">🗑 Delete this ${what}?</h2>
+    <div class="panel" style="margin:8px 0"><b>${esc(s.title||(game?'Game':'Practice'))}</b>
+      <div class="small muted">${fmtDate(s.date)}${s.location?' · '+esc(s.location):''} · ${s.status==='open'?'● Live':(game?'Final':'Done')}</div></div>
+    <p class="small" style="margin:10px 0 4px">This removes, for everyone on the team:</p>
+    ${game?'':row(segs.length,'Drills run')}${row(ents,game?'Plays recorded':'Entries recorded (scores, stats, ratings)')}${row(ppl,game?'Players dressed':'Players marked present')}
+    <p class="small" style="margin:10px 0"><b>It also comes out of every player’s stats, ratings and player page.</b> Game video links for it are lost too. This cannot be undone.</p>
+    <div class="row" style="margin-top:16px"><button class="btn ghost grow" onclick="closeSheet()">Cancel — keep it</button>
+      <button class="btn danger grow" onclick="doDeleteSession('${id}')">🗑 Delete ${what}</button></div>`);
+}
+function doDeleteSession(id){
+  const s=S.sessions.find(x=>x.id===id);const what=s&&isGame(s)?'Game':'Practice';
+  del('tm_sessions',id);S.segments=S.segments.filter(g=>g.session_id!==id);S.events=S.events.filter(e=>e.session_id!==id);
+  H.key=null;RCACHE=null;if(V.sessionId===id)V.sessionId=null;
+  closeSheet();go('team',{tab:'practices'});toast(what+' deleted');
 }
 function closeSession(){
   const live=S.segments.filter(g=>g.session_id===V.sessionId&&!g.ended);

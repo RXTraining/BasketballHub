@@ -6975,8 +6975,12 @@ $('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal();}
    does, and several entries below exist because a bug was found in production. When you ship a
    change, add an entry here rather than relying on memory.
    ============================================================================ */
-const BUILD='2026-12-26 12:00 UTC';
+const BUILD='2026-12-26 13:00 UTC';
 const CHANGELOG=[
+ {v:'6.54', d:'2026-12-26', t:'Team Master: delete a practice or game, with a confirmation screen', items:[
+   '<b>🗑 on every practice and game</b> in a team’s list, and <b>🗑 Delete practice</b> at the bottom of a practice, for team managers, coaches and the owner. Players do not see it.',
+   '<b>Confirmation screen</b> before anything is removed: the title, date and place, and how many drills, entries and players it holds, with a reminder that it comes out of every player’s stats and ratings. <b>Cancel — keep it</b> or <b>Delete</b>. It replaces the old browser pop-up behind ✎ Details → Delete, which now opens the same screen.'
+ ]},
  {v:'6.53', d:'2026-12-26', t:'Team Master guide: recording with no signal', items:[
    '<b>New guide section “Recording with no signal”</b> for team managers, coaches and the owner: what to do before the gym (open the team once with a signal), what the 📴 Offline and ⏳ to save badges mean in the gym, how entries send by themselves afterwards, and the backup file for a phone that might be lost.'
  ]},
