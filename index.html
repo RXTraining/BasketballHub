@@ -6977,6 +6977,9 @@ $('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal();}
    ============================================================================ */
 const BUILD='2026-12-26 10:00 UTC';
 const CHANGELOG=[
+ {v:'6.50', d:'2026-12-26', t:'Free events on statements', items:[
+   'Statements (Payment history, 🔔 Remind emails and messages) now list free events too, as <b>$0 · Free — no payment needed</b>, so the number of lines matches the "Sessions completed" count (Stephen: 43, not 42). Totals and amounts owed are unchanged, and free events don\'t count toward "paid sessions".'
+ ]},
  {v:'6.49', d:'2026-12-26', t:'"Paid for other players" on My Payments', items:[
    'A family who paid for another player\'s place from their account now sees it on <b>My Payments</b> under <b>Paid for other players</b>, so Paid + Paid for others + On account adds up to Money paid in. Translated into Chinese, Korean and Japanese.'
  ]},
@@ -11102,7 +11105,11 @@ function custStatement(c,since){
   });
   (DB.eventRegs||[]).forEach(r=>{
     if(r.customerId!==c.id||!isEventPlace(r))return;
-    const ev=eventById(r.eventId); if(!ev||!ev.price||!ev.date||eventUpcoming(ev))return;
+    const ev=eventById(r.eventId); if(!ev||!ev.date||eventUpcoming(ev)||ev.active===false)return;
+    /* A free event is listed too, as $0 "Free", so the statement counts the same sessions as the
+       "Sessions completed" card (Stephen: 43, not 42). Nothing is owed for it. */
+    if(!Number(ev.price)){ all.push({date:ev.date,time:ev.time||'',item:mlText(ev.title),coach:eventCoachIds(ev).map(coachName).join(', '),where:ev.location||'',
+      amt:0,paid:true,free:true,how:'Free',bank:''}); return; }
     all.push({date:ev.date,time:ev.time||'',item:mlText(ev.title),coach:eventCoachIds(ev).map(coachName).join(', '),where:ev.location||'',
       amt:Number(ev.price)||0,paid:!!r.paid,how:r.paid?via(r.paidVia,regPoolKey(r)):'UNPAID',bank:bankText(bankFor(c,'e',r.id))});
   });
@@ -11420,7 +11427,7 @@ function openPayHistory(cid,filter){
       <div class="tblscroll"><table><thead><tr><th>Date</th><th>Training</th><th>Coach</th><th class="right">Amount</th><th>Paid?</th><th>🏦 Bank payment</th><th class="right">Owed so far</th></tr></thead><tbody>
         ${st.rows.map(x=>`<tr${x.paid?'':' style="background:rgba(196,31,49,.06)"'}><td>${x.time?fmtDT(x.date,x.time):fmtDate(x.date)}</td><td>${escapeHtml(x.item)}</td><td>${escapeHtml(x.coach)}</td>
           <td class="right">${money(x.amt)}</td><td>${x.paid?`<span class="pill green">${escapeHtml(x.how)}</span>`:'<span class="pill red">UNPAID</span>'}</td>
-          <td class="clienttag">${x.bank?escapeHtml(x.bank):(x.paid&&/^Paid/.test(x.how)?'<span class="muted">—</span>':'')}</td>
+          <td class="clienttag">${x.free?'Free — no payment needed':x.bank?escapeHtml(x.bank):(x.paid&&/^Paid/.test(x.how)?'<span class="muted">—</span>':'')}</td>
           <td class="right" style="${x.owedSoFar>0?'font-weight:800;color:var(--red)':''}">${money(x.owedSoFar)}</td></tr>`).join('')||'<tr><td colspan="7"><div class="empty">No sessions yet.</div></td></tr>'}
         <tr><td colspan="3"><b>Total</b></td><td class="right"><b>${money(st.total)}</b></td><td><b>Paid ${money(st.paid)}</b></td><td></td><td class="right"><b style="color:${st.owed>0?'var(--red)':'var(--a6)'}">${money(st.owed)}</b></td></tr>
       </tbody></table></div>
@@ -11514,7 +11521,7 @@ function remindPayLine(){
 const STMT_HEAD=['Date','Training','Amount','Paid?','Bank payment (date · amount · Zelle memo)','Owed so far'];
 function stmtRows(st){
   const cell=v=>String(v==null?'':v).replace(/\|/g,'/').replace(/\s+/g,' ').trim();
-  return st.rows.map(x=>[x.time?fmtDT(x.date,x.time):fmtDate(x.date),x.item+' · '+x.coach,money(x.amt),x.paid?x.how:'UNPAID',x.bank||(x.paid?'':'No payment found'),money(x.owedSoFar)].map(cell));
+  return st.rows.map(x=>[x.time?fmtDT(x.date,x.time):fmtDate(x.date),x.item+' · '+x.coach,money(x.amt),x.paid?x.how:'UNPAID',x.free?'Free — no payment needed':(x.bank||(x.paid?'':'No payment found')),money(x.owedSoFar)].map(cell));
 }
 function stmtSummary(st){
   return 'Since '+fmtDate(st.from)+': '+st.count+' sessions & events, '+money(st.total)+' in total — '+money(st.paid)+' paid, '+money(st.owed)+' still owed.';
@@ -13123,7 +13130,7 @@ function renderMoney(){
            the same figures the owner sees on their statement, so both sides read one number. */
         const c=custById(targetId); if(!c)return '';
         const st=custStatement(c), due=custUnpaidItems(c), owed=Math.round(due.reduce((a,x)=>a+x.amt,0)*100)/100;
-        const paidN=st.rows.filter(x=>x.paid).length;
+        const paidN=st.rows.filter(x=>x.paid&&!x.free).length;
         return `<div class="stat"><div class="k">${t('Sessions completed')}</div><div class="v">${completedCount(c)}</div><div class="d muted">${t('sessions & events')}</div></div>
         <div class="stat"><div class="k">${t('Paid')}</div><div class="v" style="color:var(--green)">${money(st.paid)}</div><div class="d muted">${paidN} ${t('paid session(s)')}</div></div>
         <div class="stat"${owed>0?` style="cursor:pointer" onclick="(document.getElementById('oweBox')||{}).scrollIntoView&&document.getElementById('oweBox').scrollIntoView({behavior:'smooth',block:'start'})"`:''}>
