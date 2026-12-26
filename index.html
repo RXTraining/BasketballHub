@@ -4483,8 +4483,8 @@ function approvalsCount(){
 }
 function renderWhoami(){
   if(AUTH==='owner'){const n=approvalsCount();const appr=n?`<button class="btn sm" style="background:var(--yellow);color:#fff;font-weight:800;border:0" onclick="openApprovals()">⏳ ${n} to approve</button>`:'';
-    $('#whoami').innerHTML=liveHtml()+appr+coachPicker()+'<button class="btn ghost sm" onclick="exportExcel()">⬇ Export</button><a class="btn ghost sm" href="/team#as=owner" title="Record practices: drills, squad scores and player stats">🏀 Team Master</a><span class="pill orange">Owner</span><button class="btn ghost sm" onclick="signOut()">Sign out</button>';}
-  else if(AUTH==='coach'){const co=coachById(coachAs);$('#whoami').innerHTML=liveHtml()+'<a class="btn ghost sm" href="/team#as=member" title="Team Master: your school or club team">🏀 Team Master</a><span class="pill green">'+coachIcon(co)+' Coach '+(co?firstName(co.name):'')+'</span><button class="btn ghost sm" onclick="signOut()">Sign out</button>';}
+    $('#whoami').innerHTML=liveHtml()+appr+coachPicker()+'<button class="btn ghost sm" onclick="exportExcel()">⬇ Export</button><a class="btn ghost sm" href="/team#as=owner" title="Record practices: drills, squad scores and player stats">🏀 Team Master</a><a class="btn ghost sm" href="/game" title="Game Master">🏆 Game Master</a><span class="pill orange">Owner</span><button class="btn ghost sm" onclick="signOut()">Sign out</button>';}
+  else if(AUTH==='coach'){const co=coachById(coachAs);$('#whoami').innerHTML=liveHtml()+'<a class="btn ghost sm" href="/team#as=member" title="Team Master: your school or club team">🏀 Team Master</a><a class="btn ghost sm" href="/game" title="Game Master">🏆 Game Master</a><span class="pill green">'+coachIcon(co)+' Coach '+(co?firstName(co.name):'')+'</span><button class="btn ghost sm" onclick="signOut()">Sign out</button>';}
   else if(AUTH==='client'){const c=custById(clientAs);$('#whoami').innerHTML=liveHtml()+langToggleHtml()+'<span class="pill blue">'+(c?c.name:'Client')+'</span><button class="btn ghost sm" onclick="openChangePwd()">'+t('🔑 Change password')+'</button><button class="btn ghost sm" onclick="signOut()">'+t('Sign out')+'</button>';}
   else $('#whoami').innerHTML='';
 }
@@ -6040,6 +6040,7 @@ function renderLanding(){
       <a href="#" onclick="lpGo('lpSports');return false">${t('Sports')}</a>
       <a href="#" onclick="lpGo('lpBook');return false">${t('Book')}</a>
       <a href="/team" title="Team Master — for school and club teams: coaches, team managers and players">🏀 Team Master</a>
+      <a href="/game" title="Game Master">🏆 Game Master</a>
     </span>
     <span class="lp-auth">
       <button class="lp-btn line mini" title="${t('Language')}" onclick="setLang(nextLang())">🌐 <span id="langLbl"></span></button>
@@ -6058,6 +6059,7 @@ function renderLanding(){
     <button onclick="lpGo('lpCoaches')">${t('Meet the coaches')}</button>
     <button onclick="lpGo('lpSports')">${t('Sports')}</button>
     <button onclick="location.href='/team'">🏀 Team Master</button>
+    <button onclick="location.href='/game'">🏆 Game Master</button>
     <button onclick="lpGo('lpBook')">${t('Book')}</button>
   </div>
 
