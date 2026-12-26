@@ -2879,6 +2879,100 @@ function installMailSignature(){
    Only the owner's browser ever holds anyone's password (PWDS), and it is never written to the
    local cache (cacheJSON). */
 let OWNER_TOK='', PWDS=null;
+
+/* ---- Supabase Auth, alongside the above (auth plan v2, Phase 2) -------------------------------
+   Every sign-in still goes through rx_login first: it keeps all the rules (namesakes, approval,
+   suspension, default passwords). Once it has matched a person, the app ALSO signs in to that
+   person's Supabase Auth account (created by the rx-admin Edge Function) with the same password.
+   That Auth session is what the database will use to decide who sees what, once the tables are
+   locked (Phase 3).
+   Every password change is written to both places. Auth needs 6+ characters and the app allows 4,
+   so Auth stores "rx:" + the password; that prefix is added here and in rx-admin, nowhere else.
+   AUTH_STRICT=false (Phase 2): if the Auth sign-in fails, or a remembered device has no Auth
+   session, the person still gets in, and the gap is logged to Activity as 'auth_missing' so it
+   can be fixed. Phase 3 turns it on: then no Auth session means sign in again. */
+const AUTH_STRICT=false;
+const RX_PW_PREFIX='rx:';
+/* The Auth session follows "keep me signed in": localStorage when remembered, otherwise this tab
+   only. Reads check both, so a session survives the flag being set just after sign-in. */
+const rxAuthStorage={
+  getItem:k=>{ try{ return localStorage.getItem(k)??sessionStorage.getItem(k); }catch(e){ return null; } },
+  setItem:(k,v)=>{ try{ const keep=localStorage.getItem('rx_keep')==='1';
+    (keep?localStorage:sessionStorage).setItem(k,v); (keep?sessionStorage:localStorage).removeItem(k); }catch(e){} },
+  removeItem:k=>{ try{ localStorage.removeItem(k); sessionStorage.removeItem(k); }catch(e){} }
+};
+function rxAuthOpts(){ return {auth:{storageKey:'rx-auth',storage:rxAuthStorage,persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}}; }
+/* Record a gap between the two sign-in systems. It never blocks anyone in Phase 2. */
+function authGap(role,id,name,why){
+  console.warn('auth gap:',role,id,why);
+  try{ logAct('auth_missing',String(why||'').slice(0,120),id,{role,id,name:name||(role==='owner'?'Owner':'')}); }catch(e){}
+}
+/* Sign in to the Supabase Auth account of the person rx_login just matched. */
+async function authSignIn(role,id,name,pwd){
+  if(!supa||!supa.auth)return false;
+  try{
+    const {data,error}=await supa.rpc('rx_resolve_login',{p_name:name||'',p_role:role});
+    if(error)throw error;
+    const row=(data||[]).find(r=>role==='owner'||r.ref_id===id);
+    if(!row)throw new Error('no account yet');
+    const {error:e2}=await supa.auth.signInWithPassword({email:row.email,password:RX_PW_PREFIX+(pwd||'')});
+    if(e2)throw e2;
+    return true;
+  }catch(e){
+    authGap(role,id,name,'sign-in: '+(e&&e.message||e));
+    if(AUTH_STRICT)flash('Sign-in failed — please try again.',true);
+    return false;
+  }
+}
+/* scope 'local': only THIS device. The default ('global') would also sign the same person out on
+   every other phone and tablet they use, which is not what "Sign out" means in this app. */
+function authSignOut(){ try{ if(supa&&supa.auth)supa.auth.signOut({scope:'local'}); }catch(e){} }
+/* After a remembered device reopens: is there an Auth session, and is it the same person? */
+async function authCheckRestore(){
+  if(!supa||!supa.auth||!AUTH)return;
+  try{
+    const {data}=await supa.auth.getSession();
+    const ses=data&&data.session;
+    let p=null;
+    if(ses){ const r=await supa.from('profiles').select('role,coach_id,customer_id').eq('id',ses.user.id).maybeSingle(); p=r.data||null; }
+    const same=p&&((AUTH==='owner'&&p.role==='owner')||(AUTH==='coach'&&p.role==='coach'&&p.coach_id===coachAs)||(AUTH==='client'&&p.role==='client'&&p.customer_id===clientAs));
+    if(same)return;
+    if(ses)authSignOut();                     // somebody else's session on this device: drop it
+    const id=AUTH==='coach'?coachAs:AUTH==='client'?clientAs:'main';
+    if(AUTH_STRICT){ flash(t('Please sign in again.'),true); signOut(); return; }
+    /* Expected for every remembered device until Phase 3 asks it to sign in once, so it is NOT
+       logged to Activity (that would flood the owner's list on every visit). */
+    console.info('auth (phase 2): remembered '+AUTH+' '+id+' has no matching Auth session yet');
+  }catch(e){}
+}
+/* Owner-only account admin (rx-admin Edge Function). Proves the owner with the session token. */
+async function rxAdmin(action,body){
+  const cfg=getSupaCfg(); if(!cfg||!OWNER_TOK)throw new Error('owner sign-in required');
+  const r=await fetch(cfg.url+'/functions/v1/rx-admin',{method:'POST',
+    headers:{'content-type':'application/json',apikey:cfg.key,authorization:'Bearer '+cfg.key,'x-rx-owner':OWNER_TOK},
+    body:JSON.stringify(Object.assign({action},body||{}))});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok)throw new Error(j.error||('rx-admin HTTP '+r.status));
+  return j;
+}
+/* Give everyone who has no Auth account yet one (new customers, self sign-ups, new coaches).
+   Never touches an existing password. Runs from the owner's device, at most once a minute. */
+let rxEnsureAt=0;
+async function rxEnsureAccounts(force){
+  if(AUTH!=='owner'||!OWNER_TOK)return;
+  if(!force&&Date.now()-rxEnsureAt<60000)return;
+  rxEnsureAt=Date.now();
+  try{ const j=await rxAdmin('ensure_missing');
+    if(j&&j.failed&&j.failed.length)console.warn('accounts not created:',j.failed);
+  }catch(e){ console.warn('ensure accounts:',e&&e.message); }
+}
+/* Copy one password the owner just set into Auth (creates the account if it is missing). */
+async function rxMirrorPwd(kind,id,val){
+  try{
+    if(kind==='default'){ await rxAdmin('migrate',{dry_run:false}); return; }   // changes everyone on the default
+    await rxAdmin('set_password',{kind,id,password:val});
+  }catch(e){ authGap(kind==='customer'?'client':kind,id,'','owner set password: '+(e&&e.message||e)); }
+}
 try{ OWNER_TOK=sessionStorage.getItem('rx_otok')||localStorage.getItem('rx_otok')||''; }catch(e){}
 function storeOwnerTok(tok,keep){
   OWNER_TOK=tok||'';
@@ -2925,7 +3019,9 @@ async function syncOwnerPwds(){
     if(kind==='customer')PWDS.customers[id]=val;
     else if(kind==='coach')PWDS.coaches[id]=val;
     else PWDS[kind]=val;
+    await rxMirrorPwd(kind,id,val);       // and the Supabase Auth account (Phase 2)
   }
+  rxEnsureAccounts(false);                // a customer/coach added just now gets an account
 }
 function ownerSessionExpired(){
   storeOwnerTok('',false); PWDS=null;
@@ -2937,6 +3033,7 @@ async function ownerResume(){
   try{
     if(!OWNER_TOK||!(await fetchOwnerPwds()))return ownerSessionExpired();
     applyPwds(DB); refreshOwner();
+    setTimeout(()=>rxEnsureAccounts(true),2500);
   }catch(e){ console.warn('owner passwords:',e&&e.message); }
 }
 /* A starting password for a public sign-up, reserved on the server before the customer row is
@@ -3006,7 +3103,7 @@ async function bootLoad(){
   const cfg=getSupaCfg();
   if(cfg && window.supabase){
     try{
-      supa=window.supabase.createClient(cfg.url,cfg.key);
+      supa=window.supabase.createClient(cfg.url,cfg.key,rxAuthOpts());
       installMailSignature();
       const fresh=await fetchCloud();
       SUPA_OK=true;
@@ -3361,7 +3458,8 @@ const ACT_LABEL={
   event_cancel:'cancelled an event registration', feedback_viewed:'read coach feedback',
   media_added:'added photos/video to a session',
   signup:'created an account',
-  review:'left a review — approve it in Admin'
+  review:'left a review — approve it in Admin',
+  auth_missing:'signed in, but the new secure sign-in did not match (security upgrade check)'
 };
 function actShouldNotify(action){
   const mode=DB.settings.activityPush||'important';
@@ -6490,10 +6588,13 @@ async function ownerLogin(){
   setRemember(keep);
   storeOwnerTok(r.token,keep);
   try{ await fetchOwnerPwds(); applyPwds(DB); }catch(e){ console.warn('owner passwords:',e&&e.message); }
+  // the owner's Supabase Auth account too (Phase 2); setRemember above decides where it is kept
+  if(!(await authSignIn('owner','main','',v))&&AUTH_STRICT)return;
   AUTH='owner';ROLE='owner';mgCoach='all';TAB='booking';
   $('#login').classList.remove('show');closeAuth();renderWhoami();switchTab();startPolling();enterApp();
   if(OWNER_DIRTY)setTimeout(reconnect,800);   // changes left on this device from an earlier visit
   setTimeout(offerLocRateUpdate,1500);
+  setTimeout(()=>rxEnsureAccounts(true),2500);  // accounts for anyone added since the last visit
 }
 async function clientLoginPick(){
   if(loginBusy)return;
@@ -6522,6 +6623,8 @@ async function clientLoginPick(){
   if(c.suspended)return flash(t('Your account is suspended. Please contact your coach.'),true);
   setRemember(!$('#loginRemember')||$('#loginRemember').checked);
   if(!custById(c.id))return flash('Signed in, but your account has not loaded yet — please refresh and try again.',true);
+  // rx_login matched exactly this player: sign in to their Supabase Auth account too (Phase 2)
+  if(!(await authSignIn('client',c.id,name,pwd))&&AUTH_STRICT)return;
   loginAsClient(c.id);
   if(c.is_default)flash('Tip: set your own password via “Change password”.');
 }
@@ -6538,6 +6641,7 @@ async function coachLoginPick(){
   const co=coachById(m.id);
   if(!co)return flash('Signed in, but your account has not loaded yet — please refresh and try again.',true);
   setRemember(!$('#loginRememberCoach')||$('#loginRememberCoach').checked);
+  if(!(await authSignIn('coach',co.id,name,pwd))&&AUTH_STRICT)return;
   loginAsCoach(co.id);
 }
 function loginAsClient(id){
@@ -6584,6 +6688,7 @@ function loginAsCoach(id){
   flash('Signed in as coach 🏀');
 }
 function signOut(){
+  authSignOut();                          // the Supabase Auth session goes with it (Phase 2)
   if(AUTH==='owner'||OWNER_TOK){
     // drop everyone's passwords from this browser along with the owner session
     storeOwnerTok('',false); PWDS=null;
@@ -6642,6 +6747,14 @@ async function saveClientPwd(){
     if(error)throw error; ok=data===true;
   }catch(e){ console.warn('change password:',e&&e.message); return flash('Could not update your password — please try again.',true); }
   if(!ok)return flash('Current password is incorrect',true);
+  /* rx_login's copy is changed; now the Supabase Auth account's (Phase 2). A gap is logged, never
+     shown: the old sign-in already accepts the new password. */
+  try{
+    const {data:sd}=await supa.auth.getSession();
+    if(!sd||!sd.session)throw new Error('no session on this device');
+    const {error:ue}=await supa.auth.updateUser({password:RX_PW_PREFIX+n});
+    if(ue)throw ue;
+  }catch(e){ authGap('client',clientAs,c.name,'change password: '+(e&&e.message||e)); }
   closeModal();flash('Password updated 🔑');
 }
 
@@ -7042,8 +7155,13 @@ $('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal();}
    does, and several entries below exist because a bug was found in production. When you ship a
    change, add an entry here rather than relying on memory.
    ============================================================================ */
-const BUILD='2026-12-26 22:00 UTC';
+const BUILD='2026-12-26 23:30 UTC';
 const CHANGELOG=[
+ {v:'6.60', d:'2026-12-26', t:'Security upgrade, step 2: secure sign-in accounts', items:[
+   '<b>Every sign-in now also opens a Supabase Auth account</b> for that person (owner, coach or player). The name and password are the same, and nothing changes on screen. The existing password check still runs first, with all its rules (players with the same name, approval, suspension).',
+   '<b>Passwords stay in step.</b> A password the owner sets, or one a player changes, is written to both places. Customers and coaches added later, and approved self sign-ups, get their account automatically from the owner’s device.',
+   'This is preparation. Until the database is locked (step 3), a missing account never blocks anyone. Each mismatch is logged in Activity as <b>auth_missing</b>, so it can be fixed first. A remembered device keeps working, and is asked to sign in once only at step 3.'
+ ]},
  {v:'6.59', d:'2026-12-26', t:'Customer reviews and a visitor counter', items:[
    '<b>Families can leave a review</b> (1–5 stars and a comment) from the top of <b>My Journey</b>, and choose the name shown with it, which defaults to first name and last initial. One review per family. Editing it sends it back for approval.',
    '<b>The owner decides what the public sees.</b> New reviews arrive in <b>Admin → Customer reviews</b> as Pending and ping the owner through Activity. Only reviews set to <b>Show on website</b> appear, in a new <b>What families say</b> section after the coaches, with the average rating. Hide or Delete takes one off again.',
@@ -12238,6 +12356,7 @@ function doApproveAllAvail(){let n=0;(DB.availability||[]).forEach(a=>{if(a.appr
 function doApproveEventReg(id){const r=(DB.eventRegs||[]).find(x=>x.id===id);if(r){r.status='registered';save();flash('Registration approved ✅');}refreshApprovals();}
 function doRejectEventReg(id){if(!confirm('Reject this event registration? It will be cancelled.'))return;const r=(DB.eventRegs||[]).find(x=>x.id===id);if(r){r.status='cancelled';save();flash('Registration rejected');}refreshApprovals();}
 function doApproveCustomer(id){const c=custById(id);if(c){c.approved=true;if(!c.token)c.token=uid()+uid();save();
+  setTimeout(()=>rxEnsureAccounts(true),1500);   // their sign-in account, if it was not made yet (Phase 2)
   if(c.email&&supa&&SUPA_OK)supa.functions.invoke('send-request-email',{body:{to:[c.email],replyTo:ownerReplyTo(),subject:'RX Training — your account is approved',text:'Hi '+firstName(c.name)+',\n\nYour RX Training account is approved! Sign in with:\n\nName: '+c.name+'\nPassword: '+(c.pwd||DB.settings.defaultClientPwd)+'\n\nPlease change your password after your first sign-in.\n\n— RX Training'}}).then(()=>{},()=>{});
   flash('Account approved ✅ — '+c.name+' can now sign in');}refreshApprovals();}
 function doRejectCustomer(id){
@@ -18289,6 +18408,7 @@ async function admDelReview(id){
   if(!SUPA_OK) flash('Cloud offline — check connection and refresh',true);
   initAuth();
   rxPublicExtras();
+  authCheckRestore();        // a remembered device: does it also hold the right Auth session?
 })();
 
 /* ---- Editing something should not throw the page away ----------------------
