@@ -799,6 +799,9 @@ async function openSession(id,silent){
   if(g)snapMerge('segments',g);if(e)snapMerge('events',e);
   S.segments=overlay('tm_segments',g||snapRows('segments',r=>r.session_id===id),r=>r.session_id===id);
   S.events=overlay('tm_events',e||snapRows('events',r=>r.session_id===id),r=>r.session_id===id);
+  // soft-removed drill runs (cancelled, or emptied by a merge) keep their rows but are hidden, entries too
+  const gone=new Set(S.segments.filter(isRemovedSeg).map(x=>x.id));
+  if(gone.size){S.segments=S.segments.filter(x=>!gone.has(x.id));S.events=S.events.filter(x=>!gone.has(x.segment_id));}
   if(!g||!e)OFFLINE_DATA=true;
   S.segments.sort((a,b)=>(a.ord||0)-(b.ord||0));S.events.sort((a,b)=>a.ts<b.ts?-1:1);
   if(!silent)go(isGame(sess())?'game':'session');
@@ -914,6 +917,9 @@ const H={segments:[],events:[],key:null,loading:false};
 /* Soft delete: a deleted practice or game keeps its row (status 'deleted', meta.deleted_at / deleted_by /
    prev_status) and all its drills and entries; it is only hidden. TRASH holds the open team's deleted ones. */
 let TRASH=[];const isDeleted=s=>!!s&&s.status==='deleted';
+/* A drill run can be soft-removed the same way: kind 'removed' (the row, its squads and its entries stay
+   in the database; the drill's own kind is still known from drill_id). Hidden everywhere, entries too. */
+const isRemovedSeg=g=>!!g&&g.kind==='removed';
 let RCACHE=null;              // {teamId, at, r} — last computed ratings, used by squad balancing
 
 async function loadHistory(force){
@@ -929,7 +935,9 @@ async function loadHistory(force){
     if(!e){ok=false;break;}evs.push(...e);if(e.length<1000)break;}
   const gone=new Set(TRASH.map(s=>s.id));            // entries of soft-deleted practices/games don't count
   H.segments=overlay('tm_segments',segs,r=>ids.includes(r.session_id)).filter(r=>!gone.has(r.session_id));
-  H.events=overlay('tm_events',evs,r=>r.team_id===key).filter(r=>!gone.has(r.session_id));
+  const goneSeg=new Set(H.segments.filter(isRemovedSeg).map(r=>r.id));   // nor soft-removed drill runs
+  H.segments=H.segments.filter(r=>!goneSeg.has(r.id));
+  H.events=overlay('tm_events',evs,r=>r.team_id===key).filter(r=>!gone.has(r.session_id)&&!goneSeg.has(r.segment_id));
   H.key=ok?key:null;H.loading=false;
 }
 function refreshHistory(){H.key=null;return loadHistory(true).then(()=>render());}

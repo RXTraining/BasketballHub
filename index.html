@@ -6975,8 +6975,11 @@ $('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal();}
    does, and several entries below exist because a bug was found in production. When you ship a
    change, add an entry here rather than relying on memory.
    ============================================================================ */
-const BUILD='2026-12-26 18:00 UTC';
+const BUILD='2026-12-26 18:30 UTC';
 const CHANGELOG=[
+ {v:'6.57', d:'2026-12-26', t:'Team Master: soft-removed drill runs', items:[
+   '<b>A drill run can now be removed softly</b>, like a deleted practice: its row, squads and entries stay in the database, but it is hidden from the practice, the summary, the box score, Drills W-L and the ratings. Used to tidy up a practice: drill runs the coach cancelled, and the empty copies left after the same drill’s runs were merged into one drill with a game-by-game record.'
+ ]},
  {v:'6.56', d:'2026-12-26', t:'Team Master: absent players get no drill stats', items:[
    '<b>Marking a player absent now also takes them off the drills already run</b> in that practice. Before, unticking someone in 👥 Present only changed the squads for the next drill, so a player who wasn’t there still got Drills W-L and win-rating credit from earlier drills. A drill where they have recorded plays keeps them, and a message says what changed.'
  ]},
