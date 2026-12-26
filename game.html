@@ -9,7 +9,8 @@
 <meta name="theme-color" content="#f7faf3">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
-/* Game Master — Basketball IQ trainer. Same palette as RX.TRAINING / Team Master.
+/* Game Master — sports IQ trainer (basketball live; soccer and track & conditioning to follow).
+   Same palette as RX.TRAINING / Team Master.
    Phase 1: playable game, best score kept on this device only (no database yet). */
 :root{
   --bg:#f7faf3; --panel:#ffffff; --panel2:#edf6e2; --line:#dde9cf;
@@ -112,6 +113,13 @@ h1{font-size:26px;margin:6px 0 4px} h2{font-size:17px;margin:18px 0 8px}
 .daily{border:2px solid var(--accent);background:linear-gradient(180deg,#f4ffd6,#fff 70%)}
 .daily b.t{font-size:19px}
 .okmsg{color:var(--green);font-weight:700;font-size:14px;margin-top:8px}
+.tab .soon{font-size:10px;font-weight:800;background:var(--panel2);color:var(--muted);border-radius:6px;padding:1px 5px;margin-left:4px}
+.tab.on .soon{background:rgba(255,255,255,.25);color:#fff}
+.preview{background:#fff7e0;border:1px dashed var(--yellow);color:var(--yellow);border-radius:12px;padding:8px 12px;font-weight:700;font-size:13px;margin:0 0 10px}
+.card-view{border-radius:14px;border:1px solid var(--line);background:#131a10;color:#fff;aspect-ratio:5/4;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:20px;text-align:center}
+.card-view .ic{font-size:84px;line-height:1}
+.card-view .st{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+.card-view .st span{background:rgba(200,255,46,.12);color:var(--accent2);font-weight:800;border-radius:999px;padding:6px 12px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px}
 </style>
 </head>
 <body>
@@ -124,17 +132,20 @@ h1{font-size:26px;margin:6px 0 4px} h2{font-size:17px;margin:18px 0 8px}
 
 <!-- HOME -->
 <section id="home">
+  <div class="tabs" id="sportTabs" style="margin:0 0 10px"></div>
   <div class="hero">
-    <h1>🏆 Basketball IQ</h1>
-    <p>Read the defense. Make the right play. <span class="hl">10 situations, beat the clock.</span></p>
+    <h1 id="heroTitle"></h1>
+    <p id="heroSub"></p>
   </div>
+  <div id="soonCard"></div>
+  <div id="liveArea">
   <div id="dailyCard"></div>
   <h2>Pick your level</h2>
   <div class="levels" id="levels"></div>
   <div class="panel">
     <b>How to play</b>
     <ol class="how">
-      <li>A play appears on the court. <b style="color:var(--accent)">Green</b> is your team, <b style="color:var(--red)">red</b> is the defense, and the gold ring is <b>you</b>.</li>
+      <li id="howLine"></li>
       <li>Pick the best play before the clock runs out. Faster right answers score more, and right answers in a row multiply your score.</li>
       <li>Watch what happens and read the coaching tip.</li>
     </ol>
@@ -143,6 +154,7 @@ h1{font-size:26px;margin:6px 0 4px} h2{font-size:17px;margin:18px 0 8px}
   <div class="panel">
     <b>🏅 Leaderboards</b>
     <div id="homeBoard"></div>
+  </div>
   </div>
 </section>
 
@@ -197,13 +209,17 @@ h1{font-size:26px;margin:6px 0 4px} h2{font-size:17px;margin:18px 0 8px}
 const RIM=[250,52.5];
 const S={top:[250,330],lw:[85,235],rw:[415,235],lc:[25,45],rc:[475,45],lb:[170,85],rb:[330,85]};
 
+/* Levels, scoring, the daily challenge and leaderboards are shared by every sport.
+   A sport can override the level blurbs (SPORTS[x].blurbs). */
 const LEVELS=[
-  {name:'Rookie', lv:[1,2], secs:12, mult:1,   blurb:'Fast breaks, open shots, help defense.'},
-  {name:'Varsity',lv:[1,3], secs:9,  mult:1.5, blurb:'Adds pick-and-roll reads and end-of-game calls.'},
+  {name:'Rookie', lv:[1,2], secs:12, mult:1,   blurb:'The basics.'},
+  {name:'Varsity',lv:[1,3], secs:9,  mult:1.5, blurb:'More situations, less time.'},
   {name:'College',lv:[2,4], secs:7,  mult:2,   blurb:'Harder reads, less time.'},
   {name:'Pro',    lv:[1,4], secs:5,  mult:3,   blurb:'Everything. Five seconds a read.'}];
 const CATS={brk:'Fast break',pnr:'Pick & roll',help:'Help & passing',close:'Closeouts',clutch:'End of game',def:'Defense',cut:'Cutting',
-  zone:'Zone offense',inb:'Inbounds',post:'Post play',trans:'Transition'};
+  zone:'Zone offense',inb:'Inbounds',post:'Post play',trans:'Transition',
+  att:'Attacking',defs:'Defending',                         // soccer
+  relay:'Relays',pace:'Pacing',cond:'Conditioning'};         // track & conditioning
 /* Today's Challenge: the same 10 plays for everyone on a Boston calendar day. Stored as level 4. */
 const DAILY={name:'Daily Challenge',short:'Daily',secs:8,mult:2};
 const lvlOf=i=>i===4?DAILY:LEVELS[i];
@@ -211,9 +227,11 @@ const lvlOf=i=>i===4?DAILY:LEVELS[i];
 /* ============================================================================
    SITUATIONS — the correct option is always `ok` (options are shuffled on screen).
    Steps in `a` play in order; an array of steps plays at the same time.
-   k: pass{to} · drive/move{id,path} · shoot{id,make} · steal/grab{by}
+   k: pass{to} · drive/move{id,path} · shoot{id,make,land} · steal/grab{by} · fx{t,c,at}
+   Optional per situation: lbl{id:'GK'} player labels · marks[[x1,y1,x2,y2,color]] lines on the
+   surface · card{icon,stats[]} shows a card instead of a diagram (for questions with no positions).
    ============================================================================ */
-const SC=[
+const SC_BASKETBALL=[
 // ---------- FAST BREAK ----------
 {id:'2on1-commit',cat:'brk',lvl:1,
  q:'2-on-1 fast break. The only defender steps up to stop you.',
@@ -686,6 +704,90 @@ const SC=[
  ok:0, tip:'Down 1 late, attack with about 6–8 seconds left: enough time for a good shot and a rebound, not enough for them to answer.'},
 ];
 
+/* ---------- SOCCER (preview) — attacking half, goal at the top. Goal line y=20; 7.35 units = 1 m.
+   Box x102–398 to y141 · six-yard box x182–318 to y60 · penalty spot (250,101) · goal x223–277. ---------- */
+const SC_SOCCER=[
+{id:'sc-2v1',cat:'att',lvl:1,
+ q:'2-on-1 toward goal. The last defender steps up to you.',
+ o:{o1:[250,300],o2:[400,240]}, d:{d1:[255,215],d2:[250,40]}, lbl:{d2:'GK'}, ball:'o1', you:'o1', arrows:[['d1',[252,250]]],
+ opts:[{t:'Pass to your teammate',a:[{k:'pass',to:'o2'},{k:'drive',id:'o2',path:[[330,130]]},{k:'shoot',id:'o2',make:true}],r:'1-on-1 with the keeper. Goal!'},
+       {t:'Dribble at the defender',a:[{k:'drive',id:'o1',path:[[252,240]]},{k:'steal',by:'d1'}],r:'Tackled. Turnover.'},
+       {t:'Shoot from 35 yards',a:[{k:'shoot',id:'o1',make:false}],r:'Easy save for the keeper.'}],
+ ok:0, tip:'In a 2-on-1, make the defender commit, then pass. Your teammate then goes 1-on-1 with the keeper.'},
+
+{id:'sc-cutback',cat:'att',lvl:2,
+ q:'You beat your defender to the byline inside the box. Defenders crowd the near post and a teammate is arriving at the penalty spot.',
+ o:{o1:[372,42],o2:[250,170]}, d:{d1:[282,32],d2:[318,52],d3:[285,70]}, lbl:{d1:'GK'}, ball:'o1', you:'o1', arrows:[['o2',[250,112]]],
+ opts:[{t:'Cut it back to the penalty spot',a:[{k:'move',id:'o2',path:[[250,112]]},{k:'pass',to:'o2'},{k:'shoot',id:'o2',make:true}],r:'First-time finish. Goal!'},
+       {t:'Shoot from the tight angle',a:[{k:'shoot',id:'o1',make:false}],r:'The keeper covers the near post. Saved.'},
+       {t:'Cross high to the far post',a:[{k:'grab',by:'d1'}],r:'The keeper comes out and catches it.'}],
+ ok:0, tip:'From the byline, a cutback to a teammate arriving at the penalty spot beats defenders who are running toward their own goal.'},
+
+{id:'sc-press',cat:'defs',lvl:2,
+ q:'Their midfielder receives a pass with their back to you.',
+ o:{o1:[250,250],o2:[120,200],o3:[390,200]}, d:{d1:[250,310],d2:[250,60]}, lbl:{d2:'GK'}, ball:'o1', you:'d1',
+ opts:[{t:'Get tight so they can’t turn',a:[{k:'move',id:'d1',path:[[250,272]]},{k:'pass',to:'o2'}],r:'They can’t turn and have to play it sideways.'},
+       {t:'Dive in for the tackle',a:[{k:'move',id:'d1',path:[[262,255]]},{k:'drive',id:'o1',path:[[230,250],[240,160]]}],r:'They spin past you and run at the defense.'},
+       {t:'Drop off 10 yards',a:[{k:'move',id:'d1',path:[[250,340]]},{k:'drive',id:'o1',path:[[250,180]]}],r:'Free to turn and run at your goal.'}],
+ ok:0, tip:'When an opponent receives with their back to goal, close them down right away so they can’t turn. Stay on your feet.'},
+];
+
+/* ---------- TRACK & CONDITIONING (preview) — 400 m oval: straights x150–350, centre y200,
+   lane n at radius 90 + (n − 0.5) × 10. Runners go counter-clockwise; the home straight is at
+   the bottom, finish line at x=330. ---------- */
+const SC_TRACK=[
+{id:'tr-relay',cat:'relay',lvl:2,
+ q:'4×100 relay. You’re the next runner, waiting in the exchange zone. Your teammate is coming off the bend.',
+ o:{o1:[160,315],o2:[262,315]}, ball:null, you:'o2',
+ marks:[[215,305,215,325,'#ffd84a'],[232,302,232,328,'#ffffff'],[318,302,318,328,'#ffffff']], arrows:[['o1',[215,315]]],
+ opts:[{t:'Go when your teammate hits your go-mark',a:[{k:'move',id:'o1',path:[[215,315]]},[{k:'move',id:'o1',path:[[290,315]]},{k:'move',id:'o2',path:[[300,315]]}],{k:'fx',t:'Clean handoff',c:'#c8ff2e',at:[295,290]}],r:'Clean handoff at full speed, inside the zone.'},
+       {t:'Wait until your teammate reaches you',a:[{k:'move',id:'o1',path:[[255,315]]},{k:'fx',t:'Slow exchange',c:'#ffd84a',at:[258,290]}],r:'Handoff from a standing start. Your team loses time.'},
+       {t:'Start as soon as they come off the bend',a:[[{k:'move',id:'o2',path:[[340,315]]},{k:'move',id:'o1',path:[[300,315]]}],{k:'fx',t:'Out of the zone!',c:'#ff6b6b',at:[330,290]}],r:'You ran away from them. The pass happens outside the zone: disqualified.'}],
+ ok:0, tip:'Start at full effort when your teammate reaches the go-mark you set, so you reach top speed together and pass inside the zone.'},
+
+{id:'tr-pace',cat:'pace',lvl:2,
+ q:'400 m race, halfway round. You’re on your goal pace when the runner beside you surges ahead.',
+ o:{o1:[300,95]}, d:{d1:[290,105]}, ball:null, you:'o1',
+ opts:[{t:'Stay on your pace and relax',a:[[{k:'move',id:'d1',path:[[200,105]]},{k:'move',id:'o1',path:[[230,95]]}],{k:'fx',t:'Even pace wins',c:'#c8ff2e',at:[250,170]}],r:'They fade in the last 100 m and you pass them.'},
+       {t:'Surge with them',a:[[{k:'move',id:'d1',path:[[200,105]]},{k:'move',id:'o1',path:[[200,95]]}],{k:'fx',t:'Tied up',c:'#ff6b6b',at:[250,170]}],r:'You both tie up in the last 100 m and slow down badly.'},
+       {t:'Ease off and let them go',a:[[{k:'move',id:'d1',path:[[200,105]]},{k:'move',id:'o1',path:[[270,95]]}]],r:'You lose contact and finish slower than your goal.'}],
+ ok:0, tip:'In the 400, even pacing is fastest. Let a surge go, relax your shoulders and run your own race. Most runners who surge early slow down at the end.'},
+
+{id:'tr-cooldown',cat:'cond',lvl:1,
+ q:'You just finished hard 200 m repeats. What do you do next?',
+ card:{icon:'🏃',stats:['6 × 200 m','Heart rate 180']}, o:{}, ball:null, you:null,
+ opts:[{t:'Easy jog for 5–10 minutes, then stretch',a:[],r:'Your heart rate comes down gradually and your legs recover faster.'},
+       {t:'Sit or lie down right away',a:[],r:'Stopping cold can make you dizzy and leaves your legs tight.'},
+       {t:'Add more sprints to finish strong',a:[],r:'Tired legs and poor form: that’s how injuries happen.'}],
+ ok:0, tip:'After hard running, cool down with an easy jog, then stretch. It brings your heart rate down gradually and helps you recover for the next session.'},
+];
+
+/* ============================================================================
+   SPORTS — one framework for every RX.TRAINING sport, using the main app's sport keys.
+   Each sport brings its surface, goal, ball, wording, categories and situations.
+   status 'live' = public. 'soon' = shown as Coming soon; its situations open with
+   ?preview=1 (for coach review) and its scores are not posted.
+   ============================================================================ */
+const SPORTS={
+  basketball:{id:'basketball',name:'Basketball',icon:'🏀',status:'live',sc:SC_BASKETBALL,surface:'halfcourt',
+    tagline:'Read the defense. Make the right play.',
+    how:'A play appears on the court. <b style="color:var(--accent)">Green</b> is your team, <b style="color:var(--red)">red</b> is the other team, and the gold ring is <b>you</b>.',
+    blurbs:['Fast breaks, open shots, help defense.','Adds pick-and-roll reads and end-of-game calls.','Harder reads, less time.','Everything. Five seconds a read.'],
+    goal:RIM, arc:75, make:'SWISH', made:[250,80], miss:[280,112], hold:[11,-11], ball:{r:6.5,fill:'#e8771e',stroke:'#7a3e00'}},
+  soccer:{id:'soccer',name:'Soccer',icon:'⚽',status:'soon',sc:SC_SOCCER,surface:'pitch',
+    tagline:'Read the game. Make the right decision.',
+    how:'A situation appears on the field. <b style="color:var(--accent)">Green</b> is your team, <b style="color:var(--red)">red</b> is the other team, and the gold ring is <b>you</b>.',
+    goal:[250,14], arc:22, make:'GOAL!', made:[250,10], miss:[310,2], hold:[0,14], ball:{r:6,fill:'#ffffff',stroke:'#131a10'}},
+  track:{id:'track',name:'Track & Conditioning',icon:'🏃',status:'soon',sc:SC_TRACK,surface:'track',
+    tagline:'Race smart. Train smart.',
+    how:'A race situation appears on the track, or a training question on a card. <b style="color:var(--accent)">Green</b> is you and your team, <b style="color:var(--red)">red</b> is the other runners.',
+    goal:[330,320], arc:0, make:'', made:[330,320], miss:[330,320], hold:[0,0], ball:null},
+};
+const SPORT_ORDER=['basketball','soccer','track'];
+const PREVIEW=new URLSearchParams(location.search).has('preview');
+let SP=SPORTS.basketball;
+const canPlay=sp=>sp.status==='live'||PREVIEW;
+
 /* ============================================================================
    DRAWING
    ============================================================================ */
@@ -694,36 +796,59 @@ const $=s=>document.querySelector(s);
 const shuffle=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;};
 let st=null;
 
+/* Each sport's playing surface: [viewBox height, markup]. Width is always 500. */
+const SURFACES={
+  halfcourt:()=>[400,`<rect width="500" height="400" fill="#f1e4c8"/>
+    <rect x="170" y="0" width="160" height="190" fill="#e2ecc6" stroke="#b99a6b" stroke-width="3"/>
+    <g fill="none" stroke="#b99a6b" stroke-width="3"><circle cx="250" cy="190" r="60"/>
+      <path d="M30 0V140A237.5 237.5 0 0 0 470 140V0"/><path d="M210 52.5A40 40 0 0 0 290 52.5"/></g>
+    <line x1="220" y1="40" x2="280" y2="40" stroke="#5c4a2e" stroke-width="4"/>
+    <circle cx="250" cy="52.5" r="8" fill="none" stroke="#e8771e" stroke-width="3"/>`],
+  pitch:()=>[420,`<rect width="500" height="420" fill="#8cc66a"/>
+    ${[0,1,2,3,4,5,6].map(i=>`<rect x="0" y="${20+i*60}" width="500" height="30" fill="#82bd60"/>`).join('')}
+    <g fill="none" stroke="#fff" stroke-width="3">
+      <rect x="4" y="20" width="492" height="420"/>
+      <rect x="102" y="20" width="296" height="121"/><rect x="182.5" y="20" width="135" height="40"/>
+      <path d="M196.3 141A67 67 0 0 0 303.7 141"/><circle cx="250" cy="406" r="67"/><line x1="4" y1="406" x2="496" y2="406"/>
+      <path d="M4 27A7 7 0 0 0 11 20"/><path d="M489 20A7 7 0 0 0 496 27"/></g>
+    <circle cx="250" cy="101" r="3.5" fill="#fff"/>
+    <rect x="223" y="6" width="54" height="14" fill="rgba(255,255,255,.35)" stroke="#fff" stroke-width="3"/>`],
+  track:()=>{const lane=r=>`M150 ${200-r}H350A${r} ${r} 0 0 1 350 ${200+r}H150A${r} ${r} 0 0 1 150 ${200-r}Z`;
+    return [400,`<rect width="500" height="400" fill="#8cc66a"/>
+    <path d="${lane(150)}" fill="#c4553d"/><path d="${lane(90)}" fill="#7fbf5e" stroke="#fff" stroke-width="2"/>
+    <g fill="none" stroke="rgba(255,255,255,.75)" stroke-width="1.5">${[100,110,120,130,140].map(r=>`<path d="${lane(r)}"/>`).join('')}</g>
+    <path d="${lane(150)}" fill="none" stroke="#fff" stroke-width="2"/>
+    <line x1="330" y1="290" x2="330" y2="350" stroke="#fff" stroke-width="4"/>
+    <text x="250" y="206" text-anchor="middle" font-size="16" font-weight="900" fill="rgba(255,255,255,.7)">400 m</text>`];},
+};
 function buildCourt(){
-  $('#courtWrap').innerHTML=`<svg class="court" id="court" viewBox="0 0 500 400" role="img" aria-label="Half court diagram">
-  <defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="#7a6640"/></marker></defs>
-  <rect width="500" height="400" fill="#f1e4c8"/>
-  <rect x="170" y="0" width="160" height="190" fill="#e2ecc6" stroke="#b99a6b" stroke-width="3"/>
-  <g fill="none" stroke="#b99a6b" stroke-width="3">
-    <circle cx="250" cy="190" r="60"/>
-    <path d="M30 0V140A237.5 237.5 0 0 0 470 140V0"/>
-    <path d="M210 52.5A40 40 0 0 0 290 52.5"/>
-  </g>
-  <line x1="220" y1="40" x2="280" y2="40" stroke="#5c4a2e" stroke-width="4"/>
-  <circle cx="250" cy="52.5" r="8" fill="none" stroke="#e8771e" stroke-width="3"/>
-  <g id="arrows"></g><g id="actors"></g>
-  <circle id="ball" r="6.5" fill="#e8771e" stroke="#7a3e00" stroke-width="1.5"/>
-  <g id="fx"></g></svg>`;
+  const [h,body]=SURFACES[SP.surface]();
+  const b=SP.ball;
+  $('#courtWrap').innerHTML=`<svg class="court" id="court" data-sport="${SP.id}" viewBox="0 0 500 ${h}" role="img" aria-label="${SP.name} diagram">
+  <defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="#5c4a2e"/></marker></defs>
+  ${body}<g id="marks"></g><g id="arrows"></g><g id="actors"></g>
+  <circle id="ball" r="${b?b.r:0}" fill="${b?b.fill:'none'}" stroke="${b?b.stroke:'none'}" stroke-width="1.5"/>
+  <g id="fx"></g></svg><div class="card-view hidden" id="cardView"></div>`;
 }
 function setup(sc){
-  $('#actors').innerHTML='';$('#arrows').innerHTML='';$('#fx').innerHTML='';
-  st={pos:{},els:{},ballOn:sc.ball,ballAt:null};
-  for(const [id,p] of Object.entries(sc.d||{}))addActor(id,p,'d',sc.you===id);
-  for(const [id,p] of Object.entries(sc.o))addActor(id,p,'o',sc.you===id);
+  const card=!!sc.card;
+  $('#court').classList.toggle('hidden',card);$('#cardView').classList.toggle('hidden',!card);
+  if(card)$('#cardView').innerHTML=`<div class="ic">${sc.card.icon}</div><div class="st">${(sc.card.stats||[]).map(s=>`<span>${s}</span>`).join('')}</div>`;
+  $('#actors').innerHTML='';$('#arrows').innerHTML='';$('#fx').innerHTML='';$('#marks').innerHTML='';
+  st={pos:{},els:{},ballOn:sc.ball||null,ballAt:null};
+  for(const [x1,y1,x2,y2,c] of sc.marks||[]){const l=document.createElementNS(NS,'line');
+    Object.entries({x1,y1,x2,y2,stroke:c||'#fff','stroke-width':4}).forEach(([k,v])=>l.setAttribute(k,v));$('#marks').appendChild(l);}
+  for(const [id,p] of Object.entries(sc.d||{}))addActor(id,p,'d',sc.you===id,sc.lbl&&sc.lbl[id]);
+  for(const [id,p] of Object.entries(sc.o||{}))addActor(id,p,'o',sc.you===id,sc.lbl&&sc.lbl[id]);
   for(const a of sc.arrows||[])addArrow(a);
   draw();
 }
-function addActor(id,p,side,you){
-  const g=document.createElementNS(NS,'g');
-  let h=you?`<circle r="21" fill="rgba(212,160,0,.15)" stroke="#d4a000" stroke-width="3" stroke-dasharray="5 4"/><text y="-27" text-anchor="middle" font-size="12" font-weight="900" fill="#8a5600">YOU</text>`:'';
+function addActor(id,p,side,you,label){
+  const g=document.createElementNS(NS,'g');const t=label||id.slice(1);const fs=t.length>1?11:(side==='o'?14:13);
+  let h=you?`<circle r="21" fill="rgba(212,160,0,.15)" stroke="#d4a000" stroke-width="3" stroke-dasharray="5 4"/><text y="-27" text-anchor="middle" font-size="12" font-weight="900" fill="#8a5600" stroke="#fff" stroke-width="3" paint-order="stroke">YOU</text>`:'';
   h+=side==='o'
-    ?`<circle r="14" fill="#4d8000"/><text y="5" text-anchor="middle" font-size="14" font-weight="900" fill="#fff">${id.slice(1)}</text>`
-    :`<circle r="14" fill="#fff" stroke="#c41f31" stroke-width="3"/><text y="5" text-anchor="middle" font-size="13" font-weight="900" fill="#c41f31">${id.slice(1)}</text>`;
+    ?`<circle r="14" fill="#4d8000" stroke="#fff" stroke-width="1.5"/><text y="${fs/2.8}" text-anchor="middle" font-size="${fs}" font-weight="900" fill="#fff">${t}</text>`
+    :`<circle r="14" fill="#fff" stroke="#c41f31" stroke-width="3"/><text y="${fs/2.8}" text-anchor="middle" font-size="${fs}" font-weight="900" fill="#c41f31">${t}</text>`;
   g.innerHTML=h;$('#actors').appendChild(g);st.els[id]=g;st.pos[id]=[...p];
 }
 const pt=v=>typeof v==='string'?st.pos[v]:v;
@@ -733,14 +858,16 @@ function addArrow([from,to]){
   const s=typeof from==='string'?17:0,e=typeof to==='string'?19:0;
   const l=document.createElementNS(NS,'line');
   l.setAttribute('x1',a[0]+ux*s);l.setAttribute('y1',a[1]+uy*s);l.setAttribute('x2',b[0]-ux*e);l.setAttribute('y2',b[1]-uy*e);
-  l.setAttribute('stroke','#7a6640');l.setAttribute('stroke-width','2.5');l.setAttribute('stroke-dasharray','6 5');l.setAttribute('marker-end','url(#ah)');
+  l.setAttribute('stroke','#5c4a2e');l.setAttribute('stroke-width','2.5');l.setAttribute('stroke-dasharray','6 5');l.setAttribute('marker-end','url(#ah)');
   $('#arrows').appendChild(l);
 }
-const holdPt=id=>[st.pos[id][0]+11,st.pos[id][1]-11];
+const holdPt=id=>[st.pos[id][0]+SP.hold[0],st.pos[id][1]+SP.hold[1]];
 const ballPos=()=>st.ballOn?holdPt(st.ballOn):st.ballAt;
 function draw(){
   for(const id in st.els){const [x,y]=st.pos[id];st.els[id].setAttribute('transform',`translate(${x},${y})`);}
-  const b=ballPos();$('#ball').setAttribute('cx',b[0]);$('#ball').setAttribute('cy',b[1]);
+  const b=ballPos(),el=$('#ball');
+  if(!b||!SP.ball){el.setAttribute('visibility','hidden');return;}
+  el.setAttribute('visibility','visible');el.setAttribute('cx',b[0]);el.setAttribute('cy',b[1]);
 }
 function fxText(txt,color,x=250,y=30){
   const t=document.createElementNS(NS,'text');
@@ -765,10 +892,11 @@ async function act(x){
     case 'pass': await flyBall(holdPt(x.to),430); st.ballOn=x.to; break;
     case 'steal': case 'grab': await flyBall(holdPt(x.by),360); st.ballOn=x.by; break;
     case 'drive': case 'move': await runPath(x.id,x.path); break;
-    case 'shoot': await flyBall(RIM,680,75);
-      if(x.make){fxText('SWISH','#0b7a42');await flyBall([250,80],260);}
-      else{fxText('MISS','#c41f31');await flyBall(x.land||[280,112],320,22);}
+    case 'shoot': await flyBall(SP.goal,680,SP.arc);
+      if(x.make){fxText(SP.make,'#0b7a42');await flyBall(SP.made,260);}
+      else{fxText('MISS','#c41f31');await flyBall(x.land||SP.miss,320,22);}
       break;
+    case 'fx': fxText(x.t,x.c||'#0b7a42',...(x.at||[250,30]));await tween(700,()=>{});break;
   }
   draw();
 }
@@ -778,30 +906,53 @@ async function playSteps(steps){const tok=animToken;for(const s of steps){if(tok
    GAME FLOW
    ============================================================================ */
 let G=null;
-const BEST_KEY='gm.best.v1';
-const getBest=()=>{try{return JSON.parse(localStorage.getItem(BEST_KEY))||{};}catch(e){return {};}};
+/* Device storage is per sport. Basketball keeps its original keys so existing bests carry over. */
+const sk=name=>SP.id==='basketball'?`gm.${name}.v1`:`gm.${name}.${SP.id}.v1`;
+const getBest=()=>{try{return JSON.parse(localStorage.getItem(sk('best')))||{};}catch(e){return {};}};
 function show(id){for(const s of ['home','play','results'])$('#'+s).classList.toggle('hidden',s!==id);window.scrollTo(0,0);}
 
+function selectSport(id){
+  if(!SPORTS[id]||SP.id===id&&$('#court'))return home();
+  SP=SPORTS[id];
+  try{localStorage.setItem('gm.sport',id);}catch(e){}
+  const u=new URL(location.href);if(id==='basketball')u.searchParams.delete('sport');else u.searchParams.set('sport',id);
+  history.replaceState(null,'',u);
+  buildCourt();
+  const hb=$('#homeBoard');hb._v={level:4,period:'today'};
+  home();
+}
 function home(){
+  $('#sportTabs').innerHTML=SPORT_ORDER.map(id=>{const s=SPORTS[id];
+    return `<button class="tab ${s===SP?'on':''}" onclick="selectSport('${id}')">${s.icon} ${s.name}${s.status==='live'?'':'<span class="soon">SOON</span>'}</button>`;}).join('');
+  $('#heroTitle').textContent=`${SP.icon} ${SP.name} IQ`;
+  $('#heroSub').innerHTML=`${SP.tagline} <span class="hl">10 situations, beat the clock.</span>`;
+  $('#howLine').innerHTML=SP.how;
+  const live=canPlay(SP);
+  $('#liveArea').classList.toggle('hidden',!live);
+  $('#soonCard').innerHTML=SP.status==='live'?'':PREVIEW
+    ?`<div class="preview">Preview: ${SP.name} isn’t public yet. ${SP.sc.length} sample situations for coach review. Scores aren’t posted.</div>`
+    :`<div class="panel" style="text-align:center"><div style="font-size:48px">${SP.icon}</div><b style="font-size:19px">${SP.name} is coming soon</b>
+       <p class="muted" style="margin:6px 0 0">The same game, with ${SP.name.toLowerCase()} situations. Try Basketball IQ while you wait.</p>
+       <button class="btn" style="margin-top:12px" onclick="selectSport('basketball')">🏀 Play Basketball IQ</button></div>`;
+  show('home');
+  if(!live)return;
   const best=getBest();
   $('#levels').innerHTML=LEVELS.map((L,i)=>`<button class="lvl" onclick="start(${i})">
-    <b>${L.name}</b><span class="muted small">${L.blurb}</span>
+    <b>${L.name}</b><span class="muted small">${(SP.blurbs||[])[i]||L.blurb}</span>
     <div class="meta">⏱ ${L.secs}s a read · ×${L.mult} points</div>
     <div class="best">${best[i]?'Your best: '+best[i].toLocaleString():'Not played yet'}</div></button>`).join('');
-  show('home');
   renderDailyCard();
   const hb=$('#homeBoard');if(!hb._v)hb._v={level:4,period:'today'};renderBoard(hb);
 }
-/* ---------- Today's Challenge ---------- */
+/* ---------- Today's Challenge (one per sport) ---------- */
 const bostonDay=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 const fmtDay=d=>new Date(d+'T12:00:00').toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'});
-const DAILY_KEY='gm.daily.v1';
-const getDaily=()=>{try{return JSON.parse(localStorage.getItem(DAILY_KEY))||{};}catch(e){return {};}};
-const setDaily=v=>{try{localStorage.setItem(DAILY_KEY,JSON.stringify(v));}catch(e){}};
+const getDaily=()=>{try{return JSON.parse(localStorage.getItem(sk('daily')))||{};}catch(e){return {};}};
+const setDaily=v=>{try{localStorage.setItem(sk('daily'),JSON.stringify(v));}catch(e){}};
 function seeded(str){let h=1779033703^str.length;for(let i=0;i<str.length;i++){h=Math.imul(h^str.charCodeAt(i),3432918353);h=h<<13|h>>>19;}
   return ()=>{h=Math.imul(h^h>>>16,2246822507);h=Math.imul(h^h>>>13,3266489909);h^=h>>>16;return (h>>>0)/4294967296;};}
 function dailyList(day){                                   // same 10 for everyone that day, easiest first
-  const r=seeded('gm-daily-'+day);const a=[...SC];
+  const r=seeded(SP.id==='basketball'?'gm-daily-'+day:`gm-daily-${SP.id}-${day}`);const a=[...SP.sc];
   for(let i=a.length-1;i>0;i--){const j=Math.floor(r()*(i+1));[a[i],a[j]]=[a[j],a[i]];}
   return a.slice(0,10).sort((x,y)=>x.lvl-y.lvl);
 }
@@ -821,10 +972,11 @@ function start(li){
     const day=bostonDay();if(getDaily().day===day){home();return;}
     list=dailyList(day);setDaily({day,score:0,correct:0,done:false});   // starting uses today's try
   }else{
-    const L=LEVELS[li];list=shuffle(SC.filter(s=>s.lvl>=L.lv[0]&&s.lvl<=L.lv[1])).slice(0,10);
+    const L=LEVELS[li];const pool=SP.sc.filter(s=>s.lvl>=L.lv[0]&&s.lvl<=L.lv[1]);
+    list=shuffle(pool.length>=10?pool:SP.sc).slice(0,10);   // a sport still being built may have fewer
   }
   G={li,list,day:li===4?bostonDay():null,i:0,score:0,streak:0,correct:0,log:[],started:performance.now(),posted:false};
-  if(!$('#court'))buildCourt();
+  if(!$('#court')||$('#court').dataset.sport!==SP.id)buildCourt();
   show('play');showQ();
 }
 function quit(){animToken++;if(G){G.answered=true;cancelAnimationFrame(G.raf);}G=null;home();}
@@ -893,7 +1045,7 @@ function results(){
     $('#rBtns').innerHTML=`<button class="btn ghost" onclick="shareScore()">📤 Share</button><button class="btn" onclick="home()">Play a level →</button>`;
   }else{
     const best=getBest();const prev=best[G.li]||0;const isBest=G.score>prev;
-    if(isBest){best[G.li]=G.score;try{localStorage.setItem(BEST_KEY,JSON.stringify(best));}catch(e){}}
+    if(isBest){best[G.li]=G.score;try{localStorage.setItem(sk('best'),JSON.stringify(best));}catch(e){}}
     $('#rLevel').textContent=`${lvlOf(G.li).name} · ${G.correct} of ${G.list.length} right`;
     $('#rLine').innerHTML=isBest&&G.score>0?'<span class="newbest">NEW BEST</span>':`<span class="muted">Best: ${Math.max(prev,G.score).toLocaleString()}</span>`;
     $('#rBtns').innerHTML=`<button class="btn" onclick="start(G.li)">↻ Play again</button><button class="btn ghost" onclick="shareScore()">📤 Share</button><button class="btn ghost" onclick="home()">Change level</button>`;
@@ -925,11 +1077,13 @@ function errText(e){
   if(m.includes('slow down'))return 'Too many scores from here in the last hour. Try again later.';
   if(m.includes('too fast'))return 'That run was too quick to count.';
   if(m.includes('already posted'))return 'That nickname already posted a score for today’s challenge.';
+  if(m.includes('bad sport'))return 'This sport’s leaderboard isn’t switched on yet.';
   if(m.includes('bad level'))return 'Today’s Challenge leaderboard isn’t switched on yet.';
   return 'Couldn’t reach the leaderboard. Check your connection and try again.';
 }
 async function renderBoard(el){
   const v=el._v;
+  if(SP.status!=="live"){el.innerHTML=`<div class="small muted">Leaderboards open when ${SP.name} goes live.</div>`;return;}
   if(v.level===4)v.period='today';                          // the daily board is always today's
   el.innerHTML=`<div class="tabs">${[4,0,1,2,3].map(i=>`<button class="tab ${i===v.level?'on':''}" data-l="${i}">${i===4?'📅 '+DAILY.short:LEVELS[i].name}</button>`).join('')}</div>
     ${v.level===4?`<div class="small muted" style="margin:-2px 0 6px">Today’s Challenge · ${fmtDay(bostonDay())}</div>`
@@ -939,9 +1093,9 @@ async function renderBoard(el){
   el.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{v.period=b.dataset.p;renderBoard(el);});
   const body=el.querySelector('[data-body]');
   const c=db();if(!c){body.textContent='The leaderboard needs an internet connection.';return;}
-  const want=v.level+v.period;
-  let res;try{res=await c.rpc('gm_leaderboard',{p_level:v.level,p_period:v.period});}catch(e){res={error:e};}
-  if(v.level+v.period!==want||!body.isConnected)return;       // switched tabs while loading
+  const want=SP.id+v.level+v.period;
+  let res;try{res=await c.rpc('gm_leaderboard',{p_level:v.level,p_period:v.period,p_sport:SP.id});}catch(e){res={error:e};}
+  if(SP.id+v.level+v.period!==want||!body.isConnected)return;       // switched tabs while loading
   if(res.error){body.textContent=errText(res.error);return;}
   const rows=res.data||[];
   if(!rows.length){body.textContent=v.period==='today'?'No scores yet today. Be the first!':'No scores yet. Be the first!';return;}
@@ -952,6 +1106,7 @@ async function renderBoard(el){
 }
 function renderPost(){
   const p=$('#postPanel');
+  if(SP.status!=="live"){p.innerHTML=`<b>Post your score</b><div class="small muted">Scores can be posted once ${SP.name} goes live.</div>`;return;}
   if(G.score<=0){p.innerHTML='<b>Post your score</b><div class="small muted">Get at least one play right to post a score.</div>';return;}
   p.innerHTML=`<b>Post your score</b><div class="small muted">Pick a nickname. Please don’t use your real name.</div>
     <div class="post"><input id="nick" maxlength="16" placeholder="Nickname" autocomplete="off" value="${esc(localStorage.getItem(NICK_KEY)||'')}">
@@ -965,7 +1120,7 @@ async function postScore(){
   const c=db();if(!c){msg.innerHTML='<div class="err">The leaderboard needs an internet connection.</div>';return;}
   b.disabled=true;b.textContent='Posting…';msg.innerHTML='';
   let res;try{res=await c.rpc('gm_submit_score',{p_level:G.li,p_nick:nick,p_score:G.score,p_correct:G.correct,
-    p_plays:G.list.length,p_ms:Math.round(performance.now()-G.started)});}catch(e){res={error:e};}
+    p_plays:G.list.length,p_ms:Math.round(performance.now()-G.started),p_sport:SP.id});}catch(e){res={error:e};}
   if(res.error){b.disabled=false;b.textContent='Post '+G.score.toLocaleString();msg.innerHTML=`<div class="err">${esc(errText(res.error))}</div>`;return;}
   G.posted=true;try{localStorage.setItem(NICK_KEY,nick);}catch(e){}
   const d=res.data||{};G.rank=d.rank_today;
@@ -991,7 +1146,7 @@ async function shareScore(){
   x.fillStyle='#fff';x.font=`900 58px ${F}`;x.fillText('RX.TRAINING',W/2,130);
   x.fillStyle='#4d8000';const bw=330;x.beginPath();x.roundRect?x.roundRect(W/2-bw/2,160,bw,60,14):x.rect(W/2-bw/2,160,bw,60);x.fill();
   x.fillStyle='#fff';x.font=`800 34px ${F}`;x.fillText('GAME MASTER',W/2,203);
-  x.fillStyle='#c8ff2e';x.font=`800 64px ${F}`;x.fillText('🏆 Basketball IQ',W/2,320);
+  x.fillStyle='#c8ff2e';x.font=`800 64px ${F}`;x.fillText(`${SP.icon} ${SP.name} IQ`,W/2,320);
   const lvl=G.li===4?`Today’s Challenge · ${fmtDay(G.day)}`:`${lvlOf(G.li).name} level`;
   x.fillStyle='#cfe0bf';x.font=`700 44px ${F}`;x.fillText(lvl,W/2,395);
   x.fillStyle='#fff';x.font=`900 230px ${F}`;x.fillText(G.score.toLocaleString(),W/2,620);
@@ -1002,7 +1157,7 @@ async function shareScore(){
   const blob=await new Promise(r=>c.toBlob(r,'image/png'));
   const file=new File([blob],'game-master-score.png',{type:'image/png'});
   const url='https://rxtraining.org/game';
-  const text=`I scored ${G.score.toLocaleString()} on RX.TRAINING Game Master (${G.li===4?'Today’s Challenge':lvlOf(G.li).name}). Can you beat me?`;
+  const text=`I scored ${G.score.toLocaleString()} on RX.TRAINING Game Master ${SP.name} IQ (${G.li===4?'Today’s Challenge':lvlOf(G.li).name}). Can you beat me?`;
   const msg=t=>$('#shareMsg').innerHTML=`<div class="okmsg">${t}</div>`;
   if(navigator.canShare&&navigator.canShare({files:[file]})){
     try{await navigator.share({files:[file],text,url});}catch(e){}
@@ -1020,7 +1175,11 @@ document.addEventListener('keydown',e=>{
   if(!G.answered&&/^[1-4]$/.test(e.key)){const oi=G.order[+e.key-1];if(oi!==undefined)answer(oi);}
   else if(G.answered&&e.key==='Enter'){const b=$('#nextBtn');if(b){e.preventDefault();b.click();}}
 });
-home();
+/* Start on the sport in the link (?sport=soccer), else the last one played, else basketball. */
+(()=>{let id=new URLSearchParams(location.search).get('sport');
+  if(!SPORTS[id]){try{id=localStorage.getItem('gm.sport');}catch(e){}}
+  if(!SPORTS[id])id='basketball';
+  SP=SPORTS[id];buildCourt();home();})();
 </script>
 </body>
 </html>
