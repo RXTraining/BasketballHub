@@ -295,7 +295,7 @@ A practice is a list of drill runs; every tap you make is saved as one entry, an
 
 Made a mistake? **↶ Undo last** removes the latest entry, and every entry in the drill’s log has its own **Undo**. No signal in the gym is fine: entries are saved on the phone first and sent when the connection returns. The badge at the top shows anything still waiting.
 
-Recorded a practice or game by mistake? Tap **🗑** next to it in the list (or **🗑 Delete practice** at the bottom of the practice). A confirmation screen shows what will be removed (drills, entries, players) before anything is deleted. Deleting takes it out of every player’s stats and ratings and cannot be undone.
+Recorded a practice or game by mistake? Tap **🗑** next to it in the list (or **🗑 Delete practice** at the bottom of the practice). A confirmation screen shows what it holds (drills, entries, players) before anything happens. Deleting hides it and takes it out of every player’s stats and ratings, but nothing is erased: **🗑 Recently deleted** at the bottom of the Practices tab lists deleted practices and games, and **↩ Restore** puts one back.
 
 ## Recording a game {@m c o}
 
@@ -786,6 +786,7 @@ async function openTeam(id,silent){
   S.players=overlay('tm_players',p||snapRows('players',r=>r.team_id===id),r=>r.team_id===id);
   S.drills=overlay('tm_drills',d||snapRows('drills',r=>!r.team_id||r.team_id===id),r=>!r.team_id||r.team_id===id);
   S.sessions=overlay('tm_sessions',s||snapRows('sessions',r=>r.team_id===id),r=>r.team_id===id);
+  TRASH=S.sessions.filter(isDeleted);S.sessions=S.sessions.filter(x=>!isDeleted(x));   // soft-deleted: kept in the database, hidden here
   if(!p||!d||!s)OFFLINE_DATA=true;
   if(!silent)go('team',{tab:'practices'});
 }
@@ -873,6 +874,9 @@ const SKILLS=[
 const DEFAULT_W={shooting:20,scoring:15,rebounding:15,playmaking:15,defense:15,winning:15,effort:5};
 const HALF_LIFE=28;           // days for an event's weight to halve
 const H={segments:[],events:[],key:null,loading:false};
+/* Soft delete: a deleted practice or game keeps its row (status 'deleted', meta.deleted_at / deleted_by /
+   prev_status) and all its drills and entries; it is only hidden. TRASH holds the open team's deleted ones. */
+let TRASH=[];const isDeleted=s=>!!s&&s.status==='deleted';
 let RCACHE=null;              // {teamId, at, r} — last computed ratings, used by squad balancing
 
 async function loadHistory(force){
@@ -886,8 +890,9 @@ async function loadHistory(force){
   for(let from=0;;from+=1000){        // the API returns at most 1000 rows per request
     const e=await fetchRows('tm_events',q=>q.eq('team_id',key).order('ts').order('id').range(from,from+999));
     if(!e){ok=false;break;}evs.push(...e);if(e.length<1000)break;}
-  H.segments=overlay('tm_segments',segs,r=>ids.includes(r.session_id));
-  H.events=overlay('tm_events',evs,r=>r.team_id===key);
+  const gone=new Set(TRASH.map(s=>s.id));            // entries of soft-deleted practices/games don't count
+  H.segments=overlay('tm_segments',segs,r=>ids.includes(r.session_id)).filter(r=>!gone.has(r.session_id));
+  H.events=overlay('tm_events',evs,r=>r.team_id===key).filter(r=>!gone.has(r.session_id));
   H.key=ok?key:null;H.loading=false;
 }
 function refreshHistory(){H.key=null;return loadHistory(true).then(()=>render());}
@@ -2124,7 +2129,8 @@ function tPractices(){
       <div style="font-size:20px">${isGame(s)?'🏀':'🏋'}</div>
       <div class="grow"><b>${esc(s.title||'Practice')}</b><div class="small muted">${fmtDate(s.date)}${s.location?' · '+esc(s.location):''} · ${(s.attendance||[]).length} ${isGame(s)?'dressed':'present'}</div></div>
       <span class="pill ${s.status==='open'?'':'gray'}">${s.status==='open'?'● Live':(isGame(s)?'Final':'Done')}</span>
-      ${can('manager')?`<button class="btn ghost sm" style="color:var(--red)" title="Delete this ${isGame(s)?'game':'practice'}" aria-label="Delete" onclick="event.stopPropagation();deleteSession('${s.id}')">🗑</button>`:''}</div>`).join('')||'<div class="empty">No practices or games recorded yet.</div>'}</div>`;
+      ${can('manager')?`<button class="btn ghost sm" style="color:var(--red)" title="Delete this ${isGame(s)?'game':'practice'}" aria-label="Delete" onclick="event.stopPropagation();deleteSession('${s.id}')">🗑</button>`:''}</div>`).join('')||'<div class="empty">No practices or games recorded yet.</div>'}</div>
+    ${can('manager')&&TRASH.some(s=>s.team_id===V.teamId)?`<button class="btn ghost sm" style="margin-top:10px" onclick="trashSheet()">🗑 Recently deleted (${TRASH.filter(s=>s.team_id===V.teamId).length})</button>`:''}`;
 }
 /* ---------- Ratings tab: leaderboard, coach weights, drill records ---------- */
 function needHistory(){             // returns loading html while the event history is fetched
@@ -2427,17 +2433,37 @@ async function deleteSession(id){
   openSheet(`<h2 style="margin-top:0;color:var(--red)">🗑 Delete this ${what}?</h2>
     <div class="panel" style="margin:8px 0"><b>${esc(s.title||(game?'Game':'Practice'))}</b>
       <div class="small muted">${fmtDate(s.date)}${s.location?' · '+esc(s.location):''} · ${s.status==='open'?'● Live':(game?'Final':'Done')}</div></div>
-    <p class="small" style="margin:10px 0 4px">This removes, for everyone on the team:</p>
+    <p class="small" style="margin:10px 0 4px">This hides it for everyone on the team, with everything recorded in it:</p>
     ${game?'':row(segs.length,'Drills run')}${row(ents,game?'Plays recorded':'Entries recorded (scores, stats, ratings)')}${row(ppl,game?'Players dressed':'Players marked present')}
-    <p class="small" style="margin:10px 0"><b>It also comes out of every player’s stats, ratings and player page.</b> Game video links for it are lost too. This cannot be undone.</p>
+    <p class="small" style="margin:10px 0"><b>It stops counting in every player’s stats, ratings and player page.</b> Nothing is erased: a team manager, coach or the owner can bring it back from <b>🗑 Recently deleted</b> on the Practices tab.</p>
     <div class="row" style="margin-top:16px"><button class="btn ghost grow" onclick="closeSheet()">Cancel — keep it</button>
       <button class="btn danger grow" onclick="doDeleteSession('${id}')">🗑 Delete ${what}</button></div>`);
 }
-function doDeleteSession(id){
-  const s=S.sessions.find(x=>x.id===id);const what=s&&isGame(s)?'Game':'Practice';
-  del('tm_sessions',id);S.segments=S.segments.filter(g=>g.session_id!==id);S.events=S.events.filter(e=>e.session_id!==id);
+function doDeleteSession(id){            // soft delete: mark the row, keep it and everything in it
+  const s=S.sessions.find(x=>x.id===id);if(!s)return;const what=isGame(s)?'Game':'Practice';
+  const row=put('tm_sessions',Object.assign({},s,{status:'deleted',meta:Object.assign({},s.meta||{},
+    {deleted_at:new Date().toISOString(),deleted_by:ME?((ME.user_metadata&&ME.user_metadata.name)||ME.email||''):'owner',prev_status:s.status||'closed'})}));
+  S.sessions=S.sessions.filter(x=>x.id!==id);TRASH=TRASH.filter(x=>x.id!==id).concat([Object.assign({},row)]);
   H.key=null;RCACHE=null;if(V.sessionId===id)V.sessionId=null;
-  closeSheet();go('team',{tab:'practices'});toast(what+' deleted');
+  closeSheet();go('team',{tab:'practices'});toast(what+' deleted — restore it from 🗑 Recently deleted');
+}
+function trashSheet(){
+  const list=TRASH.filter(s=>s.team_id===V.teamId).sort((a,b)=>((b.meta||{}).deleted_at||'')<((a.meta||{}).deleted_at||'')?-1:1);
+  openSheet(`<h2 style="margin-top:0">🗑 Recently deleted</h2>
+    <p class="small muted">Deleted practices and games are kept with everything recorded in them. Restore one to put it back in the list, the stats and the ratings.</p>
+    <div class="list">${list.map(s=>{const m=s.meta||{};return `<div class="item"><div style="font-size:20px">${isGame(s)?'🏀':'🏋'}</div>
+      <div class="grow"><b>${esc(s.title||(isGame(s)?'Game':'Practice'))}</b><div class="small muted">${fmtDate(s.date)}${s.location?' · '+esc(s.location):''}${m.deleted_at?' · deleted '+esc(new Date(m.deleted_at).toLocaleDateString([], {month:'short',day:'numeric'})):''}${m.deleted_by?' by '+esc(m.deleted_by):''}</div></div>
+      ${can('manager')?`<button class="btn sm" onclick="restoreSession('${s.id}')">↩ Restore</button>`:''}</div>`;}).join('')||'<div class="empty">Nothing deleted.</div>'}</div>
+    <button class="btn ghost wide" style="margin-top:14px" onclick="closeSheet()">Close</button>`);
+}
+function restoreSession(id){
+  if(!can('manager'))return toast('Your role cannot restore practices',true);
+  const s=TRASH.find(x=>x.id===id);if(!s)return;const m=Object.assign({},s.meta||{});
+  const back=m.prev_status&&m.prev_status!=='deleted'?m.prev_status:'closed';
+  delete m.deleted_at;delete m.deleted_by;delete m.prev_status;m.restored_at=new Date().toISOString();
+  put('tm_sessions',Object.assign({},s,{status:back,meta:m}));TRASH=TRASH.filter(x=>x.id!==id);
+  H.key=null;RCACHE=null;toast((isGame(s)?'Game':'Practice')+' restored');
+  if(TRASH.some(x=>x.team_id===V.teamId))trashSheet();else closeSheet();render();
 }
 function closeSession(){
   const live=S.segments.filter(g=>g.session_id===V.sessionId&&!g.ended);
