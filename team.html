@@ -495,10 +495,14 @@ Team Master works best added to the phone’s home screen. Open it once with a s
 const SUPA_URL='https://hlqesgnemuquwxetyhaw.supabase.co';
 const SUPA_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhscWVzZ25lbXVxdXd4ZXR5aGF3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODI2MTM1NDcsImV4cCI6MjA5ODE4OTU0N30.n8xYCIg7eSq-V2dyRPkUDQ8Vdwtgn65LINwZKcV2UjU';
 
-/* ---------- Sport profiles: stats are configuration, not code. Add a sport = add an entry. ---------- */
+/* ---------- Sport profiles: stats are configuration, not code. Add a sport = add an entry. ----------
+   Keys match the main RX Training app exactly ('basketball', 'soccer', 'track'); tm_teams.sport and
+   tm_drills.sport hold them. status 'live' = anyone can pick it for a team; 'soon' = only with ?preview=1
+   (so coaches can try it before it goes public). Each sport brings its own stat buttons (actions),
+   positions, starting drill library, rating skills + default weights, and game format. */
 const SPORTS={
   basketball:{
-    label:'Basketball', positions:['G','F','C'],
+    label:'Basketball', icon:'🏀', status:'live', positions:['G','F','C'],
     actions:[
       {k:'fg2_make',l:'2 pt ✓',pts:2,c:'good'},{k:'fg2_miss',l:'2 pt ✗',c:'miss'},
       {k:'fg3_make',l:'3 pt ✓',pts:3,c:'good'},{k:'fg3_miss',l:'3 pt ✗',c:'miss'},
@@ -514,9 +518,25 @@ const SPORTS={
       {name:'Spot shooting (5 spots × 5)',kind:'individual',scoring:{type:'makes',attempts:25}},
       {name:'Free throws (10)',kind:'individual',scoring:{type:'makes',attempts:10}},
       {name:'1-minute layups',kind:'individual',scoring:{type:'count'}},
-      {name:'Defensive slides — effort',kind:'individual',scoring:{type:'rating',max:5}}]
+      {name:'Defensive slides — effort',kind:'individual',scoring:{type:'rating',max:5}}],
+    skills:[
+      {k:'shooting',  s:'SHT',l:'Shooting',    d:'Shots in play, free throws, shooting drills and layup counts — as percentages, adjusted for how many shots'},
+      {k:'scoring',   s:'SCR',l:'Scoring',     d:'Points per team-drill appearance'},
+      {k:'rebounding',s:'REB',l:'Rebounding',  d:'Rebounds per appearance (offensive boards count a little more)'},
+      {k:'playmaking',s:'PLY',l:'Playmaking',  d:'Assists minus turnovers per appearance'},
+      {k:'defense',   s:'DEF',l:'Defense',     d:'Steals, blocks, deflections and charges per appearance, plus defensive drill ratings'},
+      {k:'winning',   s:'WIN',l:'Winning',     d:'Team-drill win rating (Elo): beating stronger squads counts more'},
+      {k:'effort',    s:'CR', l:'Coach rating',d:'1–5 ratings from rated drills'}],
+    weights:{shooting:20,scoring:15,rebounding:15,playmaking:15,defense:15,winning:15,effort:5},
+    game:{defaults:{periods:4,periodMin:8,foulOut:5,bonusAt:5},           // NFHS-style high school defaults
+      periodOptions:[[4,'4 quarters'],[2,'2 halves']]}
   }
 };
+const SPORT_ALIAS={'':'basketball',bball:'basketball',hoops:'basketball',football:'soccer',futbol:'soccer',
+  running:'track',xc:'track','cross country':'track',conditioning:'track',sprints:'track','track & field':'track'};
+const sportKey=k=>{k=String(k||'').trim().toLowerCase();return SPORTS[k]?k:(SPORT_ALIAS[k]&&SPORTS[SPORT_ALIAS[k]]?SPORT_ALIAS[k]:'basketball');};
+const PREVIEW=/[?&]preview=1\b/.test(location.search);
+const pickableSports=cur=>Object.entries(SPORTS).filter(([k,s])=>s.status==='live'||PREVIEW||k===cur);
 const SQUAD_COLORS=[{name:'Blue',color:'#125bb0'},{name:'White',color:'#ffffff'},{name:'Green',color:'#0b7a42'},{name:'Orange',color:'#c45a00'}];
 const IND_TYPES={drill_make:'✓',drill_miss:'✗',drill_count:'+1',rating:'rating'};
 
@@ -813,7 +833,7 @@ const sess=()=>S.sessions.find(s=>s.id===V.sessionId);
 const seg=id=>S.segments.find(g=>g.id===id);
 const player=id=>S.players.find(p=>p.id===id);
 const drill=id=>S.drills.find(d=>d.id===id);
-const sport=()=>SPORTS[(team()&&team().sport)||'basketball']||SPORTS.basketball;
+const sport=()=>SPORTS[sportKey(team()&&team().sport)];
 const actOf=k=>sport().actions.find(a=>a.k===k);
 const pname=p=>p?((p.jersey?'#'+p.jersey+' ':'')+p.name):'?';
 const roster=()=>S.players.filter(p=>p.team_id===V.teamId&&p.active!==false)
@@ -903,15 +923,8 @@ function boxScore(){                 // per player, whole session
    • each skill is scaled within the team: 50 = team average, ±15 per standard deviation.
    Overall = the coach's weighted mix of the skills a player has data for.
    ============================================================================================= */
-const SKILLS=[
-  {k:'shooting',  s:'SHT',l:'Shooting',    d:'Shots in play, free throws, shooting drills and layup counts — as percentages, adjusted for how many shots'},
-  {k:'scoring',   s:'SCR',l:'Scoring',     d:'Points per team-drill appearance'},
-  {k:'rebounding',s:'REB',l:'Rebounding',  d:'Rebounds per appearance (offensive boards count a little more)'},
-  {k:'playmaking',s:'PLY',l:'Playmaking',  d:'Assists minus turnovers per appearance'},
-  {k:'defense',   s:'DEF',l:'Defense',     d:'Steals, blocks, deflections and charges per appearance, plus defensive drill ratings'},
-  {k:'winning',   s:'WIN',l:'Winning',     d:'Team-drill win rating (Elo): beating stronger squads counts more'},
-  {k:'effort',    s:'CR', l:'Coach rating',d:'1–5 ratings from rated drills'}];
-const DEFAULT_W={shooting:20,scoring:15,rebounding:15,playmaking:15,defense:15,winning:15,effort:5};
+const skillList=()=>sport().skills;            // the open team's sport decides which skills are rated
+const defaultW=()=>sport().weights;
 const HALF_LIFE=28;           // days for an event's weight to halve
 const H={segments:[],events:[],key:null,loading:false};
 /* Soft delete: a deleted practice or game keeps its row (status 'deleted', meta.deleted_at / deleted_by /
@@ -948,7 +961,7 @@ function scaleWithin(vals){            // {pid:raw|null} → {pid:1..99|null}, 5
   Object.entries(vals).forEach(([k,v])=>{out[k]=(v==null||!isFinite(v))?null:(sd>1e-9?Math.max(1,Math.min(99,Math.round(50+15*(v-m)/sd))):50);});
   return out;
 }
-function teamWeights(){const t=team();return Object.assign({},DEFAULT_W,(t&&t.settings&&t.settings.weights)||{});}
+function teamWeights(){const t=team();return Object.assign({},defaultW(),(t&&t.settings&&t.settings.weights)||{});}
 function computeRatings(opt){
   opt=opt||{};const now=Date.now(),since=opt.since||null;
   const sessById={};S.sessions.forEach(s=>sessById[s.id]=s);
@@ -1003,7 +1016,7 @@ function computeRatings(opt){
   const efgP=(sum('fgm')+.5*sum('tpm'))/(sum('fga')||1)||.45, mkP=(sum('ftm')+sum('dm'))/((sum('fta')+sum('da'))||1)||.6;
   const per=k=>appsT?sum(k)/appsT:0, rP=sum('rsum')/(sum('rn')||1)||.6, dP=sum('dsum')/(sum('dn')||1)||.6;
   const shrinkRate=(v,n,prior,m)=>(v+prior*m)/(n+m);
-  const raw={};SKILLS.forEach(s=>raw[s.k]={});const comp={efg:{},mk:{},cnt:{},defApp:{},defR:{}};
+  const raw={};skillList().forEach(s=>raw[s.k]={});const comp={efg:{},mk:{},cnt:{},defApp:{},defR:{}};
   L.forEach(p=>{const x=p.w,id=p.pid;
     comp.efg[id]=x.fga>0?shrinkRate(x.fgm+.5*x.tpm,x.fga,efgP,8):null;
     comp.mk[id]=(x.fta+x.da)>0?shrinkRate(x.ftm+x.dm,x.fta+x.da,mkP,10):null;
@@ -1025,8 +1038,8 @@ function computeRatings(opt){
   ['scoring','rebounding','playmaking','winning','effort'].forEach(k=>scaled[k]=scaleWithin(raw[k]));
   const W=teamWeights();const out={};
   L.forEach(p=>{
-    const sk={};SKILLS.forEach(s=>sk[s.k]=scaled[s.k][p.pid]);
-    let num=0,den=0;SKILLS.forEach(s=>{if(sk[s.k]!=null&&W[s.k]>0){num+=W[s.k]*sk[s.k];den+=W[s.k];}});
+    const sk={};skillList().forEach(s=>sk[s.k]=scaled[s.k][p.pid]);
+    let num=0,den=0;skillList().forEach(s=>{if(sk[s.k]!=null&&W[s.k]>0){num+=W[s.k]*sk[s.k];den+=W[s.k];}});
     out[p.pid]={pid:p.pid,skills:sk,overall:den?Math.round(num/den):null,elo:Math.round(p.elo),apps:p.appsN,low:p.appsN<3,w:p.w};
   });
   if(!since)RCACHE={teamId:V.teamId,at:Date.now(),r:out};
@@ -1111,9 +1124,9 @@ function balanceSquads(sq,ids,ovr){
    Minutes, plus/minus, lineups, fouls and suggestions are all replayed from those events.
    Time counts only while the game clock is running.
    ============================================================================================= */
-const GAME_DEFAULTS={periods:4,periodMin:8,foulOut:5,bonusAt:5};   // NFHS-style high school defaults
+const gameDefaults=()=>sport().game.defaults;     // per sport (basketball: NFHS-style high school)
 const PERIOD_NAME=(i,n)=>n===2?(i===0?'1st half':'2nd half'):(i<n?'Q'+(i+1):'OT'+(i-n+1));
-const gameMeta=s=>Object.assign({},GAME_DEFAULTS,(s&&s.meta)||{});
+const gameMeta=s=>Object.assign({},gameDefaults(),(s&&s.meta)||{});
 const isGame=s=>s&&s.kind==='game';
 function fmtClock(ms){ms=Math.max(0,Math.round(ms/1000));return Math.floor(ms/60)+':'+String(ms%60).padStart(2,'0');}
 /* Replay a game up to `now`. */
@@ -1221,19 +1234,21 @@ function gameSuggestions(st){
 /* ---------- game screens ---------- */
 let GSEL=null;               // selected chip in the live game (on the floor or on the bench)
 function newGame(){
+  const gd=gameDefaults(),po=sport().game.periodOptions;
   openSheet(`<h2 style="margin-top:0">New game</h2>
     <label class="f">Opponent</label><input id="gO" placeholder="e.g. Arlington">
     <div class="row"><div class="grow"><label class="f">Date</label><input type="date" id="gD" value="${today()}"></div>
       <div class="grow"><label class="f">Location</label><input id="gL" placeholder="Home"></div></div>
-    <div class="row"><div class="grow"><label class="f">Periods</label><select id="gP"><option value="4">4 quarters</option><option value="2">2 halves</option></select></div>
-      <div class="grow"><label class="f">Minutes each</label><input id="gM" inputmode="numeric" value="8"></div></div>
-    <div class="row"><div class="grow"><label class="f">Fouls to foul out</label><input id="gF" inputmode="numeric" value="5"></div>
-      <div class="grow"><label class="f">Bonus at team foul</label><input id="gB" inputmode="numeric" value="5"></div></div>
+    <div class="row"><div class="grow"><label class="f">Periods</label><select id="gP">${po.map(([n,l])=>`<option value="${n}" ${n===gd.periods?'selected':''}>${l}</option>`).join('')}</select></div>
+      <div class="grow"><label class="f">Minutes each</label><input id="gM" inputmode="numeric" value="${gd.periodMin}"></div></div>
+    <div class="row"><div class="grow"><label class="f">Fouls to foul out</label><input id="gF" inputmode="numeric" value="${gd.foulOut}"></div>
+      <div class="grow"><label class="f">Bonus at team foul</label><input id="gB" inputmode="numeric" value="${gd.bonusAt}"></div></div>
     <div class="row" style="margin-top:16px"><button class="btn ghost grow" onclick="closeSheet()">Cancel</button><button class="btn grow" onclick="saveNewGame()">Create game</button></div>`);
 }
 function saveNewGame(){
   const opp=$('#gO').value.trim();if(!opp)return toast('Enter the opponent',true);
-  const meta={periods:parseInt($('#gP').value)||4,periodMin:parseInt($('#gM').value)||8,foulOut:parseInt($('#gF').value)||5,bonusAt:parseInt($('#gB').value)||5,starters:[]};
+  const gd=gameDefaults();
+  const meta={periods:parseInt($('#gP').value)||gd.periods,periodMin:parseInt($('#gM').value)||gd.periodMin,foulOut:parseInt($('#gF').value)||gd.foulOut,bonusAt:parseInt($('#gB').value)||gd.bonusAt,starters:[]};
   const s=put('tm_sessions',{id:uid(),team_id:V.teamId,kind:'game',date:$('#gD').value||today(),title:'vs '+opp,opponent:opp,location:$('#gL').value.trim(),
     notes:'',status:'open',attendance:roster().map(p=>p.id),squads:[],meta});
   S.segments=[];S.events=[];V.sessionId=s.id;closeSheet();go('game');
@@ -2105,7 +2120,7 @@ function vTeams(){
     if(!orgs.length)return '';
     return `${leagues.length>1||l?`<div class="small" style="margin-top:18px;font-weight:900;letter-spacing:.5px;color:var(--accent);text-transform:uppercase">${esc(l||'No league')}</div>`:''}
       ${orgs.map(x=>`<h2 style="margin-top:8px">${esc(x.o.name)}</h2><div class="list">${x.teams.map(t=>`<div class="item" onclick="openTeam('${t.id}')">
-        <div class="grow"><b>${esc(t.name)}</b><div class="small muted">${esc([SPORTS[t.sport]?SPORTS[t.sport].label:t.sport,t.level,t.season].filter(Boolean).join(' · '))}</div></div>
+        <div class="grow"><b>${esc(t.name)}</b><div class="small muted">${esc([SPORTS[sportKey(t.sport)].label,t.level,t.season].filter(Boolean).join(' · '))}</div></div>
         <span class="pill ${roleOf(t.id)==='owner'?'':'blue'}">${ROLE_LABEL[roleOf(t.id)]||''}</span></div>`).join('')}</div>`).join('')}`;
   };
   const html=shown.map(block).join('');
@@ -2130,7 +2145,7 @@ function teamForm(id){
     <label class="f">Team name</label><input id="fName" value="${esc(t?t.name:'')}" placeholder="Boys Varsity">
     <div class="row"><div class="grow"><label class="f">Level</label><input id="fLevel" value="${esc(t?t.level:'')}" placeholder="Varsity"></div>
       <div class="grow"><label class="f">Season</label><input id="fSeason" value="${esc(t?t.season:'')}" placeholder="2026-27"></div></div>
-    <label class="f">Sport</label><select id="fSport">${Object.entries(SPORTS).map(([k,s])=>`<option value="${k}" ${t&&t.sport===k?'selected':''}>${s.label}</option>`).join('')}</select>
+    <label class="f">Sport</label><select id="fSport">${pickableSports(t?sportKey(t.sport):'').map(([k,s])=>`<option value="${k}" ${t&&sportKey(t.sport)===k?'selected':''}>${s.icon} ${s.label}${s.status==='live'?'':' (coming soon)'}</option>`).join('')}</select>
     <div class="row" style="margin-top:16px"><button class="btn ghost grow" onclick="closeSheet()">Cancel</button>
       <button class="btn grow" onclick="saveTeam('${id||''}')">Save</button></div>`);
 }
@@ -2139,11 +2154,11 @@ function saveTeam(id){
   if(!orgName||!name)return toast('Enter the school/club and the team name',true);
   let o=S.orgs.find(x=>x.name.toLowerCase()===orgName.toLowerCase());
   o=put('tm_orgs',Object.assign({},o||{id:uid(),kind:'school'},{name:orgName,league:$('#fLeague').value.trim()}));
-  const sp=$('#fSport').value;
+  const sp=sportKey($('#fSport').value);
   const ex=id?S.teams.find(x=>x.id===id):null;
   const t=put('tm_teams',Object.assign({},ex||{id:uid(),active:true,settings:{}},{org_id:o.id,name,level:$('#fLevel').value.trim(),season:$('#fSeason').value.trim(),sport:sp}));
   if(!ex){ // a new team starts with the sport's standard drill library
-    (SPORTS[sp]||SPORTS.basketball).drills.forEach((d,i)=>put('tm_drills',{id:uid(),team_id:t.id,sport:sp,name:d.name,kind:d.kind,scoring:d.scoring,notes:d.notes||'',active:true,ord:i}));
+    SPORTS[sp].drills.forEach((d,i)=>put('tm_drills',{id:uid(),team_id:t.id,sport:sp,name:d.name,kind:d.kind,scoring:d.scoring,notes:d.notes||'',active:true,ord:i}));
   }
   closeSheet();toast(ex?'Team saved':'Team added');
   if(ex)render();else openTeam(t.id);
@@ -2200,17 +2215,17 @@ function tRatings(){
   return `<div class="row"><div class="tabs" style="margin:0">${[['season','Whole season'],['30','Last 30 days']].map(([k,l])=>`<button class="${period===k?'on':''}" onclick="V.period='${k}';render()">${l}</button>`).join('')}</div>
       <div class="grow"></div>${can('coach')?`<button class="btn ghost sm" onclick="weightsSheet()">⚙ Weights</button>`:''}</div>
     ${anyData?`<div class="panel scroll" style="padding:6px;margin-top:10px"><table class="box"><tr><th>#</th><th style="text-align:left">Player</th>${hdr('overall')}OVR</th>
-      ${SKILLS.map(s=>hdr(s.k)+s.s+'</th>').join('')}</tr>
+      ${skillList().map(s=>hdr(s.k)+s.s+'</th>').join('')}</tr>
       ${rows.map((x,i)=>`<tr style="cursor:pointer" onclick="go('player',{playerId:'${x.p.id}'})"><td>${val(x)==null?'':i+1}</td>
         <td style="text-align:left"><b>${esc(pname(x.p))}</b>${x.r.low?' <span class="pill gray" title="Fewer than 3 team drills — rating still settling">few drills</span>':''}</td>
         <td style="font-weight:900;${tint(x.r.overall)}">${x.r.overall==null?'–':x.r.overall}</td>
-        ${SKILLS.map(s=>`<td style="${tint(x.r.skills[s.k])}">${x.r.skills[s.k]==null?'–':x.r.skills[s.k]}</td>`).join('')}</tr>`).join('')}
+        ${skillList().map(s=>`<td style="${tint(x.r.skills[s.k])}">${x.r.skills[s.k]==null?'–':x.r.skills[s.k]}</td>`).join('')}</tr>`).join('')}
       </table></div>
       <p class="small muted"><b>50 = team average</b> for each skill; every 15 points is about one standard deviation. Tap a column to sort, a player for their page.
       Recent practices count more (weight halves every ${HALF_LIFE/7} weeks) and small samples are pulled toward the average.
-      OVR mixes the skills by the weights: ${SKILLS.map(s=>s.s+' '+W[s.k]).join(' · ')}.</p>
+      OVR mixes the skills by the weights: ${skillList().map(s=>s.s+' '+W[s.k]).join(' · ')}.</p>
       <details class="panel"><summary style="font-weight:800;cursor:pointer">What each skill measures</summary>
-        ${SKILLS.map(s=>`<div class="small" style="margin-top:8px"><b>${s.s} — ${s.l}:</b> ${esc(s.d)}</div>`).join('')}</details>
+        ${skillList().map(s=>`<div class="small" style="margin-top:8px"><b>${s.s} — ${s.l}:</b> ${esc(s.d)}</div>`).join('')}</details>
       ${drillRecords(since)}`
     :'<div class="empty">No recorded drills yet. Ratings appear after the first practice with drills.</div>'}`;
 }
@@ -2237,13 +2252,13 @@ function drillRecords(since){
 function weightsSheet(){
   const W=teamWeights();
   openSheet(`<h2 style="margin-top:0">What matters most?</h2><p class="small muted">How much each skill counts toward OVR for this team. 0 leaves it out.</p>
-    ${SKILLS.map(s=>`<div class="row" style="margin:8px 0"><div class="grow"><b>${s.l}</b><div class="small muted">${esc(s.d)}</div></div>
+    ${skillList().map(s=>`<div class="row" style="margin:8px 0"><div class="grow"><b>${s.l}</b><div class="small muted">${esc(s.d)}</div></div>
       <input id="w_${s.k}" type="number" min="0" max="50" value="${W[s.k]}" style="width:76px"></div>`).join('')}
     <div class="row" style="margin-top:14px"><button class="btn ghost" onclick="saveWeights(true)">Reset</button><button class="btn ghost grow" onclick="closeSheet()">Cancel</button>
       <button class="btn grow" onclick="saveWeights()">Save</button></div>`);
 }
 function saveWeights(reset){
-  const t=team();const w={};SKILLS.forEach(s=>{w[s.k]=reset?DEFAULT_W[s.k]:Math.max(0,Math.min(50,parseInt($('#w_'+s.k).value)||0));});
+  const t=team();const w={};skillList().forEach(s=>{w[s.k]=reset?defaultW()[s.k]:Math.max(0,Math.min(50,parseInt($('#w_'+s.k).value)||0));});
   if(!reset&&!Object.values(w).some(v=>v>0))return toast('At least one skill needs a weight',true);
   put('tm_teams',Object.assign({},t,{settings:Object.assign({},t.settings||{},{weights:w})}));closeSheet();toast('Weights saved');render();
 }
@@ -2279,7 +2294,7 @@ function vPlayer(){
       <div class="grow"><h1 style="margin:0">${esc(p.name)}</h1><div class="small muted">${esc(p.position||'')}</div></div></div>`;
   if(wait)return head+wait;
   const R=computeRatings()[p.id]||{skills:{}};const hist=playerHistory(p.id);
-  const skillBars=SKILLS.map(s=>{const v=R.skills[s.k];
+  const skillBars=skillList().map(s=>{const v=R.skills[s.k];
     return `<div style="margin:9px 0"><div class="row small"><b class="grow">${s.l}</b><b>${v==null?'–':v}</b></div>
       <div style="position:relative;height:10px;background:var(--panel2);border-radius:5px;margin-top:4px">
         ${v==null?'':`<div style="position:absolute;left:0;top:0;bottom:0;width:${v}%;background:var(--accent);border-radius:5px"></div>`}
