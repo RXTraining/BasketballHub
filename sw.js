@@ -1,19 +1,19 @@
 /* RX.TRAINING service worker — Web Push + app icon badge + offline pages.
    Deploy at the site root so its scope covers the whole app.
 
-   Offline: the two app pages (RX.TRAINING at / and Team Master at /team), their icons and the
+   Offline: the app pages (RX.TRAINING at /, Team Master at /team, Game Master at /game), their icons and the
    libraries they load are kept in a cache. Pages are network-first — a fresh copy whenever the
    network answers within a few seconds, the cached copy when it doesn't (no signal in a gym, or a
    signal too weak to use). Data never goes through here: database calls go straight to Supabase
    and each app keeps its own unsent changes on the device. */
 const OFFLINE_CACHE = 'rx-offline-v1';
-const PAGES = { '/': '/', '/index.html': '/', '/team': '/team', '/team.html': '/team' };
+const PAGES = { '/': '/', '/index.html': '/', '/team': '/team', '/team.html': '/team', '/game': '/game', '/game.html': '/game' };
 const ASSETS = ['/favicon-64.png', '/icon-192.png', '/icon-512.png', '/manifest.json'];
 const LIBS = [/^https:\/\/cdn\.jsdelivr\.net\/npm\/@supabase\/supabase-js/, /^https:\/\/cdnjs\.cloudflare\.com\/ajax\/libs\/xlsx\//];
 
 self.addEventListener('install', e => {
   self.skipWaiting();
-  e.waitUntil(caches.open(OFFLINE_CACHE).then(c => c.addAll(['/team', ...ASSETS]).catch(() => {})));
+  e.waitUntil(caches.open(OFFLINE_CACHE).then(c => c.addAll(['/team', '/game', ...ASSETS]).catch(() => {})));
 });
 self.addEventListener('activate', e => e.waitUntil((async () => {
   for (const k of await caches.keys()) if (k.startsWith('rx-offline-') && k !== OFFLINE_CACHE) await caches.delete(k);

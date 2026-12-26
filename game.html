@@ -1013,6 +1013,8 @@ async function shareScore(){
   try{await navigator.clipboard.writeText(text+' '+url);msg('Score image saved, and the link is copied. Paste it with the image.');}
   catch(e){msg('Score image saved.');}
 }
+/* Shared RX.TRAINING service worker: keeps /game on the phone so it opens with no signal. */
+try{if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});}catch(e){}
 document.addEventListener('keydown',e=>{
   if(!G||$('#play').classList.contains('hidden'))return;
   if(!G.answered&&/^[1-4]$/.test(e.key)){const oi=G.order[+e.key-1];if(oi!==undefined)answer(oi);}
