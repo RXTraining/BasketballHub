@@ -55,6 +55,14 @@ label.f{display:block;font-size:13px;font-weight:700;color:var(--muted);margin:1
 .top .btn{white-space:nowrap}
 .teamhead h1{min-width:0}
 .tabs button.on{background:var(--accent);color:#fff;border-color:transparent}
+/* sport tabs on the Teams screen: one segmented bar, a full-width half per sport */
+.sporttabs{display:flex;gap:0;margin:14px 0 6px;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--panel)}
+.sporttabs button{flex:1;border:0;border-right:1px solid var(--line);background:transparent;padding:12px 8px;font-weight:900;font-size:16px;color:var(--muted);display:flex;align-items:center;justify-content:center;gap:8px}
+.sporttabs button:last-child{border-right:0}
+.sporttabs button.on{background:var(--accent);color:#fff}
+.sporttabs .si{font-size:20px;line-height:1}
+.sporttabs .sn{font-size:12px;font-weight:800;padding:2px 7px;border-radius:999px;background:var(--panel2);color:var(--muted)}
+.sporttabs button.on .sn{background:rgba(255,255,255,.25);color:#fff}
 /* jersey chips */
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .chip{min-width:64px;padding:8px 10px;border-radius:12px;border:2px solid var(--line);background:#fff;text-align:center;cursor:pointer;line-height:1.1}
@@ -2210,13 +2218,31 @@ function vLogin(){
     <p class="small muted"><a href="/">← Back to RX.TRAINING</a></p>`;
 }
 
+/* Sport tabs on the Teams screen: each sport's teams on their own tab (?sport=soccer deep-links;
+   the last tab is remembered on this device). Tabs = the sports anyone can pick + any sport that has a team. */
+function sportTabs(){
+  const have=new Set(S.teams.map(t=>sportKey(t.sport)));
+  return Object.keys(SPORTS).filter(k=>SPORTS[k].status==='live'||PREVIEW||have.has(k));
+}
+function curSportTab(){
+  const tabs=sportTabs();const ok=k=>k&&tabs.includes(k);
+  if(ok(V.sport))return V.sport;
+  const q=(location.search.match(/[?&]sport=([^&]+)/)||[])[1];let k=q?sportKey(decodeURIComponent(q)):null;
+  if(!ok(k)){try{k=localStorage.getItem('tm_sport');}catch(e){k=null;}}
+  if(!ok(k))k=tabs.find(x=>S.teams.some(t=>sportKey(t.sport)===x))||tabs[0]||'basketball';
+  return V.sport=k;
+}
+function setSportTab(k){V.sport=k;V.league=null;try{localStorage.setItem('tm_sport',k);}catch(e){}render();}
 function vTeams(){
-  // League → school / club → team. A filter appears once there is more than one league.
-  const leagues=[...new Set(S.orgs.map(o=>o.league||''))].sort((a,b)=>(a===''?1:0)-(b===''?1:0)||a.localeCompare(b));
-  const lf=V.league==null?'*':V.league;
+  const sp=curSportTab(),SPx=SPORTS[sp],tabs=sportTabs();
+  const sTeams=S.teams.filter(t=>sportKey(t.sport)===sp);
+  const nOf=k=>S.teams.filter(t=>sportKey(t.sport)===k).length;
+  // League → school / club → team, within the sport tab. A filter appears once there is more than one league.
+  const leagues=[...new Set(S.orgs.filter(o=>sTeams.some(t=>t.org_id===o.id)).map(o=>o.league||''))].sort((a,b)=>(a===''?1:0)-(b===''?1:0)||a.localeCompare(b));
+  const lf=V.league==null||!leagues.includes(V.league)?'*':V.league;
   const shown=lf==='*'?leagues:leagues.filter(l=>l===lf);
   const block=l=>{
-    const orgs=S.orgs.filter(o=>(o.league||'')===l).map(o=>({o,teams:S.teams.filter(t=>t.org_id===o.id)})).filter(x=>x.teams.length);
+    const orgs=S.orgs.filter(o=>(o.league||'')===l).map(o=>({o,teams:sTeams.filter(t=>t.org_id===o.id)})).filter(x=>x.teams.length);
     if(!orgs.length)return '';
     return `${leagues.length>1||l?`<div class="small" style="margin-top:18px;font-weight:900;letter-spacing:.5px;color:var(--accent);text-transform:uppercase">${esc(l||'No league')}</div>`:''}
       ${orgs.map(x=>`<h2 style="margin-top:8px">${esc(x.o.name)}</h2><div class="list">${x.teams.map(t=>`<div class="item" onclick="openTeam('${t.id}')">
@@ -2228,15 +2254,18 @@ function vTeams(){
   return `<h1>Teams</h1><p class="muted small">${MODE==='owner'?'Every league, school and team you run.':'Teams you have been invited to'+(ME?' · signed in as '+esc(ME.email):'')+'.'}</p>
     <div class="item" style="margin:8px 0;background:var(--panel2);border-radius:12px;cursor:pointer" onclick="openGuide()"><div style="font-size:22px">📘</div>
       <div class="grow"><b>Your guide as ${/^[AEIOU]/.test(hr.label)?'an':'a'} ${esc(hr.label)}</b><div class="small muted">Where to start and every step, only the parts your role can use</div></div><span class="small" style="font-weight:800">Open</span></div>
+    ${tabs.length>1?`<div class="sporttabs">${tabs.map(k=>`<button class="${k===sp?'on':''}" onclick="setSportTab('${k}')"><span class="si">${SPORTS[k].icon}</span>${esc(SPORTS[k].label)}<span class="sn">${nOf(k)}</span></button>`).join('')}</div>`:''}
     ${leagues.length>1?`<div class="tabs">${[['*','All']].concat(leagues.map(l=>[l,l||'No league'])).map(([k,l])=>`<button class="${lf===k?'on':''}" onclick="V.league=${JSON.stringify(k).replace(/"/g,'&quot;')};render()">${esc(l)}</button>`).join('')}</div>`:''}
-    ${html||(MODE==='owner'?`<div class="empty">No teams yet.<br>Add the first one — for example <b>Lexington High School · Boys Varsity</b>.</div>`
+    ${html||(S.teams.length?`<div class="empty">No ${esc(SPx.label.toLowerCase())} teams yet.${MODE==='owner'?'<br>Tap <b>+ New '+esc(SPx.label)+' team</b> to add one.':''}</div>`
+      :MODE==='owner'?`<div class="empty">No teams yet.<br>Add the first one — for example <b>Lexington High School · Boys Varsity</b>.</div>`
       :`<div class="empty">You are not on a team yet.<br>Ask your coach for an invite code.</div>`)}
-    ${MODE==='owner'?`<button class="btn wide" style="margin-top:14px" onclick="teamForm()">+ New team</button>`
+    ${MODE==='owner'?`<button class="btn wide" style="margin-top:14px" onclick="teamForm(null,'${sp}')">+ New ${SPx.icon} ${esc(SPx.label)} team</button>`
       :`<button class="btn ghost wide" style="margin-top:14px" onclick="joinSheet()">+ Join another team with a code</button>`}
     <p class="small muted" style="margin-top:18px"><a href="/">← Back to RX.TRAINING</a></p>`;
 }
-function teamForm(id){
+function teamForm(id,spDefault){
   const t=id?S.teams.find(x=>x.id===id):null;const o=t?S.orgs.find(x=>x.id===t.org_id):null;
+  const spSel=t?sportKey(t.sport):(spDefault||'');
   openSheet(`<h2 style="margin-top:0">${t?'Edit team':'New team'}</h2>
     <label class="f">School / club</label>
     <input id="fOrg" list="orgList" value="${esc(o?o.name:'')}" placeholder="Lexington High School">
@@ -2245,7 +2274,7 @@ function teamForm(id){
     <label class="f">Team name</label><input id="fName" value="${esc(t?t.name:'')}" placeholder="Boys Varsity">
     <div class="row"><div class="grow"><label class="f">Level</label><input id="fLevel" value="${esc(t?t.level:'')}" placeholder="Varsity"></div>
       <div class="grow"><label class="f">Season</label><input id="fSeason" value="${esc(t?t.season:'')}" placeholder="2026-27"></div></div>
-    <label class="f">Sport</label><select id="fSport">${pickableSports(t?sportKey(t.sport):'').map(([k,s])=>`<option value="${k}" ${t&&sportKey(t.sport)===k?'selected':''}>${s.icon} ${s.label}${s.status==='live'?'':' (coming soon)'}</option>`).join('')}</select>
+    <label class="f">Sport</label><select id="fSport">${pickableSports(spSel).map(([k,s])=>`<option value="${k}" ${spSel===k?'selected':''}>${s.icon} ${s.label}${s.status==='live'?'':' (coming soon)'}</option>`).join('')}</select>
     <div class="row" style="margin-top:16px"><button class="btn ghost grow" onclick="closeSheet()">Cancel</button>
       <button class="btn grow" onclick="saveTeam('${id||''}')">Save</button></div>`);
 }
@@ -2273,8 +2302,9 @@ function vTeam(){
   if(MODE==='owner')tabs.push(['people','👥 People']);
   const okTab=tabs.some(x=>x[0]===tab)?tab:'practices';
   const body={practices:tPractices,ratings:tRatings,roster:tRoster,drills:tDrills,camera:tCamera,people:tPeople}[okTab]();
-  return `<div class="small muted"><a href="#" onclick="go('teams');return false">Teams</a> › ${esc(o?o.name:'')}</div>
-    <div class="row teamhead"><h1 class="grow">${esc(t.name)}</h1><span class="pill ${MODE==='owner'?'':'blue'}">${ROLE_LABEL[roleOf()]||''}</span>
+  const tsp=sportKey(t.sport),TS=SPORTS[tsp];
+  return `<div class="small muted"><a href="#" onclick="go('teams',{sport:'${tsp}'});return false">Teams</a> › <a href="#" onclick="setSportTab('${tsp}');go('teams',{sport:'${tsp}'});return false">${TS.icon} ${esc(TS.label)}</a> › ${esc(o?o.name:'')}</div>
+    <div class="row teamhead"><h1 class="grow"><span title="${esc(TS.label)}">${TS.icon}</span> ${esc(t.name)}</h1><span class="pill ${MODE==='owner'?'':'blue'}">${ROLE_LABEL[roleOf()]||''}</span>
       ${MODE==='owner'?`<button class="btn ghost sm" onclick="teamForm('${t.id}')">Edit</button>`:''}</div>
     <div class="small muted">${esc([o&&o.league,t.level,t.season].filter(Boolean).join(' · '))}</div>
     <div class="tabs">${tabs.map(([k,l])=>`<button class="${okTab===k?'on':''}" onclick="${k==='ratings'?'H.key=null;':''}go('team',{tab:'${k}'})">${l}</button>`).join('')}</div>
