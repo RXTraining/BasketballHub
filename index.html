@@ -6975,8 +6975,11 @@ $('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal();}
    does, and several entries below exist because a bug was found in production. When you ship a
    change, add an entry here rather than relying on memory.
    ============================================================================ */
-const BUILD='2026-12-26 18:30 UTC';
+const BUILD='2026-12-26 21:00 UTC';
 const CHANGELOG=[
+ {v:'6.58', d:'2026-12-26', t:'Media: deleting files needs the owner sign-in', items:[
+   '<b>Deleting a stored photo or video, and republishing the link preview card, now need the owner to be signed in.</b> The media service checks the owner session with the database before it removes or replaces anything. Coaches and clients can still attach and send photos as before. Removing an attachment before sending now leaves the unused file in storage.'
+ ]},
  {v:'6.57', d:'2026-12-26', t:'Team Master: soft-removed drill runs', items:[
    '<b>A drill run can now be removed softly</b>, like a deleted practice: its row, squads and entries stay in the database, but it is hidden from the practice, the summary, the box score, Drills W-L and the ratings. Used to tidy up a practice: drill runs the coach cancelled, and the empty copies left after the same drill’s runs were merged into one drill with a game-by-game record.'
  ]},
@@ -10290,7 +10293,9 @@ function renderMediaPrev(){
     <button class="iconbtn" style="position:absolute;top:-8px;right:-8px;padding:2px 7px" onclick="rmMedia(${i})">✕</button></div>`).join(''):(busy?'':'<span class="clienttag">No attachments yet.</span>'));
 }
 function rmMedia(i){const m=editMedia[i];
-  if(m&&m.key&&useR2()){fetch(R2_ENDPOINT+'?key='+encodeURIComponent(m.key)+'&token='+encodeURIComponent(R2_TOKEN),{method:'DELETE'}).catch(()=>{});}
+  /* Deleting a stored file needs the owner's sign-in (functions/api/media.js). For a coach or
+     client removing an attachment before sending, the file just stays unreferenced on R2. */
+  if(m&&m.key&&useR2()&&OWNER_TOK){fetch(R2_ENDPOINT+'?key='+encodeURIComponent(m.key)+'&token='+encodeURIComponent(R2_TOKEN),{method:'DELETE',headers:{'x-rx-owner':OWNER_TOK}}).catch(()=>{});}
   else if(m&&m.path&&supa&&SUPA_OK){supa.storage.from(MEDIA_BUCKET).remove([m.path]).catch(()=>{});}
   editMedia.splice(i,1);renderMediaPrev();}
 function viewMedia(sid,i){const s=DB.sessions.find(x=>x.id===sid);const m=s&&s.media&&s.media[i];if(!m)return;
@@ -14146,7 +14151,7 @@ async function publishOgCard(){
   flash('Publishing the link preview card…');
   try{
     const r=await fetch(R2_ENDPOINT,{method:'POST',headers:{'content-type':'image/png',
-      'x-upload-token':R2_TOKEN,'x-file-name':'og-card.png','x-fixed-key':'brand/og-card.png'},body:blob});
+      'x-upload-token':R2_TOKEN,'x-rx-owner':OWNER_TOK||'','x-file-name':'og-card.png','x-fixed-key':'brand/og-card.png'},body:blob});
     const j=await r.json().catch(()=>({}));
     if(!r.ok)throw new Error(j.error||('HTTP '+r.status));
     /* Deliberately localStorage, not a settings column: this is a reminder to the person who
