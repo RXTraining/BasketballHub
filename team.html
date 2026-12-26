@@ -528,10 +528,108 @@ const SPORTS={
       {k:'winning',   s:'WIN',l:'Winning',     d:'Team-drill win rating (Elo): beating stronger squads counts more'},
       {k:'effort',    s:'CR', l:'Coach rating',d:'1–5 ratings from rated drills'}],
     weights:{shooting:20,scoring:15,rebounding:15,playmaking:15,defense:15,winning:15,effort:5},
-    game:{defaults:{periods:4,periodMin:8,foulOut:5,bonusAt:5},           // NFHS-style high school defaults
-      periodOptions:[[4,'4 quarters'],[2,'2 halves']]}
+    // skill formulas: L = players with weighted event counts (p.w), returns {skill:{pid:1..99|null}}
+    rate(L,{sum,per,shrinkRate,scaleWithin,merge}){
+      const efgP=(sum('fgm')+.5*sum('tpm'))/(sum('fga')||1)||.45, mkP=(sum('ftm')+sum('dm'))/((sum('fta')+sum('da'))||1)||.6;
+      const rP=sum('rsum')/(sum('rn')||1)||.6, dP=sum('dsum')/(sum('dn')||1)||.6;
+      const raw={scoring:{},rebounding:{},playmaking:{},winning:{},effort:{}};const comp={efg:{},mk:{},cnt:{},defApp:{},defR:{}};
+      L.forEach(p=>{const x=p.w,id=p.pid;
+        comp.efg[id]=x.fga>0?shrinkRate(x.fgm+.5*x.tpm,x.fga,efgP,8):null;
+        comp.mk[id]=(x.fta+x.da)>0?shrinkRate(x.ftm+x.dm,x.fta+x.da,mkP,10):null;
+        comp.cnt[id]=x.cn>0?shrinkRate(x.csum,x.cn,1,1.5):null;
+        raw.scoring[id]=p.apps>0?shrinkRate(x.pts,p.apps,per('pts'),2):null;
+        raw.rebounding[id]=p.apps>0?shrinkRate(1.2*x.oreb+x.dreb,p.apps,1.2*per('oreb')+per('dreb'),2):null;
+        raw.playmaking[id]=p.apps>0?shrinkRate(x.ast-.7*x.tov,p.apps,per('ast')-.7*per('tov'),2):null;
+        comp.defApp[id]=p.apps>0?shrinkRate(x.stl+x.blk+.5*x.defl+1.5*x.charge,p.apps,per('stl')+per('blk')+.5*per('defl')+1.5*per('charge'),2):null;
+        comp.defR[id]=x.dn>0?shrinkRate(x.dsum,x.dn,dP,1.5):null;
+        raw.winning[id]=p.eloN>0?p.elo:null;
+        raw.effort[id]=x.rn>0?shrinkRate(x.rsum,x.rn,rP,1.5):null;
+      });
+      const scaled={};
+      scaled.shooting=scaleWithin(merge([comp.efg,comp.mk,comp.cnt]));
+      scaled.defense=scaleWithin(merge([comp.defApp,comp.defR]));
+      ['scoring','rebounding','playmaking','winning','effort'].forEach(k=>scaled[k]=scaleWithin(raw[k]));
+      return scaled;
+    },
+    pts:{h:'PTS',word:'points'},                 // what a scoring play is called in tables and charts
+    game:{defaults:{periods:4,periodMin:8,foulOut:5,bonusAt:5,onField:5},   // NFHS-style high school defaults
+      periodOptions:[[4,'4 quarters'],[2,'2 halves']], onFieldOptions:null,
+      fouls:true, teamPts:[1,2,3], shot:/^(fg2|fg3|ft)_/, streaks:true, runAlert:8, bigLead:20,
+      start:'Tip off', startNoun:'tip-off', field:'floor', ot:'OT', lineup:'five',
+      bestHint:"Best five uses the players' ratings from practice, with at least one guard and a big."},
+    defTypes:['stl','blk','dreb','defl','charge'], oopsTypes:['tov','foul'],
+    camDemo:['fg2_make','fg3_miss','dreb','ast','stl','fg2_miss']
+  },
+  soccer:{
+    label:'Soccer', icon:'⚽', status:'soon', positions:['GK','DEF','MID','FWD'],
+    actions:[
+      {k:'goal',l:'Goal ⚽',pts:1,c:'good'},{k:'shot_on',l:'Shot on target'},{k:'shot_off',l:'Shot off target',c:'miss'},
+      {k:'ast',l:'Assist'},{k:'key_pass',l:'Key pass'},{k:'tackle',l:'Tackle won'},
+      {k:'intc',l:'Interception'},{k:'block',l:'Block'},{k:'clear',l:'Clearance'},
+      {k:'save',l:'Save (GK)'},{k:'tov',l:'Lost ball',c:'bad'},{k:'foul',l:'Foul',c:'bad'}],
+    drills:[
+      {name:'Scrimmage',kind:'team',scoring:{type:'points'}},
+      {name:'Small-sided 4v4 to 3',kind:'team',scoring:{type:'points',target:3}},
+      {name:'Rondo — keep-away',kind:'team',scoring:{type:'points',target:5},notes:'+1 for every 10 passes in a row'},
+      {name:'Finishing (10 shots)',kind:'individual',scoring:{type:'makes',attempts:10}},
+      {name:'Penalties (5)',kind:'individual',scoring:{type:'makes',attempts:5}},
+      {name:'Passing gates (10)',kind:'individual',scoring:{type:'makes',attempts:10}},
+      {name:'Juggling',kind:'individual',scoring:{type:'count'}},
+      {name:'Defending 1v1 — effort',kind:'individual',scoring:{type:'rating',max:5}}],
+    skills:[
+      {k:'shooting',  s:'FIN',l:'Finishing',   d:'Goals and shots on target out of all shots, plus finishing, penalty and passing drills and touch counts'},
+      {k:'scoring',   s:'SCR',l:'Scoring',     d:'Goals per team-drill appearance'},
+      {k:'playmaking',s:'PLY',l:'Playmaking',  d:'Assists and key passes, minus balls lost, per appearance'},
+      {k:'defense',   s:'DEF',l:'Defense',     d:'Tackles won, interceptions, blocks and clearances per appearance, plus defending drill ratings'},
+      {k:'keeping',   s:'GK', l:'Goalkeeping', d:'Saves per appearance — rated for goalkeepers (position GK) only'},
+      {k:'winning',   s:'WIN',l:'Winning',     d:'Team-drill win rating (Elo): beating stronger squads counts more'},
+      {k:'effort',    s:'CR', l:'Coach rating',d:'1–5 ratings from rated drills'}],
+    weights:{shooting:15,scoring:15,playmaking:20,defense:20,keeping:10,winning:15,effort:5},
+    rate(L,{sum,per,shrinkRate,scaleWithin,merge}){
+      const n=(x,k)=>x[k]||0, shots=x=>n(x,'goal')+n(x,'shot_on')+n(x,'shot_off');
+      const allShots=sum('goal')+sum('shot_on')+sum('shot_off');
+      const convP=(sum('goal')+.3*sum('shot_on'))/(allShots||1)||.25, mkP=sum('dm')/(sum('da')||1)||.6;
+      const rP=sum('rsum')/(sum('rn')||1)||.6, dP=sum('dsum')/(sum('dn')||1)||.6;
+      const isGK=id=>{const p=player(id);return !!p&&p.position==='GK';};
+      const gk=L.filter(p=>isGK(p.pid)),gkApps=gk.reduce((a,p)=>a+p.apps,0),saveP=gkApps?gk.reduce((a,p)=>a+n(p.w,'save'),0)/gkApps:0;
+      const raw={scoring:{},playmaking:{},keeping:{},winning:{},effort:{}};const comp={conv:{},mk:{},cnt:{},defApp:{},defR:{}};
+      L.forEach(p=>{const x=p.w,id=p.pid;
+        comp.conv[id]=shots(x)>0?shrinkRate(n(x,'goal')+.3*n(x,'shot_on'),shots(x),convP,6):null;
+        comp.mk[id]=x.da>0?shrinkRate(x.dm,x.da,mkP,10):null;
+        comp.cnt[id]=x.cn>0?shrinkRate(x.csum,x.cn,1,1.5):null;
+        raw.scoring[id]=p.apps>0?shrinkRate(n(x,'goal'),p.apps,per('goal'),2):null;
+        raw.playmaking[id]=p.apps>0?shrinkRate(n(x,'ast')+.5*n(x,'key_pass')-.5*n(x,'tov'),p.apps,per('ast')+.5*per('key_pass')-.5*per('tov'),2):null;
+        comp.defApp[id]=p.apps>0?shrinkRate(n(x,'tackle')+n(x,'intc')+.7*n(x,'block')+.5*n(x,'clear'),p.apps,
+          per('tackle')+per('intc')+.7*per('block')+.5*per('clear'),2):null;
+        comp.defR[id]=x.dn>0?shrinkRate(x.dsum,x.dn,dP,1.5):null;
+        raw.keeping[id]=isGK(id)&&p.apps>0?shrinkRate(n(x,'save'),p.apps,saveP,2):null;
+        raw.winning[id]=p.eloN>0?p.elo:null;
+        raw.effort[id]=x.rn>0?shrinkRate(x.rsum,x.rn,rP,1.5):null;
+      });
+      const scaled={};
+      scaled.shooting=scaleWithin(merge([comp.conv,comp.mk,comp.cnt]));
+      scaled.defense=scaleWithin(merge([comp.defApp,comp.defR]));
+      ['scoring','playmaking','keeping','winning','effort'].forEach(k=>scaled[k]=scaleWithin(raw[k]));
+      return scaled;
+    },
+    pts:{h:'G',word:'goals'},
+    // box-score columns (n = this player's count of each entry type)
+    cols:[{h:'G',v:n=>n.goal||0,b:1},{h:'SH',v:n=>(n.goal||0)+(n.shot_on||0)+(n.shot_off||0)},{h:'SOT',v:n=>(n.goal||0)+(n.shot_on||0)},
+      {h:'A',v:n=>n.ast||0},{h:'KP',v:n=>n.key_pass||0},{h:'TKL',v:n=>n.tackle||0},{h:'INT',v:n=>n.intc||0},
+      {h:'BLK',v:n=>n.block||0},{h:'CLR',v:n=>n.clear||0},{h:'SV',v:n=>n.save||0},{h:'LB',v:n=>n.tov||0},{h:'F',v:n=>n.foul||0}],
+    game:{defaults:{periods:2,periodMin:40,foulOut:99,bonusAt:99,onField:11},
+      periodOptions:[[2,'2 halves'],[4,'4 quarters']], onFieldOptions:[11,9,7,5],
+      fouls:false, teamPts:[1], shot:/^(goal|shot_on|shot_off)$/, streaks:false, runAlert:2, bigLead:4,
+      start:'Kick off', startNoun:'kick-off', field:'field', ot:'ET', lineup:'lineup',
+      bestHint:"Best lineup uses the players' ratings from practice: one goalkeeper, then defenders, midfielders and a forward."},
+    defTypes:['tackle','intc','block','clear','save'], oopsTypes:['tov','foul'],
+    camDemo:null
   }
 };
+/* Box-score columns: a sport with `cols` uses them; basketball keeps its own hand-made tables. */
+const counts=evs=>{const n={};evs.forEach(e=>{n[e.type]=(n[e.type]||0)+1;});return n;};
+const colHeads=()=>sport().cols.map(c=>`<th>${c.h}</th>`).join('');
+const colCells=n=>sport().cols.map(c=>{const v=c.v(n);return `<td>${c.b?'<b>'+v+'</b>':v}</td>`;}).join('');
 const SPORT_ALIAS={'':'basketball',bball:'basketball',hoops:'basketball',football:'soccer',futbol:'soccer',
   running:'track',xc:'track','cross country':'track',conditioning:'track',sprints:'track','track & field':'track'};
 const sportKey=k=>{k=String(k||'').trim().toLowerCase();return SPORTS[k]?k:(SPORT_ALIAS[k]&&SPORTS[SPORT_ALIAS[k]]?SPORT_ALIAS[k]:'basketball');};
@@ -891,9 +989,9 @@ function indTally(segId,pid){
   return {makes,att:makes+misses,count,rating};
 }
 function boxScore(){                 // per player, whole session
-  const rows={};const get=pid=>rows[pid]||(rows[pid]={pid,pts:0,fgm:0,fga:0,tpm:0,tpa:0,ftm:0,fta:0,oreb:0,dreb:0,ast:0,stl:0,blk:0,defl:0,tov:0,foul:0,charge:0,dw:0,dp:0});
+  const rows={};const get=pid=>rows[pid]||(rows[pid]={pid,pts:0,fgm:0,fga:0,tpm:0,tpa:0,ftm:0,fta:0,oreb:0,dreb:0,ast:0,stl:0,blk:0,defl:0,tov:0,foul:0,charge:0,dw:0,dp:0,n:{}});
   liveEv(S.events).forEach(e=>{
-    if(!e.player_id)return;const r=get(e.player_id);r.pts+=evPts(e);
+    if(!e.player_id)return;const r=get(e.player_id);r.pts+=evPts(e);r.n[e.type]=(r.n[e.type]||0)+1;
     switch(e.type){
       case 'fg2_make':r.fgm++;r.fga++;break; case 'fg2_miss':r.fga++;break;
       case 'fg3_make':r.fgm++;r.fga++;r.tpm++;r.tpa++;break; case 'fg3_miss':r.fga++;r.tpa++;break;
@@ -1006,39 +1104,22 @@ function computeRatings(opt){
         case 'drill_make':x.dm+=w;x.da+=w;break; case 'drill_miss':x.da+=w;break;
         case 'rating':{const v=Number(e.value)/((d.scoring&&d.scoring.max)||5);x.rsum+=v*w;x.rn+=w;
           if(/defen|slide|shell|stop/i.test(d.name||'')){x.dsum+=v*w;x.dn+=w;}break;}
-        default:if(x[e.type]!==undefined)x[e.type]+=w;
+        default:x[e.type]=(x[e.type]||0)+w;      // any other entry type is counted (each sport reads its own)
       }
     });
   });
   const L=Object.values(P);
   // team priors for shrinkage
-  const sum=k=>L.reduce((a,p)=>a+p.w[k],0),appsT=L.reduce((a,p)=>a+p.apps,0);
-  const efgP=(sum('fgm')+.5*sum('tpm'))/(sum('fga')||1)||.45, mkP=(sum('ftm')+sum('dm'))/((sum('fta')+sum('da'))||1)||.6;
-  const per=k=>appsT?sum(k)/appsT:0, rP=sum('rsum')/(sum('rn')||1)||.6, dP=sum('dsum')/(sum('dn')||1)||.6;
+  const sum=k=>L.reduce((a,p)=>a+(p.w[k]||0),0),appsT=L.reduce((a,p)=>a+p.apps,0);
+  const per=k=>appsT?sum(k)/appsT:0;
   const shrinkRate=(v,n,prior,m)=>(v+prior*m)/(n+m);
-  const raw={};skillList().forEach(s=>raw[s.k]={});const comp={efg:{},mk:{},cnt:{},defApp:{},defR:{}};
-  L.forEach(p=>{const x=p.w,id=p.pid;
-    comp.efg[id]=x.fga>0?shrinkRate(x.fgm+.5*x.tpm,x.fga,efgP,8):null;
-    comp.mk[id]=(x.fta+x.da)>0?shrinkRate(x.ftm+x.dm,x.fta+x.da,mkP,10):null;
-    comp.cnt[id]=x.cn>0?shrinkRate(x.csum,x.cn,1,1.5):null;
-    raw.scoring[id]=p.apps>0?shrinkRate(x.pts,p.apps,per('pts'),2):null;
-    raw.rebounding[id]=p.apps>0?shrinkRate(1.2*x.oreb+x.dreb,p.apps,1.2*per('oreb')+per('dreb'),2):null;
-    raw.playmaking[id]=p.apps>0?shrinkRate(x.ast-.7*x.tov,p.apps,per('ast')-.7*per('tov'),2):null;
-    comp.defApp[id]=p.apps>0?shrinkRate(x.stl+x.blk+.5*x.defl+1.5*x.charge,p.apps,per('stl')+per('blk')+.5*per('defl')+1.5*per('charge'),2):null;
-    comp.defR[id]=x.dn>0?shrinkRate(x.dsum,x.dn,dP,1.5):null;
-    raw.winning[id]=p.eloN>0?p.elo:null;
-    raw.effort[id]=x.rn>0?shrinkRate(x.rsum,x.rn,rP,1.5):null;
-  });
   // multi-part skills: scale each part, then average the parts a player has
   const merge=parts=>{const sc=parts.map(scaleWithin);const out={};
     L.forEach(p=>{const v=sc.map(s=>s[p.pid]).filter(x=>x!=null);out[p.pid]=v.length?avg(v):null;});return out;};
-  const scaled={};
-  scaled.shooting=scaleWithin(merge([comp.efg,comp.mk,comp.cnt]));
-  scaled.defense=scaleWithin(merge([comp.defApp,comp.defR]));
-  ['scoring','rebounding','playmaking','winning','effort'].forEach(k=>scaled[k]=scaleWithin(raw[k]));
+  const scaled=sport().rate(L,{sum,per,shrinkRate,scaleWithin,merge});   // each sport's own skill formulas
   const W=teamWeights();const out={};
   L.forEach(p=>{
-    const sk={};skillList().forEach(s=>sk[s.k]=scaled[s.k][p.pid]);
+    const sk={};skillList().forEach(s=>sk[s.k]=(scaled[s.k]||{})[p.pid]);
     let num=0,den=0;skillList().forEach(s=>{if(sk[s.k]!=null&&W[s.k]>0){num+=W[s.k]*sk[s.k];den+=W[s.k];}});
     out[p.pid]={pid:p.pid,skills:sk,overall:den?Math.round(num/den):null,elo:Math.round(p.elo),apps:p.appsN,low:p.appsN<3,w:p.w};
   });
@@ -1060,7 +1141,7 @@ function playerHistory(pid){
       const mine=sc[(g.squads||[]).indexOf(q)],top=Math.max(...sc);
       if(top>0){if(mine===top&&sc.filter(v=>v===top).length===1)w++;else if(mine<top)l++;}});
     const c=t=>ev.filter(e=>e.type===t).length;
-    rows.push({s,pts:ev.reduce((a,e)=>a+evPts(e),0),fgm:c('fg2_make')+c('fg3_make'),fga:c('fg2_make')+c('fg3_make')+c('fg2_miss')+c('fg3_miss'),
+    rows.push({s,n:counts(ev),pts:ev.reduce((a,e)=>a+evPts(e),0),fgm:c('fg2_make')+c('fg3_make'),fga:c('fg2_make')+c('fg3_make')+c('fg2_miss')+c('fg3_miss'),
       reb:c('oreb')+c('dreb'),ast:c('ast'),stl:c('stl'),blk:c('blk'),tov:c('tov'),w,l});
   });
   // Elo after each practice: recompute with the history cut at that date
@@ -1125,13 +1206,13 @@ function balanceSquads(sq,ids,ovr){
    Time counts only while the game clock is running.
    ============================================================================================= */
 const gameDefaults=()=>sport().game.defaults;     // per sport (basketball: NFHS-style high school)
-const PERIOD_NAME=(i,n)=>n===2?(i===0?'1st half':'2nd half'):(i<n?'Q'+(i+1):'OT'+(i-n+1));
+const PERIOD_NAME=(i,n)=>n===2?(i===0?'1st half':'2nd half'):(i<n?'Q'+(i+1):sport().game.ot+(i-n+1));
 const gameMeta=s=>Object.assign({},gameDefaults(),(s&&s.meta)||{});
 const isGame=s=>s&&s.kind==='game';
 function fmtClock(ms){ms=Math.max(0,Math.round(ms/1000));return Math.floor(ms/60)+':'+String(ms%60).padStart(2,'0');}
 /* Replay a game up to `now`. */
 function gameState(now){
-  const s=sess();now=now||Date.now();
+  const s=sess();now=now||Date.now();const N=gameMeta(s).onField,shotRe=sport().game.shot;
   const segs=S.segments.filter(g=>g.session_id===s.id).sort((a,b)=>(a.ord||0)-(b.ord||0));
   const evs=liveEv(S.events.filter(e=>e.session_id===s.id)).slice().sort((a,b)=>a.ts<b.ts?-1:a.ts>b.ts?1:0);
   const st={segs,floor:new Set(),onSince:{},min:{},stint:{},pm:{},fouls:{},shots:{},lineups:{},
@@ -1141,7 +1222,7 @@ function gameState(now){
   const advance=t=>{
     if(st.running&&lastT!=null&&t>lastT){const dt=t-lastT;
       st.floor.forEach(pid=>{st.min[pid]=(st.min[pid]||0)+dt;st.stint[pid]=(st.stint[pid]||0)+dt;});
-      if(st.floor.size===5){const k=key();const L=(st.lineups[k]=st.lineups[k]||{ms:0,pf:0,pa:0});L.ms+=dt;}
+      if(st.floor.size===N){const k=key();const L=(st.lineups[k]=st.lineups[k]||{ms:0,pf:0,pa:0});L.ms+=dt;}
       if(st.segNow)st.periodMs[st.segNow]=(st.periodMs[st.segNow]||0)+dt;}
     lastT=t;};
   evs.forEach(e=>{
@@ -1154,13 +1235,13 @@ function gameState(now){
       case 'clock_stop':st.running=false;break;
       case 'foul':st.fouls[e.player_id]=(st.fouls[e.player_id]||0)+1;st.teamFouls[e.segment_id]=(st.teamFouls[e.segment_id]||0)+1;break;
     }
-    if(/^(fg2|fg3|ft)_/.test(e.type)&&e.player_id){(st.shots[e.player_id]=st.shots[e.player_id]||[]).push(/_make$/.test(e.type));}
+    if(shotRe.test(e.type)&&e.player_id){(st.shots[e.player_id]=st.shots[e.player_id]||[]).push(evPts(e)>0);}
     if(e.player_id){const b=(st.box[e.player_id]=st.box[e.player_id]||{});b[e.type]=(b[e.type]||0)+1;}
     const p=evPts(e);
     if(p){const side=e.squad==='opp'?'opp':'us';st.score[side]+=p;
       const bp=(st.byPeriod[e.segment_id]=st.byPeriod[e.segment_id]||{us:0,opp:0});bp[side]+=p;
       const sign=side==='us'?1:-1;st.floor.forEach(pid=>{st.pm[pid]=(st.pm[pid]||0)+sign*p;});
-      if(st.floor.size===5){const L=(st.lineups[key()]=st.lineups[key()]||{ms:0,pf:0,pa:0});if(side==='us')L.pf+=p;else L.pa+=p;}
+      if(st.floor.size===N){const L=(st.lineups[key()]=st.lineups[key()]||{ms:0,pf:0,pa:0});if(side==='us')L.pf+=p;else L.pa+=p;}
       st.lastScores.push({side,p,t});
       if(e.player_id){const b=st.box[e.player_id];b.pts=(b.pts||0)+p;}}
   });
@@ -1183,6 +1264,18 @@ function bestFive(ids){
   rec(0);
   return best?best.ids:ids.slice().sort((a,b)=>ovrOf(b)-ovrOf(a)).slice(0,5);
 }
+/* Soccer (and any n-a-side sport with a GK): the best goalkeeper, then the best players at each
+   position up to a minimum shape (about a third defenders, a quarter midfielders, one forward),
+   then the highest-rated of everyone left. Simple and explainable rather than exhaustive. */
+function bestFieldLineup(ids,n){
+  const by=ids.slice().sort((a,b)=>ovrOf(b)-ovrOf(a));if(by.length<=n)return by;
+  const pick=[];const take=(pos,k)=>by.filter(id=>posOf(id)===pos&&!pick.includes(id)).slice(0,k).forEach(id=>pick.push(id));
+  take('GK',1);take('DEF',Math.floor((n-1)*.36));take('MID',Math.floor((n-1)*.27));take('FWD',1);
+  by.filter(id=>!pick.includes(id)&&posOf(id)!=='GK').forEach(id=>{if(pick.length<n)pick.push(id);});
+  by.filter(id=>!pick.includes(id)).forEach(id=>{if(pick.length<n)pick.push(id);});
+  return pick.slice(0,n);
+}
+const bestLineup=(ids,n)=>sport().positions.includes('GK')?bestFieldLineup(ids,n):bestFive(ids);
 /* Who should come in for `out`: same position first, then rating, rest and foul count. */
 function bestReplacement(out,st,bench){
   const m=gameMeta(sess());
@@ -1193,62 +1286,65 @@ function bestReplacement(out,st,bench){
 }
 /* Suggestions — simple, explainable rules; each says why and, where it is a substitution, who. */
 function gameSuggestions(st){
-  const s=sess(),m=gameMeta(s);const out=[];
+  const s=sess(),m=gameMeta(s),G=sport().game;const out=[];
   const dressed=(s.attendance||[]);const bench=dressed.filter(pid=>!st.floor.has(pid));
   const pIdx=st.segs.length-1, n=m.periods, half=n===2?pIdx:(pIdx<n/2?0:1);
   const used=new Set();
   const sub=(level,o,why)=>{if(used.has(o))return;const i=bestReplacement(o,st,bench.filter(x=>!used.has(x)));
     out.push({level,text:(i?`${pname(player(o))} → ${pname(player(i))}`:`Sit ${pname(player(o))}`),why,out:o,in:i});used.add(o);if(i)used.add(i);};
+  if(G.fouls){
   // 1 fouled out — must come off
   st.floor.forEach(pid=>{if((st.fouls[pid]||0)>=m.foulOut)sub('must',pid,`${st.fouls[pid]} fouls — fouled out`);});
   // 2 foul trouble by stage of the game
   const limit=pIdx>=n?m.foulOut-1:(half===0?2:(n===4&&pIdx===2?3:m.foulOut-1));
   st.floor.forEach(pid=>{const f=st.fouls[pid]||0;if(f>=limit&&f<m.foulOut)sub('warn',pid,`${f} fouls in ${PERIOD_NAME(pIdx,n)} — foul trouble, rest now`);});
+  }
   // 3 tiring: long unbroken stint on the game clock
   const tire=Math.max(4,m.periodMin*.75)*60000;
   // only the two longest stints — five "rest now" cards at once is noise, not advice
   [...st.floor].filter(pid=>(st.stint[pid]||0)>=tire).sort((a,b)=>(st.stint[b]||0)-(st.stint[a]||0)).slice(0,2)
-    .forEach(pid=>sub('warn',pid,`${fmtClock(st.stint[pid])} on the floor without a break`));
+    .forEach(pid=>sub('warn',pid,`${fmtClock(st.stint[pid])} on the ${G.field} without a break`));
   // 4 hot / cold hands
-  st.floor.forEach(pid=>{const sh=(st.shots[pid]||[]).slice(-4);
+  if(G.streaks)st.floor.forEach(pid=>{const sh=(st.shots[pid]||[]).slice(-4);
     if(sh.length>=4&&sh.filter(Boolean).length>=3)out.push({level:'info',text:`Keep ${pname(player(pid))} in`,why:`hot — ${sh.filter(Boolean).length} of the last 4 shots made`});
     else if(sh.length>=4&&!sh.some(Boolean)&&!used.has(pid))sub('info',pid,'cold — missed the last 4 shots');});
   // 5 this lineup is losing
   const L=st.lineups[st.lineupKey];
-  if(L&&L.ms>=120000&&L.pf-L.pa<=-6){
+  if(L&&L.ms>=120000&&L.pf-L.pa<=-Math.max(2,Math.round(G.runAlert*.75))){
     const worst=[...st.floor].filter(x=>!used.has(x)).sort((a,b)=>(st.pm[a]||0)-(st.pm[b]||0)||ovrOf(a)-ovrOf(b))[0];
-    if(worst)sub('warn',worst,`this five is ${L.pf-L.pa} in ${fmtClock(L.ms)}; ${(st.pm[worst]||0)>0?'+':''}${st.pm[worst]||0} for the game`);}
+    if(worst)sub('warn',worst,`this ${G.lineup} is ${L.pf-L.pa} in ${fmtClock(L.ms)}; ${(st.pm[worst]||0)>0?'+':''}${st.pm[worst]||0} for the game`);}
   // 6 opponent run → timeout
   let run=0;for(let i=st.lastScores.length-1;i>=0;i--){if(st.lastScores[i].side==='us')break;run+=st.lastScores[i].p;}
-  if(run>=8)out.push({level:'warn',text:'Consider a timeout',why:`opponent on a ${run}-0 run`});
+  if(run>=G.runAlert)out.push({level:'warn',text:'Consider a timeout',why:`opponent on a ${run}-0 run`});
   // 7 big lead late → bench minutes
   const lead=st.score.us-st.score.opp;
-  if(lead>=20&&pIdx>=n-1){const fresh=bench.filter(pid=>(st.min[pid]||0)<60000);
+  if(lead>=G.bigLead&&pIdx>=n-1){const fresh=bench.filter(pid=>(st.min[pid]||0)<60000);
     if(fresh.length)out.push({level:'info',text:'Get the bench in',why:`up ${lead}; ${fresh.length} player(s) have not played`});}
   // 8 team fouls
   const tf=st.cur?(st.teamFouls[st.cur.id]||0):0;
-  if(tf>=m.bonusAt-1)out.push({level:tf>=m.bonusAt?'warn':'info',text:tf>=m.bonusAt?'Opponent in the bonus':'One foul from the bonus',why:`${tf} team fouls this ${n===2?'half':'period'}`});
+  if(G.fouls&&tf>=m.bonusAt-1)out.push({level:tf>=m.bonusAt?'warn':'info',text:tf>=m.bonusAt?'Opponent in the bonus':'One foul from the bonus',why:`${tf} team fouls this ${n===2?'half':'period'}`});
   const rank={must:0,warn:1,info:2};return out.sort((a,b)=>rank[a.level]-rank[b.level]);
 }
 
 /* ---------- game screens ---------- */
 let GSEL=null;               // selected chip in the live game (on the floor or on the bench)
 function newGame(){
-  const gd=gameDefaults(),po=sport().game.periodOptions;
+  const G=sport().game,gd=gameDefaults(),po=G.periodOptions;
   openSheet(`<h2 style="margin-top:0">New game</h2>
     <label class="f">Opponent</label><input id="gO" placeholder="e.g. Arlington">
     <div class="row"><div class="grow"><label class="f">Date</label><input type="date" id="gD" value="${today()}"></div>
       <div class="grow"><label class="f">Location</label><input id="gL" placeholder="Home"></div></div>
     <div class="row"><div class="grow"><label class="f">Periods</label><select id="gP">${po.map(([n,l])=>`<option value="${n}" ${n===gd.periods?'selected':''}>${l}</option>`).join('')}</select></div>
       <div class="grow"><label class="f">Minutes each</label><input id="gM" inputmode="numeric" value="${gd.periodMin}"></div></div>
-    <div class="row"><div class="grow"><label class="f">Fouls to foul out</label><input id="gF" inputmode="numeric" value="${gd.foulOut}"></div>
-      <div class="grow"><label class="f">Bonus at team foul</label><input id="gB" inputmode="numeric" value="${gd.bonusAt}"></div></div>
+    ${G.fouls?`<div class="row"><div class="grow"><label class="f">Fouls to foul out</label><input id="gF" inputmode="numeric" value="${gd.foulOut}"></div>
+      <div class="grow"><label class="f">Bonus at team foul</label><input id="gB" inputmode="numeric" value="${gd.bonusAt}"></div></div>`:''}
+    ${G.onFieldOptions?`<label class="f">Players on the ${G.field}</label><select id="gN">${G.onFieldOptions.map(n=>`<option value="${n}" ${n===gd.onField?'selected':''}>${n} v ${n}</option>`).join('')}</select>`:''}
     <div class="row" style="margin-top:16px"><button class="btn ghost grow" onclick="closeSheet()">Cancel</button><button class="btn grow" onclick="saveNewGame()">Create game</button></div>`);
 }
 function saveNewGame(){
   const opp=$('#gO').value.trim();if(!opp)return toast('Enter the opponent',true);
-  const gd=gameDefaults();
-  const meta={periods:parseInt($('#gP').value)||gd.periods,periodMin:parseInt($('#gM').value)||gd.periodMin,foulOut:parseInt($('#gF').value)||gd.foulOut,bonusAt:parseInt($('#gB').value)||gd.bonusAt,starters:[]};
+  const gd=gameDefaults(),num=(id,d)=>($(id)&&parseInt($(id).value))||d;
+  const meta={periods:num('#gP',gd.periods),periodMin:num('#gM',gd.periodMin),foulOut:num('#gF',gd.foulOut),bonusAt:num('#gB',gd.bonusAt),onField:num('#gN',gd.onField),starters:[]};
   const s=put('tm_sessions',{id:uid(),team_id:V.teamId,kind:'game',date:$('#gD').value||today(),title:'vs '+opp,opponent:opp,location:$('#gL').value.trim(),
     notes:'',status:'open',attendance:roster().map(p=>p.id),squads:[],meta});
   S.segments=[];S.events=[];V.sessionId=s.id;closeSheet();go('game');
@@ -1263,26 +1359,26 @@ function gameHead(s,live){
     <div class="row ${live?'m-hide':''}"><h1 class="grow">${esc(team()?team().name:'Us')} vs ${esc(s.opponent||'?')}</h1><span class="pill ${s.status==='open'?'':'gray'}">${s.status==='open'?'● Live':'Final'}</span></div>`;
 }
 function gameSetup(s){
-  const m=gameMeta(s);const dressed=new Set(s.attendance||[]);const starters=new Set(m.starters||[]);
-  return gameHead(s)+`<div class="small muted">${m.periods===2?'2 halves':m.periods+' quarters'} of ${m.periodMin} min · foul out at ${m.foulOut} · bonus at ${m.bonusAt}</div>
+  const m=gameMeta(s),G=sport().game,N=m.onField;const dressed=new Set(s.attendance||[]);const starters=new Set(m.starters||[]);
+  return gameHead(s)+`<div class="small muted">${m.periods===2?'2 halves':m.periods+' quarters'} of ${m.periodMin} min · ${G.fouls?`foul out at ${m.foulOut} · bonus at ${m.bonusAt}`:`${N} v ${N}`}</div>
     <h2>Who's dressed? <span class="small muted">tap to toggle</span></h2>
     <div class="chips">${roster().map(p=>`<div class="chip ${dressed.has(p.id)?'':'off'}" onclick="gToggleDressed('${p.id}')"><div class="n">${esc(p.jersey||'–')}</div><div class="nm">${esc(p.name)}</div></div>`).join('')}</div>
-    <h2>Starting five <span class="small muted">${starters.size}/5</span></h2>
+    <h2>Starting ${G.lineup} <span class="small muted">${starters.size}/${N}</span></h2>
     <div class="chips">${[...dressed].map(player).filter(Boolean).map(p=>`<div class="chip ${starters.has(p.id)?'sel':''}" onclick="gToggleStarter('${p.id}')">
       <div class="n">${esc(p.jersey||'–')}</div><div class="nm">${esc(p.name)}${p.position?' · '+esc(p.position):''}</div></div>`).join('')}</div>
-    <div class="row" data-mgr style="margin-top:12px"><button class="btn ghost grow" onclick="suggestStarters()">✨ Suggest best five</button>
-      <button class="btn grow" onclick="tipOff()" ${starters.size===5?'':'disabled'}>▶ Tip off</button></div>
-    <p class="small muted">Best five uses the players' ratings from practice, with at least one guard and a big. You can change it before tip-off.</p>
+    <div class="row" data-mgr style="margin-top:12px"><button class="btn ghost grow" onclick="suggestStarters()">✨ Suggest best ${G.lineup}</button>
+      <button class="btn grow" onclick="tipOff()" ${starters.size===N?'':'disabled'}>▶ ${G.start}</button></div>
+    <p class="small muted">${G.bestHint} You can change it before ${G.startNoun}.</p>
     <button class="btn ghost wide" style="margin-top:10px" onclick="sessionForm()">✎ Game details</button>`;
 }
 function gSave(meta,att){if(!can('manager'))return toast('Your role is view-only',true);const s=sess();put('tm_sessions',Object.assign({},s,{meta:Object.assign({},s.meta||{},meta||{}),attendance:att||s.attendance}));render();}
 function gToggleDressed(pid){const s=sess();const a=new Set(s.attendance||[]);const st=new Set(gameMeta(s).starters||[]);
   if(a.has(pid)){a.delete(pid);st.delete(pid);}else a.add(pid);gSave({starters:[...st]},[...a]);}
-function gToggleStarter(pid){const st=new Set(gameMeta(sess()).starters||[]);
-  if(st.has(pid))st.delete(pid);else{if(st.size>=5)return toast('Five starters already — tap one to remove',true);st.add(pid);}gSave({starters:[...st]});}
+function gToggleStarter(pid){const m=gameMeta(sess()),N=m.onField;const st=new Set(m.starters||[]);
+  if(st.has(pid))st.delete(pid);else{if(st.size>=N)return toast((N===5?'Five':N)+' starters already — tap one to remove',true);st.add(pid);}gSave({starters:[...st]});}
 async function suggestStarters(){
   toast('Rating players…');if(H.key!==V.teamId)await loadHistory(true);computeRatings();
-  const five=bestFive(sess().attendance||[]);gSave({starters:five});
+  const five=bestLineup(sess().attendance||[],gameMeta(sess()).onField);gSave({starters:five});
   toast('Suggested: '+five.map(id=>'#'+(player(id).jersey||'?')+' ('+ovrOf(id)+')').join(' '));
 }
 function startPeriod(idx){
@@ -1293,7 +1389,7 @@ function startPeriod(idx){
   V.segmentId=g.id;return g;
 }
 function tipOff(){
-  const m=gameMeta(sess());if((m.starters||[]).length!==5)return toast('Pick five starters',true);
+  const m=gameMeta(sess());if((m.starters||[]).length!==m.onField)return toast('Pick '+(m.onField===5?'five':m.onField)+' starters',true);
   startPeriod(0);record('lineup',{meta:{players:m.starters}});go('game');
 }
 function curPeriod(){const st=S.segments.filter(g=>g.session_id===V.sessionId).sort((a,b)=>(a.ord||0)-(b.ord||0));return st[st.length-1];}
@@ -1310,8 +1406,8 @@ function gTap(pid){
 }
 function gSub(out,inn){
   const st=gameState(),m=gameMeta(sess());
-  if(!st.floor.has(out)||st.floor.has(inn))return toast('That substitution does not fit who is on the floor',true);
-  if((st.fouls[inn]||0)>=m.foulOut)return toast(pname(player(inn))+' has fouled out',true);
+  if(!st.floor.has(out)||st.floor.has(inn))return toast('That substitution does not fit who is on the '+sport().game.field,true);
+  if(sport().game.fouls&&(st.fouls[inn]||0)>=m.foulOut)return toast(pname(player(inn))+' has fouled out',true);
   const t=Date.now();
   gRecord('sub_out',{player_id:out,ts:new Date(t).toISOString(),meta:{pair:inn}});
   gRecord('sub_in',{player_id:inn,ts:new Date(t+1).toISOString(),meta:{pair:out}});
@@ -1319,7 +1415,7 @@ function gSub(out,inn){
 }
 function gAct(k){
   const st=gameState();
-  if(!GSEL||!st.floor.has(GSEL))return toast('Tap a player on the floor first',true);
+  if(!GSEL||!st.floor.has(GSEL))return toast('Tap a player on the '+sport().game.field+' first',true);
   gRecord(k,{player_id:GSEL,squad:'us'});const a=actOf(k);toast(pname(player(GSEL))+' · '+(a?a.l:k));GSEL=null;render();
 }
 function gUndo(){
@@ -1341,19 +1437,21 @@ function gFinish(){
   put('tm_sessions',Object.assign({},sess(),{status:'closed'}));go('gsummary');toast('Final saved');
 }
 function gameLive(s,st){
-  const m=gameMeta(s);const g=st.cur;const idx=st.segs.length-1;const ended=!!(g&&g.ended);
+  const m=gameMeta(s),G=sport().game;const g=st.cur;const idx=st.segs.length-1;const ended=!!(g&&g.ended);
   const dressed=s.attendance||[];const bench=dressed.filter(pid=>!st.floor.has(pid)).map(player).filter(Boolean)
     .sort((a,b)=>(parseInt(a.jersey)||999)-(parseInt(b.jersey)||999));
   const floor=[...st.floor].map(player).filter(Boolean).sort((a,b)=>(parseInt(a.jersey)||999)-(parseInt(b.jersey)||999));
   const tf=g?(st.teamFouls[g.id]||0):0;
   // bench chips stay small (jersey + minutes, fouls only when there are some) so the bench fits one row on a phone
-  const chip=(p,on)=>{const f=st.fouls[p.id]||0,pm=st.pm[p.id]||0,out=f>=m.foulOut;
+  const chip=(p,on)=>{const f=G.fouls?(st.fouls[p.id]||0):0,pm=st.pm[p.id]||0,out=G.fouls&&f>=m.foulOut;
+    const pmHtml=`<span style="color:var(--txt)">${pm>0?'+':''}${pm}</span>`;
     return `<div class="chip gchip ${on?'':'benchchip'} ${GSEL===p.id?'sel':''} ${out?'off':''}" style="${on?'border-color:var(--accent)':''}" onclick="gTap('${p.id}')">
       <div class="n">${esc(p.jersey||'–')}</div><div class="nm">${esc(p.name)}</div>
-      ${on||f?`<div class="small" style="margin-top:3px;font-weight:800;color:${f>=m.foulOut-1?'var(--red)':'var(--muted)'}">${f} PF${on?` · <span style="color:var(--txt)">${pm>0?'+':''}${pm}</span>`:''}</div>`:''}
+      ${G.fouls?(on||f?`<div class="small" style="margin-top:3px;font-weight:800;color:${f>=m.foulOut-1?'var(--red)':'var(--muted)'}">${f} PF${on?' · '+pmHtml:''}</div>`:'')
+        :(on?`<div class="small" style="margin-top:3px;font-weight:800">${pmHtml}</div>`:'')}
       <div class="small muted" data-stint="${p.id}">${on?fmtClock(st.stint[p.id]||0):fmtClock(st.min[p.id]||0)}</div></div>`;};
   const live=s.status==='open'&&!ended;
-  const mini=side=>live?`<div class="row mini" data-mgr style="justify-content:center;margin-top:6px">${[1,2,3].map(n=>`<button class="btn ghost sm" onclick="gTeamPts('${side}',${n})">+${n}</button>`).join('')}</div>
+  const mini=side=>live?`<div class="row mini" data-mgr style="justify-content:center;margin-top:6px">${G.teamPts.map(n=>`<button class="btn ghost sm" onclick="gTeamPts('${side}',${n})">+${n}</button>`).join('')}</div>
       <div class="small muted mini-l">${side==='us'?'scorer missed':'they score'}</div>`:'';
   const sugg=s.status==='open'?gameSuggestions(st):[];
   const lvl={must:'red',warn:'',info:'gray'};
@@ -1365,7 +1463,7 @@ function gameLive(s,st){
         <div class="grow"><div class="small muted tname">${esc(team()?team().name:'Us')}</div><div class="gsc" style="color:var(--accent)">${st.score.us}</div>${mini('us')}</div>
         <div style="min-width:104px"><div style="font-weight:900">${g?esc(g.name):''}${ended?' · end':''}</div>
           <div class="gclock" id="gclock">${fmtClock(periodMs)}</div>
-          <div class="small muted">of ${m.periodMin}:00 · fouls ${tf}${tf>=m.bonusAt?' · BONUS':''}</div></div>
+          <div class="small muted">of ${m.periodMin}:00${G.fouls?` · fouls ${tf}${tf>=m.bonusAt?' · BONUS':''}`:''}</div></div>
         <div class="grow"><div class="small muted tname">${esc(s.opponent||'Opp')}</div><div class="gsc">${st.score.opp}</div>${mini('opp')}</div>
       </div>
       ${s.status==='open'?`<div class="row" data-mgr style="margin-top:10px">
@@ -1377,11 +1475,11 @@ function gameLive(s,st){
     ${sugg.length?`<div class="panel suggs" style="border-left:5px solid var(--accent2)"><b class="m-hide">Suggestions</b>${sugg.slice(0,4).map(x=>`<div class="ind sug" style="padding:8px 0">
       <div class="who"><span class="pill ${lvl[x.level]}">${x.level==='must'?'Must':x.level==='warn'?'Now':'Idea'}</span> ${esc(x.text)}<div class="small muted" style="font-weight:600">${esc(x.why)}</div></div>
       ${x.out&&x.in&&!ended?`<button class="btn sm" data-mgr onclick="gSub('${x.out}','${x.in}')">Do it</button>`:''}</div>`).join('')}</div>`:''}
-    <h2 class="lbl-h">On the floor <span class="small muted">fouls · +/− · time this stint</span></h2>
+    <h2 class="lbl-h">On the ${G.field} <span class="small muted">${G.fouls?'fouls · ':''}+/− · time this stint</span></h2>
     <div class="chips">${floor.map(p=>chip(p,true)).join('')}</div>
     <h2 class="lbl-h">Bench <span class="small muted">minutes played</span></h2>
     <div class="chips">${bench.map(p=>chip(p,false)).join('')||'<span class="small muted">nobody</span>'}</div>
-    </div><div class="lv-b"><div class="small sel-line" style="margin-top:10px;font-weight:800">${GSEL?(st.floor.has(GSEL)?esc(pname(player(GSEL)))+' — tap a play, or a bench player to sub':esc(pname(player(GSEL)))+' — tap who comes off'):'<span class="muted">Tap a player, then the play. To sub: floor player, then bench.</span>'}</div>
+    </div><div class="lv-b"><div class="small sel-line" style="margin-top:10px;font-weight:800">${GSEL?(st.floor.has(GSEL)?esc(pname(player(GSEL)))+' — tap a play, or a bench player to sub':esc(pname(player(GSEL)))+' — tap who comes off'):`<span class="muted">Tap a player, then the play. To sub: ${G.field} player, then bench.</span>`}</div>
     ${s.status==='open'&&!ended?`<div class="pad ${GSEL&&st.floor.has(GSEL)?'':'disabled'}" style="margin-top:10px">${sport().actions.map(a=>`<button class="${a.c||''}" onclick="gAct('${a.k}')">${esc(a.l)}</button>`).join('')}</div>`:''}
     ${cameraQueueHtml()}<div class="row m-hide" style="margin-top:14px"><button class="btn ghost grow" onclick="go('gsummary')">📊 Box score</button><button class="btn ghost" data-mgr onclick="sessionForm()">✎ Details</button></div>
     </div></div>
@@ -1397,7 +1495,7 @@ setInterval(()=>{
     el.textContent=fmtClock(st.floor.has(pid)?(st.stint[pid]||0):(st.min[pid]||0));});
 },1000);
 function vGameSummary(){
-  const s=sess();if(!s)return vTeam();const st=gameState();const m=gameMeta(s);
+  const s=sess();if(!s)return vTeam();const st=gameState();const m=gameMeta(s),G=sport().game;
   const dressed=(s.attendance||[]).map(player).filter(Boolean);
   const rows=dressed.map(p=>{const b=st.box[p.id]||{};const c=k=>b[k]||0;
     return {p,min:st.min[p.id]||0,pts:b.pts||0,fgm:c('fg2_make')+c('fg3_make'),fga:c('fg2_make')+c('fg3_make')+c('fg2_miss')+c('fg3_miss'),
@@ -1414,12 +1512,14 @@ function vGameSummary(){
       <tr><td><b>${esc(team()?team().name:'Us')}</b></td>${st.segs.map(g=>`<td>${(st.byPeriod[g.id]||{}).us||0}</td>`).join('')}<td><b>${st.score.us}</b></td></tr>
       <tr><td>${esc(s.opponent||'Opponent')}</td>${st.segs.map(g=>`<td>${(st.byPeriod[g.id]||{}).opp||0}</td>`).join('')}<td><b>${st.score.opp}</b></td></tr></table></div>
     <h2>Box score</h2>
-    <div class="panel scroll" style="padding:6px"><table class="box"><tr><th>Player</th><th>MIN</th><th>PTS</th><th>FG</th><th>3P</th><th>FT</th><th>REB</th><th>AST</th><th>STL</th><th>BLK</th><th>TO</th><th>PF</th><th>+/−</th></tr>
+    ${sport().cols?`<div class="panel scroll" style="padding:6px"><table class="box"><tr><th>Player</th><th>MIN</th>${colHeads()}<th>+/−</th></tr>
+      ${rows.map(r=>`<tr style="cursor:pointer" onclick="H.key=null;go('player',{playerId:'${r.p.id}'})"><td><b>${esc(pname(r.p))}</b></td><td>${fmtClock(r.min)}</td>${colCells(st.box[r.p.id]||{})}<td><b>${r.pm>0?'+':''}${r.pm}</b></td></tr>`).join('')}</table></div>`
+    :`<div class="panel scroll" style="padding:6px"><table class="box"><tr><th>Player</th><th>MIN</th><th>PTS</th><th>FG</th><th>3P</th><th>FT</th><th>REB</th><th>AST</th><th>STL</th><th>BLK</th><th>TO</th><th>PF</th><th>+/−</th></tr>
       ${rows.map(r=>`<tr style="cursor:pointer" onclick="H.key=null;go('player',{playerId:'${r.p.id}'})"><td><b>${esc(pname(r.p))}</b></td><td>${fmtClock(r.min)}</td><td><b>${r.pts}</b></td><td>${r.fgm}-${r.fga}</td><td>${r.tpm}-${r.tpa}</td><td>${r.ftm}-${r.fta}</td>
-        <td>${r.reb}</td><td>${r.ast}</td><td>${r.stl}</td><td>${r.blk}</td><td>${r.tov}</td><td style="${r.pf>=m.foulOut?'color:var(--red);font-weight:900':''}">${r.pf}</td><td><b>${r.pm>0?'+':''}${r.pm}</b></td></tr>`).join('')}</table></div>
-    <p class="small muted">MIN counts only while the game clock was running. +/− is the score difference while the player was on the floor.</p>
+        <td>${r.reb}</td><td>${r.ast}</td><td>${r.stl}</td><td>${r.blk}</td><td>${r.tov}</td><td style="${r.pf>=m.foulOut?'color:var(--red);font-weight:900':''}">${r.pf}</td><td><b>${r.pm>0?'+':''}${r.pm}</b></td></tr>`).join('')}</table></div>`}
+    <p class="small muted">MIN counts only while the game clock was running. +/− is the score difference while the player was on the ${G.field}.</p>
     <h2>Lineups</h2>
-    ${lu.length?`<div class="panel scroll" style="padding:6px"><table class="box"><tr><th>Five on the floor</th><th>Time</th><th>Pts for</th><th>Pts against</th><th>Net</th></tr>
+    ${lu.length?`<div class="panel scroll" style="padding:6px"><table class="box"><tr><th>${G.lineup==='five'?'Five on the floor':'Lineup on the '+G.field}</th><th>Time</th><th>Pts for</th><th>Pts against</th><th>Net</th></tr>
       ${lu.map(([k,L])=>`<tr><td style="white-space:normal">${k.split('|').map(id=>(player(id)||{}).jersey||'?').sort((a,b)=>(parseInt(a)||999)-(parseInt(b)||999)).map(j=>'#'+esc(j)).join(' ')}</td><td>${fmtClock(L.ms)}</td><td>${L.pf}</td><td>${L.pa}</td><td><b>${L.pf-L.pa>0?'+':''}${L.pf-L.pa}</b></td></tr>`).join('')}</table></div>`
       :'<div class="empty">Lineups appear once the clock has run.</div>'}
     <button class="btn ghost wide" onclick="go('game')">← Back to the game</button>`;
@@ -1595,10 +1695,10 @@ function playMatch(e,f){const k=e.type;
   if(f==='subs')return k==='sub_in'||k==='sub_out';
   if(k==='sub_in'||k==='sub_out')return false;
   if(f==='all')return true;
-  if(f==='score')return /_make$/.test(k)||k==='team_pts';
-  if(f==='shots')return /^(fg2|fg3|ft)_/.test(k);
-  if(f==='def')return ['stl','blk','dreb','defl','charge'].includes(k);
-  if(f==='oops')return k==='tov'||k==='foul';
+  if(f==='score')return evPts(e)>0||k==='team_pts';
+  if(f==='shots')return sport().game.shot.test(k);
+  if(f==='def')return sport().defTypes.includes(k);
+  if(f==='oops')return sport().oopsTypes.includes(k);
   return true;}
 function gamePlays(){
   const s=sess();const names={};S.segments.filter(g=>g.session_id===s.id).forEach(g=>names[g.id]=g.name);
@@ -1946,7 +2046,7 @@ async function simulateCamera(){
   const open=S.sessions.filter(s=>s.team_id===V.teamId&&s.status==='open').sort((a,b)=>a.date<b.date?1:-1)[0];
   if(!open)return toast('Start a practice or game first — camera events go into the open one',true);
   const js=roster().map(p=>p.jersey).filter(Boolean);const j=()=>js[Math.floor(Math.random()*js.length)];
-  const types=['fg2_make','fg3_miss','dreb','ast','stl','fg2_miss'];
+  const types=sport().camDemo;if(!types)return toast('The camera test sends basketball plays — not available for '+sport().label+' yet',true);
   const events=types.map(t=>({type:t,jersey:j(),confidence:+(0.7+Math.random()*.29).toFixed(2),ts:new Date().toISOString()}));
   const {data,error}=await supa.rpc('tm_ingest',{p_key:LAST_KEY,p_events:events});
   if(error)return toast('Camera test failed: '+error.message,true);
@@ -2183,10 +2283,10 @@ function vTeam(){
 function tPractices(){
   const list=S.sessions.filter(s=>s.team_id===V.teamId).sort((a,b)=>a.date<b.date?1:a.date>b.date?-1:(a.created<b.created?1:-1));
   return `${can('manager')?`<div class="row"><button class="btn grow" onclick="newSession()" ${roster().length?'':'disabled'}>▶ Start a practice</button>
-      <button class="btn ghost grow" onclick="newGame()" ${roster().length>=5?'':'disabled'}>🏀 Start a game</button></div>`:'<p class="small muted">View only — your role can read practices and games.</p>'}
+      <button class="btn ghost grow" onclick="newGame()" ${roster().length>=5?'':'disabled'}>${sport().icon} Start a game</button></div>`:'<p class="small muted">View only — your role can read practices and games.</p>'}
     ${roster().length?'':'<p class="small muted">Add players to the roster first.</p>'}
     <div class="list" style="margin-top:10px">${list.map(s=>`<div class="item" onclick="openSession('${s.id}')">
-      <div style="font-size:20px">${isGame(s)?'🏀':'🏋'}</div>
+      <div style="font-size:20px">${isGame(s)?sport().icon:'🏋'}</div>
       <div class="grow"><b>${esc(s.title||'Practice')}</b><div class="small muted">${fmtDate(s.date)}${s.location?' · '+esc(s.location):''} · ${(s.attendance||[]).length} ${isGame(s)?'dressed':'present'}</div></div>
       <span class="pill ${s.status==='open'?'':'gray'}">${s.status==='open'?'● Live':(isGame(s)?'Final':'Done')}</span>
       ${can('manager')?`<button class="btn ghost sm" style="color:var(--red)" title="Delete this ${isGame(s)?'game':'practice'}" aria-label="Delete" onclick="event.stopPropagation();deleteSession('${s.id}')">🗑</button>`:''}</div>`).join('')||'<div class="empty">No practices or games recorded yet.</div>'}</div>
@@ -2300,7 +2400,10 @@ function vPlayer(){
         ${v==null?'':`<div style="position:absolute;left:0;top:0;bottom:0;width:${v}%;background:var(--accent);border-radius:5px"></div>`}
         <div style="position:absolute;left:50%;top:-3px;bottom:-3px;width:2px;background:var(--txt);opacity:.35" title="Team average"></div></div></div>`;}).join('');
   const lab=s=>{try{return new Date(s.date+'T12:00:00').toLocaleDateString(undefined,{month:'numeric',day:'numeric'});}catch(e){return s.date;}};
-  CHARTS.pts=hist.map(h=>({x:lab(h.s),y:h.pts,tip:fmtDate(h.s.date)+': '+h.pts+' pts, '+h.fgm+'-'+h.fga+' FG, '+h.reb+' reb, '+h.ast+' ast'}));
+  const SP=sport(),cols=SP.cols;
+  CHARTS.pts=hist.map(h=>({x:lab(h.s),y:h.pts,tip:fmtDate(h.s.date)+': '+(cols?cols.slice(0,6).map(c=>c.v(h.n)+' '+c.h).join(', ')
+    :h.pts+' pts, '+h.fgm+'-'+h.fga+' FG, '+h.reb+' reb, '+h.ast+' ast')}));
+  const totN={};hist.forEach(h=>Object.entries(h.n).forEach(([k,v])=>totN[k]=(totN[k]||0)+v));
   CHARTS.elo=hist.map(h=>({x:lab(h.s),y:h.elo,tip:fmtDate(h.s.date)+': win rating '+h.elo+' (team drills '+h.w+'-'+h.l+')'}));
   const tot=hist.reduce((a,h)=>{['pts','fgm','fga','reb','ast','stl','blk','tov','w','l'].forEach(k=>a[k]=(a[k]||0)+h[k]);return a;},{});
   return head+`
@@ -2308,12 +2411,16 @@ function vPlayer(){
       <div style="font-size:44px;font-weight:900;color:var(--accent);line-height:1">${R.overall==null?'–':R.overall}</div>
       <div class="small muted">${R.apps||0} team drills · win rating ${R.elo||1500}${R.low?' · rating still settling':''}</div></div></div>
       ${skillBars}<div class="small muted">The thin line marks the team average (50).</div></div>
-    ${lineChart('pts','Points per practice',CHARTS.pts)}
+    ${lineChart('pts',SP.pts.word.replace(/^./,c=>c.toUpperCase())+' per practice',CHARTS.pts)}
     ${lineChart('elo','Win rating after each practice',CHARTS.elo)}
-    <h2>Season</h2><div class="panel scroll" style="padding:6px"><table class="box"><tr><th>Practices</th><th>PTS</th><th>FG</th><th>REB</th><th>AST</th><th>STL</th><th>BLK</th><th>TO</th><th>Drills W-L</th></tr>
+    ${cols?`<h2>Season</h2><div class="panel scroll" style="padding:6px"><table class="box"><tr><th>Practices</th>${colHeads()}<th>Drills W-L</th></tr>
+      <tr><td>${hist.length}</td>${colCells(totN)}<td>${tot.w||0}-${tot.l||0}</td></tr></table></div>
+    <h2>Practice by practice</h2><div class="panel scroll" style="padding:6px"><table class="box"><tr><th>Date</th>${colHeads()}<th>W-L</th></tr>
+      ${hist.slice().reverse().map(h=>`<tr style="cursor:pointer" onclick="openSession('${h.s.id}')"><td>${fmtDate(h.s.date)}</td>${colCells(h.n)}<td>${h.w}-${h.l}</td></tr>`).join('')}</table></div>`
+    :`<h2>Season</h2><div class="panel scroll" style="padding:6px"><table class="box"><tr><th>Practices</th><th>PTS</th><th>FG</th><th>REB</th><th>AST</th><th>STL</th><th>BLK</th><th>TO</th><th>Drills W-L</th></tr>
       <tr><td>${hist.length}</td><td>${tot.pts||0}</td><td>${tot.fgm||0}-${tot.fga||0}</td><td>${tot.reb||0}</td><td>${tot.ast||0}</td><td>${tot.stl||0}</td><td>${tot.blk||0}</td><td>${tot.tov||0}</td><td>${tot.w||0}-${tot.l||0}</td></tr></table></div>
     <h2>Practice by practice</h2><div class="panel scroll" style="padding:6px"><table class="box"><tr><th>Date</th><th>PTS</th><th>FG</th><th>REB</th><th>AST</th><th>STL</th><th>TO</th><th>W-L</th></tr>
-      ${hist.slice().reverse().map(h=>`<tr style="cursor:pointer" onclick="openSession('${h.s.id}')"><td>${fmtDate(h.s.date)}</td><td><b>${h.pts}</b></td><td>${h.fgm}-${h.fga}</td><td>${h.reb}</td><td>${h.ast}</td><td>${h.stl}</td><td>${h.tov}</td><td>${h.w}-${h.l}</td></tr>`).join('')}</table></div>
+      ${hist.slice().reverse().map(h=>`<tr style="cursor:pointer" onclick="openSession('${h.s.id}')"><td>${fmtDate(h.s.date)}</td><td><b>${h.pts}</b></td><td>${h.fgm}-${h.fga}</td><td>${h.reb}</td><td>${h.ast}</td><td>${h.stl}</td><td>${h.tov}</td><td>${h.w}-${h.l}</td></tr>`).join('')}</table></div>`}
     ${playerGamesHtml(p.id)}
     ${can('coach')?`<button class="btn ghost wide" onclick="playerForm('${p.id}')">Edit player</button>`:''}`;
 }
@@ -2330,8 +2437,9 @@ function playerGamesHtml(pid){
   });
   V.sessionId=keep.sid;S.segments=keep.segs;S.events=keep.evs;
   if(!rows.length)return '';
-  return `<h2>Games</h2><div class="panel scroll" style="padding:6px"><table class="box"><tr><th>Game</th><th>Result</th><th>MIN</th><th>PTS</th><th>PF</th><th>+/−</th><th>Video</th></tr>
-    ${rows.map(r=>`<tr style="cursor:pointer" onclick="openSession('${r.s.id}')"><td>${fmtDate(r.s.date)} vs ${esc(r.s.opponent||'')}</td><td>${r.res}</td><td>${fmtClock(r.min)}</td><td><b>${r.pts}</b></td><td>${r.pf}</td><td><b>${r.pm>0?'+':''}${r.pm}</b></td>
+  const fl=sport().game.fouls;
+  return `<h2>Games</h2><div class="panel scroll" style="padding:6px"><table class="box"><tr><th>Game</th><th>Result</th><th>MIN</th><th>${sport().pts.h}</th>${fl?'<th>PF</th>':''}<th>+/−</th><th>Video</th></tr>
+    ${rows.map(r=>`<tr style="cursor:pointer" onclick="openSession('${r.s.id}')"><td>${fmtDate(r.s.date)} vs ${esc(r.s.opponent||'')}</td><td>${r.res}</td><td>${fmtClock(r.min)}</td><td><b>${r.pts}</b></td>${fl?`<td>${r.pf}</td>`:''}<td><b>${r.pm>0?'+':''}${r.pm}</b></td>
       <td>${vMeta(r.s)?`<button class="btn sm" title="This player's plays in the game video" onclick="event.stopPropagation();openGameVideo('${r.s.id}','${pid}')">▶ Plays</button>`:''}</td></tr>`).join('')}</table></div>`;
 }
 
@@ -2513,7 +2621,7 @@ function trashSheet(){
   const list=TRASH.filter(s=>s.team_id===V.teamId).sort((a,b)=>((b.meta||{}).deleted_at||'')<((a.meta||{}).deleted_at||'')?-1:1);
   openSheet(`<h2 style="margin-top:0">🗑 Recently deleted</h2>
     <p class="small muted">Deleted practices and games are kept with everything recorded in them. Restore one to put it back in the list, the stats and the ratings.</p>
-    <div class="list">${list.map(s=>{const m=s.meta||{};return `<div class="item"><div style="font-size:20px">${isGame(s)?'🏀':'🏋'}</div>
+    <div class="list">${list.map(s=>{const m=s.meta||{};return `<div class="item"><div style="font-size:20px">${isGame(s)?sport().icon:'🏋'}</div>
       <div class="grow"><b>${esc(s.title||(isGame(s)?'Game':'Practice'))}</b><div class="small muted">${fmtDate(s.date)}${s.location?' · '+esc(s.location):''}${m.deleted_at?' · deleted '+esc(new Date(m.deleted_at).toLocaleDateString([], {month:'short',day:'numeric'})):''}${m.deleted_by?' by '+esc(m.deleted_by):''}</div></div>
       ${can('manager')?`<button class="btn sm" onclick="restoreSession('${s.id}')">↩ Restore</button>`:''}</div>`;}).join('')||'<div class="empty">Nothing deleted.</div>'}</div>
     <button class="btn ghost wide" style="margin-top:14px" onclick="closeSheet()">Close</button>`);
@@ -2678,7 +2786,7 @@ function teamDrillBody(g,d,feed){
     const won=(w===q.id)||(!g.ended&&t&&sc>=t);
     return `<div class="sq ${light?'light':''} ${won?'win':''}" style="${light?'':'background:'+q.color}">
       <div class="nm">${esc(q.name)}${won?' 🏆':''}</div><div class="sc">${sc}</div>
-      <div class="row">${[1,2,3].map(n=>`<button onclick="teamPts('${q.id}',${n})" ${g.ended?'disabled':''}>+${n}</button>`).join('')}</div></div>`;}).join('')}</div>`
+      <div class="row">${sport().game.teamPts.map(n=>`<button onclick="teamPts('${q.id}',${n})" ${g.ended?'disabled':''}>+${n}</button>`).join('')}</div></div>`;}).join('')}</div>`
     // one tap closes the game for its winner and starts the next at 0–0; the squad that reached the target is highlighted
     +(g.ended||(g.squads||[]).length<2?'':`<div class="row" style="margin-top:8px">${(g.squads||[]).map(q=>{
       const hot=t&&(cur.scores[q.id]||0)>=t;
@@ -2720,7 +2828,9 @@ function vSummary(){
     ${teamSegs.length?`<h2>Team drills</h2><div class="list">${teamSegs.map(segLine).join('')}</div>`:''}
     ${indSegs.length?`<h2>Individual drills</h2>${indSegs.map(g=>indSummary(g)).join('')}`:''}
     <h2>Player box score</h2>
-    ${box.length?`<div class="panel scroll" style="padding:6px"><table class="box"><tr><th>Player</th><th>PTS</th><th>FG</th><th>FG%</th><th>3P</th><th>FT</th><th>REB</th><th>AST</th><th>STL</th><th>BLK</th><th>TO</th><th>PF</th><th>Drills W-L</th></tr>
+    ${box.length&&sport().cols?`<div class="panel scroll" style="padding:6px"><table class="box"><tr><th>Player</th>${colHeads()}<th>Drills W-L</th></tr>
+      ${box.map(r=>`<tr style="cursor:pointer" onclick="H.key=null;go('player',{playerId:'${r.p.id}'})"><td><b>${esc(pname(r.p))}</b></td>${colCells(r.n)}<td>${r.dp?r.dw+'-'+(r.dp-r.dw):'–'}</td></tr>`).join('')}</table></div>`
+    :box.length?`<div class="panel scroll" style="padding:6px"><table class="box"><tr><th>Player</th><th>PTS</th><th>FG</th><th>FG%</th><th>3P</th><th>FT</th><th>REB</th><th>AST</th><th>STL</th><th>BLK</th><th>TO</th><th>PF</th><th>Drills W-L</th></tr>
       ${box.map(r=>`<tr style="cursor:pointer" onclick="H.key=null;go('player',{playerId:'${r.p.id}'})"><td><b>${esc(pname(r.p))}</b></td><td><b>${r.pts}</b></td><td>${r.fgm}-${r.fga}</td><td>${pct(r.fgm,r.fga)}</td><td>${r.tpm}-${r.tpa}</td><td>${r.ftm}-${r.fta}</td>
         <td>${r.oreb+r.dreb}</td><td>${r.ast}</td><td>${r.stl}</td><td>${r.blk}</td><td>${r.tov}</td><td>${r.foul}</td><td>${r.dp?r.dw+'-'+(r.dp-r.dw):'–'}</td></tr>`).join('')}</table></div>`
       :'<div class="empty">No player stats recorded.</div>'}
