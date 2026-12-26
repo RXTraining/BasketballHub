@@ -1144,6 +1144,27 @@
     background:var(--lp-line);transition:background .2s,transform .2s}
   .lp-gdot.on{background:var(--lp-volt-d);transform:scale(1.35)}
   .lp-foot{border-top:1px solid var(--lp-line);padding:26px 0 40px;text-align:center;color:var(--lp-mut);font-size:13px}
+  /* reviews + visitor counter (v6.59) */
+  .rv-stars{color:#f5a623;letter-spacing:1px;white-space:nowrap}
+  .rv-stars .rv-off{color:#d5dccf}
+  .rv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px;margin-top:18px}
+  .rv-card{margin:0;background:var(--lp-soft);border:1px solid var(--lp-line);border-radius:16px;padding:18px 20px;display:flex;flex-direction:column;gap:10px}
+  .rv-card blockquote{margin:0;color:var(--lp-ink);font-size:15px;line-height:1.55;white-space:pre-wrap}
+  .rv-card figcaption{color:var(--lp-mut);font-size:13px;font-weight:700;margin-top:auto}
+  .lp-visits{margin-top:8px;font-size:13px;color:var(--lp-mut)}
+  .lp-visits b{color:var(--lp-ink)}
+  .rv-pick{display:flex;gap:4px}
+  .rv-pick button{font-size:34px;line-height:1;background:none;border:0;padding:2px;cursor:pointer;color:#d5dccf}
+  .rv-pick button.on{color:#f5a623}
+  .rv-own{border-top:1px solid var(--line);padding:10px 0}
+  .rv-own:first-of-type{border-top:0}
+  .rv-kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px}
+  .rv-kpis div{display:flex;flex-direction:column;background:var(--panel2);border-radius:10px;padding:8px 10px}
+  .rv-kpis b{font-size:20px}
+  .rv-kpis span{font-size:12px;color:var(--muted)}
+  .rv-chart{display:flex;align-items:flex-end;gap:2px;height:70px;border-bottom:1px solid var(--line)}
+  .rv-chart i{flex:1;background:var(--accent);border-radius:3px 3px 0 0;min-height:2px}
+  @media (max-width:600px){.rv-kpis{grid-template-columns:repeat(2,1fr)}}
   .lp-contact{display:flex;gap:11px;justify-content:center;flex-wrap:wrap;margin-top:20px}
   /* seven section links + Team Master + Game Master + the auth buttons need ~1250px in English —
      below that swap the text nav for the scrollable chip rail rather than clip the last links */
@@ -1342,6 +1363,19 @@ const DB_KEY = 'rxtraining_v2';
 /* ---------- i18n: English / 中文 (client-facing) ---------- */
 let LANG='en'; try{LANG=localStorage.getItem('rx_lang')||'en';}catch(e){}
 const ZH={
+  // reviews + visitor counter (v6.59)
+  'Reviews':'评价','WHAT FAMILIES SAY':'家长怎么说','review':'条评价','reviews':'条评价','A family':'一位家长',
+  'Different browsers that have opened this site':'打开过本网站的不同浏览器数','visitor':'位访客','visitors':'位访客',
+  'Waiting for approval':'等待审核','Published on our website':'已在网站展示','Not shown publicly':'未公开展示',
+  'Your review':'您的评价','Edit':'编辑','How is training going?':'训练进展如何？',
+  'Leave a review — the owner may share it on our website.':'写一条评价——教练可能会把它展示在我们的网站上。',
+  'Leave a review':'写评价','Your rating':'您的评分','What has training been like for your player?':'孩子的训练体验如何？',
+  'Name shown with the review':'评价显示的名字',
+  'Reviews appear on our website only after the owner approves them. Editing a review sends it for approval again.':'评价经审核通过后才会显示在网站上。修改评价后需要重新审核。',
+  'Send review':'提交评价','Pick a star rating':'请选择星级',
+  'Cannot reach the server — check your connection and try again.':'无法连接服务器——请检查网络后重试。',
+  'Thank you! Your review was sent for approval.':'谢谢！您的评价已提交审核。',
+  'Could not send your review — please try again.':'评价提交失败——请重试。',
   'PLAN3_DESC':'周末自由球局，最多 {max} 人。以实战代替练习 —— 检验这一周的训练成果。',
   'PLAN4_DESC':'周末跑步与体能课，最多 {max} 人。打好体能基础，其他一切才有支撑。',
   'O_GAMES':'完整对抗，教练在场',
@@ -1566,6 +1600,19 @@ const ZH={
   'Session cancelled':'课程已取消','Registration cancelled':'报名已取消'
 };
 const KO={
+  // reviews + visitor counter (v6.59)
+  'Reviews':'후기','WHAT FAMILIES SAY':'가족들의 이야기','review':'개의 후기','reviews':'개의 후기','A family':'한 가족',
+  'Different browsers that have opened this site':'이 사이트를 연 서로 다른 브라우저 수','visitor':'명 방문','visitors':'명 방문',
+  'Waiting for approval':'승인 대기 중','Published on our website':'웹사이트에 게시됨','Not shown publicly':'공개되지 않음',
+  'Your review':'내 후기','Edit':'수정','How is training going?':'훈련은 어떠신가요?',
+  'Leave a review — the owner may share it on our website.':'후기를 남겨 주세요 — 운영자가 웹사이트에 소개할 수 있습니다.',
+  'Leave a review':'후기 남기기','Your rating':'평점','What has training been like for your player?':'자녀의 훈련은 어땠나요?',
+  'Name shown with the review':'후기에 표시될 이름',
+  'Reviews appear on our website only after the owner approves them. Editing a review sends it for approval again.':'후기는 운영자가 승인한 후에만 웹사이트에 표시됩니다. 후기를 수정하면 다시 승인을 받아야 합니다.',
+  'Send review':'후기 보내기','Pick a star rating':'별점을 선택하세요',
+  'Cannot reach the server — check your connection and try again.':'서버에 연결할 수 없습니다 — 연결을 확인하고 다시 시도하세요.',
+  'Thank you! Your review was sent for approval.':'감사합니다! 후기가 승인 요청되었습니다.',
+  'Could not send your review — please try again.':'후기를 보내지 못했습니다 — 다시 시도해 주세요.',
   'PLAN3_DESC':'주말 오픈 런, 최대 {max}명. 훈련이 아닌 실제 경기 — 한 주의 훈련을 시험하는 자리입니다.',
   'PLAN4_DESC':'주말 러닝과 컨디셔닝, 최대 {max}명. 나머지 모든 것을 떠받치는 체력을 만듭니다.',
   'O_GAMES':'풀 게임, 코치가 현장에',
@@ -1782,6 +1829,19 @@ const KO={
   'Session cancelled':'수업이 취소되었습니다','Registration cancelled':'등록이 취소되었습니다'
 };
 const JA={
+  // reviews + visitor counter (v6.59)
+  'Reviews':'レビュー','WHAT FAMILIES SAY':'ご家族の声','review':'件のレビュー','reviews':'件のレビュー','A family':'あるご家族',
+  'Different browsers that have opened this site':'このサイトを開いたブラウザの数','visitor':'人の訪問者','visitors':'人の訪問者',
+  'Waiting for approval':'承認待ち','Published on our website':'ウェブサイトに掲載中','Not shown publicly':'非公開',
+  'Your review':'あなたのレビュー','Edit':'編集','How is training going?':'トレーニングはいかがですか？',
+  'Leave a review — the owner may share it on our website.':'レビューをお寄せください — ウェブサイトで紹介させていただく場合があります。',
+  'Leave a review':'レビューを書く','Your rating':'評価','What has training been like for your player?':'お子さまのトレーニングはいかがでしたか？',
+  'Name shown with the review':'レビューに表示する名前',
+  'Reviews appear on our website only after the owner approves them. Editing a review sends it for approval again.':'レビューはオーナーの承認後にのみウェブサイトに表示されます。編集すると再度承認が必要です。',
+  'Send review':'レビューを送信','Pick a star rating':'星の数を選んでください',
+  'Cannot reach the server — check your connection and try again.':'サーバーに接続できません — 接続を確認してもう一度お試しください。',
+  'Thank you! Your review was sent for approval.':'ありがとうございます！レビューを承認待ちとして送信しました。',
+  'Could not send your review — please try again.':'レビューを送信できませんでした — もう一度お試しください。',
   'PLAN3_DESC':'週末オープンラン、最大 {max} 名。ドリルではなく実際のゲーム —— 一週間の成果を試す場です。',
   'PLAN4_DESC':'週末のランニングとコンディショニング、最大 {max} 名。すべての土台となる体力をつくります。',
   'O_GAMES':'フルゲーム、コーチも現場に',
@@ -3293,14 +3353,15 @@ const ACT_FETCH_LIMIT=400;      // newest N rows pulled on load — keeps egress
 const ACT_KEEP_DAYS=120;        // owner prunes anything older than this
 /* Which actions are worth a push to the owner. Logins/profile edits/feedback views are
    intentionally absent — they'd be constant noise. Owner can widen this in Admin. */
-const ACT_NOTIFY_DEFAULT=['booking_request','cancel','event_register','event_cancel','checkin'];
+const ACT_NOTIFY_DEFAULT=['booking_request','cancel','event_register','event_cancel','checkin','review'];
 const ACT_LABEL={
   login:'signed in', booking_request:'requested a session', cancel:'cancelled a session',
   checkin:'checked in', payment:'payment recorded', credit_used:'used a package credit',
   profile_edit:'updated contact info', event_register:'registered for an event',
   event_cancel:'cancelled an event registration', feedback_viewed:'read coach feedback',
   media_added:'added photos/video to a session',
-  signup:'created an account'
+  signup:'created an account',
+  review:'left a review — approve it in Admin'
 };
 function actShouldNotify(action){
   const mode=DB.settings.activityPush||'important';
@@ -6057,6 +6118,7 @@ function renderLanding(){
     <button onclick="lpGo('lpEvent')">${t('Coming up')}</button>
     <button onclick="lpGo('lpSessions')">${t('Sessions')}</button>
     <button onclick="lpGo('lpCoaches')">${t('Meet the coaches')}</button>
+    ${(RX_PUB&&RX_PUB.reviews||[]).length?`<button onclick="lpGo('lpReviews')">${t('Reviews')}</button>`:''}
     <button onclick="lpGo('lpSports')">${t('Sports')}</button>
     <button onclick="location.href='/team'">🏀 Team Master</button>
     <button onclick="location.href='/game'">🏆 Game Master</button>
@@ -6115,6 +6177,8 @@ function renderLanding(){
       <div class="lp-coaches">${lpCoachCards()}</div>
     </section>
 
+    ${lpReviewsHtml()}
+
     <section class="lp-sec" id="lpSports">
       <div class="lp-kicker">${t("What's next")}</div>
       <h2 class="lp-h2">${t('SPORTS_H')}</h2>
@@ -6139,6 +6203,7 @@ function renderLanding(){
 
     <footer class="lp-foot">
       © ${new Date().getFullYear()} RX Training · Lexington, MA
+      ${lpVisitsHtml()}
       <!-- No coach sign-in button here: coaches use the Coach tab inside the sign-in panel,
            so the footer stays clean without locking anyone out. -->
       <div style="margin-top:10px">
@@ -6977,8 +7042,14 @@ $('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal();}
    does, and several entries below exist because a bug was found in production. When you ship a
    change, add an entry here rather than relying on memory.
    ============================================================================ */
-const BUILD='2026-12-26 21:00 UTC';
+const BUILD='2026-12-26 22:00 UTC';
 const CHANGELOG=[
+ {v:'6.59', d:'2026-12-26', t:'Customer reviews and a visitor counter', items:[
+   '<b>Families can leave a review</b> (1–5 stars and a comment) from the top of <b>My Journey</b>, and choose the name shown with it, which defaults to first name and last initial. One review per family. Editing it sends it back for approval.',
+   '<b>The owner decides what the public sees.</b> New reviews arrive in <b>Admin → Customer reviews</b> as Pending and ping the owner through Activity. Only reviews set to <b>Show on website</b> appear, in a new <b>What families say</b> section after the coaches, with the average rating. Hide or Delete takes one off again.',
+   '<b>Visitor counter.</b> The website footer shows how many people have visited, and Admin shows visitors, visits, today, the last 7 days and a 30-day chart. A visitor is one browser, counted once per sitting. No IP address or cookie is used, and owner and coach devices are not counted.',
+   'Both run through database functions (<b>reviews-visits.sql</b>, run once in Supabase). Unapproved reviews and the visit details never leave the server.'
+ ]},
  {v:'6.58', d:'2026-12-26', t:'Media: deleting files needs the owner sign-in', items:[
    '<b>Deleting a stored photo or video, and republishing the link preview card, now need the owner to be signed in.</b> The media service checks the owner session with the database before it removes or replaces anything. Coaches and clients can still attach and send photos as before. Removing an attachment before sending now leaves the unused file in storage.'
  ]},
@@ -9093,6 +9164,7 @@ function renderJourney(){
   el.innerHTML=`
     <h1 class="page">${t('My Journey')}</h1>
     <div class="sub">${t('Your training story — every session, note and clip in one place.')}</div>
+    ${myReviewCardHtml()}
     <div class="stats" style="margin-bottom:16px">
       <div class="stat"><div class="k">${t('Sessions completed')}</div><div class="v">${st.mine.length}</div>
         <div class="d muted">${st.hours} ${t('hours on court')}</div></div>
@@ -16673,6 +16745,7 @@ function renderAdmin(){
           <button class="btn ghost sm" onclick="clearSyncBlocked()">Dismiss</button>
         </div></div>`;
     })()}
+    ${admRVHtml()}
     <div class="twocol">
       <div class="panel">
         <h3>Default rates (fallback)</h3>
@@ -18020,12 +18093,202 @@ window.addEventListener('resize',()=>{clearTimeout(_rzT);_rzT=setTimeout(()=>{
   const w=window.innerWidth;if(Math.abs(w-_rzW)<2)return;_rzW=w;
   if(AUTH==='owner'&&['finance','pl','booking','customers','coaches'].includes(TAB))refreshOwner();},150);});
 
+/* ---------- Reviews + visit counter (v6.59) -----------------------------------------------
+   Both live behind database functions (reviews-visits.sql), never plain table reads: a review a
+   family writes is 'pending' until the owner publishes it, and only published ones leave the
+   server. The visit counter is one random id per browser (no IP, no cookie), counted once per
+   browser session; owner and coach devices are not counted. */
+var RX_PUB={reviews:null, visitors:0, visits:0};   // var: renderLanding may run before this line
+try{ const c=JSON.parse(localStorage.getItem('rx_pub')||'null'); if(c)RX_PUB=Object.assign(RX_PUB,c); }catch(e){}
+function rxPubSave(){ try{ localStorage.setItem('rx_pub',JSON.stringify(RX_PUB)); }catch(e){} }
+function starsHtml(n,size){
+  n=Math.max(0,Math.min(5,Math.round(+n||0)));
+  return `<span class="rv-stars" style="${size?'font-size:'+size+'px':''}" aria-label="${n} / 5">${'★'.repeat(n)}<span class="rv-off">${'★'.repeat(5-n)}</span></span>`;
+}
+function attrEsc(s){ return escapeHtml(s).replace(/"/g,'&quot;'); }
+async function rxPublicExtras(){
+  if(!supa||!SUPA_OK)return;
+  let vid=''; try{ vid=localStorage.getItem('rx_vid')||''; }catch(e){}
+  if(!/^[a-z0-9]{16,64}$/.test(vid)){
+    vid=Array.from(crypto.getRandomValues(new Uint8Array(12)),b=>b.toString(16).padStart(2,'0')).join('');
+    try{ localStorage.setItem('rx_vid',vid); }catch(e){}
+  }
+  let counted=false; try{ counted=sessionStorage.getItem('rx_visit')==='1'; }catch(e){}
+  const staff=AUTH==='owner'||AUTH==='coach'||!!OWNER_TOK;
+  const doCount=!counted&&!staff;
+  const [v,r]=await Promise.all([
+    supa.rpc('rx_visit',{p_vid:vid,p_count:doCount}).then(x=>x,()=>({})),
+    supa.rpc('rx_reviews_public').then(x=>x,()=>({}))]);
+  if(v&&v.data){ RX_PUB.visitors=+v.data.visitors||0; RX_PUB.visits=+v.data.visits||0;
+    if(doCount){ try{ sessionStorage.setItem('rx_visit','1'); }catch(e){} } }
+  if(r&&Array.isArray(r.data))RX_PUB.reviews=r.data;
+  rxPubSave();
+  try{ if($('#login')&&$('#login').classList.contains('show'))renderLanding(); }catch(e){}
+}
+/* Landing: "What families say" — only published reviews, so the section is absent until one is. */
+function lpReviewsHtml(){
+  if(!RX_PUB)return '';
+  const list=(RX_PUB.reviews||[]).filter(x=>x&&x.rating);
+  if(!list.length)return '';
+  const avg=list.reduce((a,x)=>a+x.rating,0)/list.length;
+  return `<section class="lp-sec" id="lpReviews">
+    <div class="lp-kicker">${t('Reviews')}</div>
+    <h2 class="lp-h2">${t('WHAT FAMILIES SAY')}</h2>
+    <p class="lp-p">${starsHtml(avg,20)} <b style="margin-left:6px">${avg.toFixed(1)}</b> · ${list.length} ${list.length===1?t('review'):t('reviews')}</p>
+    <div class="rv-grid">${list.map(x=>`<figure class="rv-card">
+      ${starsHtml(x.rating,16)}
+      ${(x.body||'').trim()?`<blockquote>“${escapeHtml(x.body.trim())}”</blockquote>`:''}
+      <figcaption>— ${escapeHtml(x.name_shown||t('A family'))}</figcaption>
+    </figure>`).join('')}</div>
+  </section>`;
+}
+function lpVisitsHtml(){
+  if(!RX_PUB)return '';
+  if(!(RX_PUB.visitors>0))return '';
+  return `<div class="lp-visits" title="${t('Different browsers that have opened this site')}">👀 <b>${RX_PUB.visitors.toLocaleString()}</b> ${RX_PUB.visitors===1?t('visitor'):t('visitors')}</div>`;
+}
+
+/* Client: one review per family; editing sends it back for approval. */
+var myReview={id:null, data:null, loaded:false};
+async function loadMyReview(){
+  if(AUTH!=='client'||!clientAs||!supa||!SUPA_OK)return;
+  const id=clientAs;
+  try{ const {data,error}=await supa.rpc('rx_review_mine',{p_customer:id});
+    if(clientAs!==id)return;
+    if(error)throw error;
+    myReview={id, data:data||null, loaded:true, failed:false};
+  }catch(e){ myReview={id, data:null, loaded:true, failed:true}; }
+  const el=$('#rvMine'); if(el)el.outerHTML=myReviewCardHtml();
+}
+function myReviewCardHtml(){
+  if(myReview.id!==clientAs||!myReview.loaded){ setTimeout(loadMyReview,0); return '<div id="rvMine"></div>'; }
+  if(myReview.failed)return '<div id="rvMine"></div>';   // server not set up / offline: offer nothing
+  const r=myReview.data;
+  const st=r?({pending:['orange',t('Waiting for approval')],public:['green',t('Published on our website')],hidden:['',t('Not shown publicly')]}[r.status]||['','']):null;
+  return `<div class="panel" id="rvMine" style="margin-bottom:14px">
+    ${r?`<div class="row" style="justify-content:space-between;align-items:center;gap:8px">
+        <div><b>${t('Your review')}</b> ${starsHtml(r.rating,15)} <span class="pill ${st[0]}">${st[1]}</span></div>
+        <button class="btn sm ghost" onclick="openReviewForm()">${t('Edit')}</button></div>
+      ${(r.body||'').trim()?`<div class="clienttag" style="margin-top:6px">“${escapeHtml(r.body)}”</div>`:''}`
+    :`<div class="row" style="justify-content:space-between;align-items:center;gap:10px">
+        <div><b>${t('How is training going?')}</b><div class="clienttag">${t('Leave a review — the owner may share it on our website.')}</div></div>
+        <button class="btn sm" onclick="openReviewForm()">⭐ ${t('Leave a review')}</button></div>`}
+  </div>`;
+}
+var rvPick=0;
+function openReviewForm(){
+  const c=custById(clientAs); if(!c)return;
+  const r=myReview.id===clientAs?myReview.data:null;
+  rvPick=r?r.rating:0;
+  const parts=(c.name||'').trim().split(/\s+/);
+  const suggest=parts[0]+(parts[1]?' '+parts[1][0]+'.':'');
+  openModal(t('Leave a review'),`
+    <div class="field"><label class="f">${t('Your rating')}</label>
+      <div id="rvStars" class="rv-pick">${[1,2,3,4,5].map(n=>`<button type="button" data-n="${n}" onclick="rvSetStar(${n})" aria-label="${n}">★</button>`).join('')}</div></div>
+    <div class="field"><label class="f">${t('Your review')}</label>
+      <textarea id="rvBody" rows="5" maxlength="1200" placeholder="${attrEsc(t('What has training been like for your player?'))}">${escapeHtml(r?r.body:'')}</textarea></div>
+    <div class="field"><label class="f">${t('Name shown with the review')}</label>
+      <input id="rvName" maxlength="60" value="${attrEsc(r?r.name_shown:suggest)}" placeholder="${attrEsc(suggest)}"></div>
+    <div class="clienttag">${t('Reviews appear on our website only after the owner approves them. Editing a review sends it for approval again.')}</div>`,
+    `<button class="btn ghost" onclick="closeModal()">${t('Cancel')}</button>
+     <button class="btn" id="rvSend" onclick="submitReview()">${t('Send review')}</button>`);
+  rvSetStar(rvPick);
+}
+function rvSetStar(n){
+  rvPick=n;
+  $$('#rvStars button').forEach(b=>b.classList.toggle('on',+b.dataset.n<=n));
+}
+async function submitReview(){
+  if(!rvPick)return flash(t('Pick a star rating'),true);
+  if(!supa||!SUPA_OK)return flash(t('Cannot reach the server — check your connection and try again.'),true);
+  const btn=$('#rvSend'); if(btn)btn.disabled=true;
+  const body=($('#rvBody').value||'').trim(), name=($('#rvName').value||'').trim();
+  try{
+    const {data,error}=await supa.rpc('rx_review_submit',{p_customer:clientAs,p_name:name,p_rating:rvPick,p_body:body});
+    if(error||!data||!data.ok)throw new Error((error&&error.message)||(data&&data.error)||'failed');
+    myReview={id:clientAs,loaded:true,data:{rating:rvPick,body,name_shown:name,status:'pending'}};
+    logAct('review','★'.repeat(rvPick)+(body?' · '+body.slice(0,80):''),clientAs);
+    closeModal(); flash(t('Thank you! Your review was sent for approval.'));
+    const el=$('#rvMine'); if(el)el.outerHTML=myReviewCardHtml();
+  }catch(e){ if(btn)btn.disabled=false; flash(t('Could not send your review — please try again.'),true); }
+}
+
+/* Owner (Admin): approve which reviews the public sees, and the visit numbers. */
+var ownRV={reviews:null, stats:null, at:0, busy:false};
+async function admLoadRV(force){
+  if(AUTH!=='owner'||!OWNER_TOK||!supa||!SUPA_OK||ownRV.busy)return;
+  if(!force&&Date.now()-ownRV.at<30000)return;
+  ownRV.busy=true;
+  try{
+    const [a,b]=await Promise.all([supa.rpc('rx_reviews_all',{p_token:OWNER_TOK}),supa.rpc('rx_visit_stats',{p_token:OWNER_TOK})]);
+    if(a.error&&/function|schema/i.test(a.error.message||''))ownRV.missing=true;
+    ownRV.reviews=a.data||[]; ownRV.stats=b.data||null; ownRV.at=Date.now();
+  }catch(e){} finally{ ownRV.busy=false; }
+  const el=$('#admRV'); if(el)el.innerHTML=admRVInner();
+}
+function admRVHtml(){ setTimeout(()=>admLoadRV(false),0); return `<div id="admRV">${admRVInner()}</div>`; }
+function admRVInner(){
+  if(ownRV.missing)return `<div class="panel" style="margin-bottom:16px"><h3>Reviews &amp; visitors</h3>
+    <div class="clienttag">Not set up yet — run <b style="color:var(--txt)">reviews-visits.sql</b> in the Supabase SQL editor, then reload.</div></div>`;
+  const rs=ownRV.reviews, s=ownRV.stats;
+  const pend=(rs||[]).filter(r=>r.status==='pending').length;
+  const pub=(rs||[]).filter(r=>r.status==='public').length;
+  const days=(s&&s.days)||[];
+  const today=days[0]&&days[0].day===todayISO()?days[0]:null;
+  const last7=days.slice(0,7).reduce((a,d)=>a+(+d.visitors||0),0);
+  const chart=days.slice(0,30).reverse(), max=Math.max(1,...chart.map(d=>+d.visitors||0));
+  const row=r=>{const c=custById(r.customer_id);
+    const pill={pending:'<span class="pill orange">Pending</span>',public:'<span class="pill green">Public</span>',hidden:'<span class="pill">Hidden</span>'}[r.status]||'';
+    return `<div class="rv-own">
+      <div class="row" style="justify-content:space-between;align-items:center;gap:8px">
+        <div>${starsHtml(r.rating,15)} ${pill} <b>${escapeHtml(r.name_shown||'')}</b>
+          <span class="clienttag">${c?'· '+escapeHtml(c.name):''} · ${escapeHtml((r.updated||'').slice(0,10))}</span></div>
+        <div class="row" style="gap:6px">
+          ${r.status!=='public'?`<button class="btn sm" onclick="admSetReview('${r.id}','public')">Show on website</button>`:''}
+          ${r.status!=='hidden'?`<button class="btn sm ghost" onclick="admSetReview('${r.id}','hidden')">Hide</button>`:''}
+          <button class="btn sm ghost" style="color:var(--red)" onclick="admDelReview('${r.id}')">Delete</button>
+        </div></div>
+      ${(r.body||'').trim()?`<div class="clienttag" style="margin-top:6px;white-space:pre-wrap">“${escapeHtml(r.body)}”</div>`:''}
+    </div>`;};
+  return `<div class="twocol" style="margin-bottom:16px">
+    <div class="panel">
+      <h3>Customer reviews ${pend?`<span class="pill orange">${pend} waiting</span>`:''}</h3>
+      <div class="clienttag" style="margin-bottom:10px">Families leave a review from <b style="color:var(--txt)">My Journey</b>. Nothing appears on the website until you choose <b style="color:var(--txt)">Show on website</b>; ${pub} ${pub===1?'review is':'reviews are'} public now. An edited review comes back here as pending.</div>
+      ${rs===null?'<div class="empty">Loading…</div>':rs.length?rs.map(row).join(''):'<div class="empty">No reviews yet.</div>'}
+    </div>
+    <div class="panel">
+      <h3>Website visitors</h3>
+      ${s?`<div class="rv-kpis">
+          <div><b>${(+s.visitors||0).toLocaleString()}</b><span>visitors, all time</span></div>
+          <div><b>${(+s.visits||0).toLocaleString()}</b><span>visits</span></div>
+          <div><b>${today?today.visitors:0}</b><span>today</span></div>
+          <div><b>${last7}</b><span>last 7 days</span></div></div>
+        ${chart.length?`<div class="rv-chart" role="img" aria-label="Visitors per day, last ${chart.length} days">${chart.map(d=>`<i style="height:${Math.round((+d.visitors||0)/max*100)}%" title="${d.day}: ${d.visitors} visitor${d.visitors==1?'':'s'}, ${d.visits} visit${d.visits==1?'':'s'}"></i>`).join('')}</div>
+          <div class="clienttag" style="display:flex;justify-content:space-between"><span>${chart[0].day}</span><span>${chart[chart.length-1].day}</span></div>`:''}
+        <div class="clienttag" style="margin-top:8px">A visitor is one browser; a visit is one sitting. Your own and coaches' devices are not counted. The total also shows in the website footer.</div>`
+      :'<div class="empty">Loading…</div>'}
+    </div></div>`;
+}
+async function admSetReview(id,status){
+  const {data,error}=await supa.rpc('rx_review_set',{p_token:OWNER_TOK,p_id:id,p_status:status});
+  if(error||!data)return flash('Could not update that review — try signing in again',true);
+  flash(status==='public'?'Review is now on the website ✓':'Review hidden from the website');
+  await admLoadRV(true); rxPublicExtras();
+}
+async function admDelReview(id){
+  if(!confirm('Delete this review permanently? The family can write a new one.'))return;
+  const {data,error}=await supa.rpc('rx_review_delete',{p_token:OWNER_TOK,p_id:id});
+  if(error||!data)return flash('Could not delete that review',true);
+  flash('Review deleted'); await admLoadRV(true); rxPublicExtras();
+}
+
 /* ---------- boot ---------- */
 (async function(){
   if(!getSupaCfg()){ $('#connect').classList.add('show');return; }  // only if no credentials baked in
   DB = await bootLoad();
   if(!SUPA_OK) flash('Cloud offline — check connection and refresh',true);
   initAuth();
+  rxPublicExtras();
 })();
 
 /* ---- Editing something should not throw the page away ----------------------
