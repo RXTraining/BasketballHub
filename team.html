@@ -93,6 +93,8 @@ label.f{display:block;font-size:13px;font-weight:700;color:var(--muted);margin:1
 .ind .tally{font-weight:900;font-size:18px;min-width:64px;text-align:right}
 .ind button{min-width:52px;min-height:48px;border-radius:10px;border:1px solid var(--line);background:#fff;font-weight:900;font-size:17px}
 .ind button.good{background:#e8f6ee;color:var(--green)} .ind button.on{background:var(--accent);color:#fff}
+.ind input.mark{width:92px;min-height:44px;font-size:17px;font-weight:800;text-align:right;padding:6px 8px}
+body.ro .ind input.mark{display:none}
 .ind .btn{background:var(--accent);color:#fff;border:0;min-width:auto;min-height:40px;font-size:14px;padding:8px 14px}
 table.box{width:100%;border-collapse:collapse;font-size:14px}
 table.box th,table.box td{padding:7px 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
@@ -438,7 +440,7 @@ Players join with a **Viewer** invite. They can read every practice, game, box s
 
 You sign in under **Owner** with the RX.TRAINING owner password and see every league, school and team. When you are already signed in to RX.TRAINING as owner, the 🏀 Team Master button in its top bar opens Team Master directly.
 
-1. **+ New team**: school or club, league (optional), team name, level, season and sport (🏀 Basketball or ⚽ Soccer). The team starts with that sport's standard drill library, stat buttons and ratings. Soccer games are 2 halves, 11 v 11 (or 9, 7, 5 a side), with no foul-outs, and the best lineup always includes a goalkeeper.
+1. **+ New team**: school or club, league (optional), team name, level, season and sport (🏀 Basketball, ⚽ Soccer or 🏃 Track & Conditioning). The team starts with that sport's standard drill library, stat buttons and ratings. Soccer games are 2 halves, 11 v 11 (or 9, 7, 5 a side), with no foul-outs, and the best lineup always includes a goalkeeper. Track teams have no game screen: sprints and runs are **timed drills** (type each runner's time, Enter moves to the next runner; several attempts are fine, the best one counts), jumps are **distance drills**, and relays are team drills. Ratings are Speed, Endurance, Power, Strength, Winning and Coach rating, and each runner's page shows their **personal bests**. Any team can add a timed or distance drill under Drills.
 2. Open the team, then **👥 People → + Invite someone**. Pick the role — Manager, Coach or Viewer — and tap **Create code**.
 3. Tap **Copy message** and send it by text or email. It carries the link and the 8-character code.
 4. On **👥 People** you can change anyone’s role or **Remove** them; access ends at once. Unused invites can be cancelled.
@@ -632,8 +634,70 @@ const SPORTS={
       bestHint:"Best lineup uses the players' ratings from practice: one goalkeeper, then defenders, midfielders and a forward."},
     defTypes:['tackle','intc','block','clear','save'], oopsTypes:['tov','foul'],
     camDemo:null
+  },
+  /* Track & conditioning: practice is mostly timed runs and measured jumps — each runner's best mark in a
+     run is compared with the rest of that run. No live game screen (game:null); relays are team drills. */
+  track:{
+    label:'Track & Conditioning', icon:'🏃', status:'live', positions:['SPR','MID','DIST','JMP','THR'],
+    actions:[
+      {k:'leg_won',l:'Won leg 🏁',pts:1,c:'good'},{k:'hustle',l:'Hustle'},
+      {k:'false_start',l:'False start',c:'bad'},{k:'baton_drop',l:'Baton drop',c:'bad'}],
+    drills:[
+      {name:'Relay race (4 legs)',kind:'team',scoring:{type:'points',target:3},notes:'+1 to the squad for every leg won'},
+      {name:'40 m sprint',kind:'individual',scoring:{type:'time',skill:'speed'}},
+      {name:'100 m',kind:'individual',scoring:{type:'time',skill:'speed'}},
+      {name:'Pro agility shuttle (5-10-5)',kind:'individual',scoring:{type:'time',skill:'speed'}},
+      {name:'400 m',kind:'individual',scoring:{type:'time',skill:'endurance'}},
+      {name:'Mile',kind:'individual',scoring:{type:'time',skill:'endurance'}},
+      {name:'Standing long jump',kind:'individual',scoring:{type:'distance',unit:'ft',skill:'power'}},
+      {name:'Push-ups (1 min)',kind:'individual',scoring:{type:'count'}},
+      {name:'Burpees (1 min)',kind:'individual',scoring:{type:'count'}},
+      {name:'Running form — effort',kind:'individual',scoring:{type:'rating',max:5}}],
+    skills:[
+      {k:'speed',    s:'SPD',l:'Speed',       d:'Best times in sprint and agility drills, compared with everyone else in the same run'},
+      {k:'endurance',s:'END',l:'Endurance',   d:'Best times in 400 m and longer runs, compared with everyone else in the same run'},
+      {k:'power',    s:'PWR',l:'Power',       d:'Best marks in jumps and throws, compared with everyone else in the same run'},
+      {k:'strength', s:'STR',l:'Strength',    d:'Reps in count drills (push-ups, burpees…), compared with everyone else in the same run'},
+      {k:'winning',  s:'WIN',l:'Winning',     d:'Relay and team-drill win rating (Elo): beating stronger squads counts more'},
+      {k:'effort',   s:'CR', l:'Coach rating',d:'1–5 ratings from rated drills'}],
+    weights:{speed:25,endurance:25,power:15,strength:15,winning:10,effort:10},
+    measureSkills:[['speed','Speed'],['endurance','Endurance'],['power','Power']],
+    rate(L,{sum,shrinkRate,scaleWithin}){
+      const rP=sum('rsum')/(sum('rn')||1)||.6;
+      const raw={speed:{},endurance:{},power:{},strength:{},winning:{},effort:{}};
+      L.forEach(p=>{const x=p.w,id=p.pid,m=k=>x[k+'_n']>0?shrinkRate(x[k+'_s'],x[k+'_n'],1,1.5):null;
+        raw.speed[id]=m('speed');raw.endurance[id]=m('endurance');raw.power[id]=m('power');
+        raw.strength[id]=x.cn>0?shrinkRate(x.csum,x.cn,1,1.5):null;
+        raw.winning[id]=p.eloN>0?p.elo:null;
+        raw.effort[id]=x.rn>0?shrinkRate(x.rsum,x.rn,rP,1.5):null;
+      });
+      const out={};Object.keys(raw).forEach(k=>out[k]=scaleWithin(raw[k]));return out;
+    },
+    pts:{h:'LEGS',word:'legs won'},
+    cols:[{h:'Legs won',v:n=>n.leg_won||0,b:1},{h:'Hustle',v:n=>n.hustle||0},{h:'False starts',v:n=>n.false_start||0},{h:'Baton drops',v:n=>n.baton_drop||0}],
+    game:null, teamPts:[1],
+    defTypes:[], oopsTypes:['false_start','baton_drop'],
+    camDemo:null
   }
 };
+/* Measured drills (any sport): 'time' — lower is better, seconds; 'distance' — higher is better, in the
+   drill's unit (m or ft). Each mark is one drill_result entry (value = the mark); a runner's best counts. */
+const isMeasure=sc=>!!sc&&(sc.type==='time'||sc.type==='distance');
+const measureSkill=d=>{const sc=d.scoring||{};if(sc.skill)return sc.skill;if(sc.type==='distance')return 'power';
+  return /mile|800|1[56]00|3200|[0-9]\s?k\b|km|cooper|tempo|lap|distance|cross|endur/i.test(d.name||'')?'endurance':'speed';};
+const fmtMeasure=(v,sc)=>{v=Number(v);if(!isFinite(v))return '–';sc=sc||{};
+  if(sc.type==='time'){if(v>=60){const m=Math.floor(v/60),s=v-60*m;return m+':'+(s<10?'0':'')+s.toFixed(2);}return v.toFixed(2)+' s';}
+  return v.toFixed(2)+' '+(sc.unit||'m');};
+// "12.4", "1:05.3", "5:42" → seconds; a distance is just a number (feet may be typed 7'4" or 7-4)
+function parseMeasure(str,sc){
+  str=String(str||'').trim().replace(',','.');if(!str)return null;
+  if(sc.type==='time'){const p=str.split(':').map(Number);if(p.some(x=>!isFinite(x)||x<0))return null;
+    const v=p.length===3?p[0]*3600+p[1]*60+p[2]:p.length===2?p[0]*60+p[1]:p[0];return v>0?v:null;}
+  const ft=str.match(/^(\d+)\s*(?:'|ft|-)\s*(\d+(?:\.\d+)?)\s*(?:"|in)?$/i);
+  if(ft&&(sc.unit||'m')==='ft'){const v=Number(ft[1])+Number(ft[2])/12;return v>0?v:null;}
+  const v=Number(str.replace(/[^\d.]/g,''));return v>0?v:null;
+}
+const betterMark=(sc,a,b)=>a==null?b:b==null?a:(sc.type==='time'?Math.min(a,b):Math.max(a,b));
 /* Box-score columns: a sport with `cols` uses them; basketball keeps its own hand-made tables. */
 const counts=evs=>{const n={};evs.forEach(e=>{n[e.type]=(n[e.type]||0)+1;});return n;};
 const colHeads=()=>sport().cols.map(c=>`<th>${c.h}</th>`).join('');
@@ -994,7 +1058,10 @@ function indTally(segId,pid){
   const makes=ev.filter(e=>e.type==='drill_make').length, misses=ev.filter(e=>e.type==='drill_miss').length;
   const count=ev.filter(e=>e.type==='drill_count').length;
   const r=ev.filter(e=>e.type==='rating');const rating=r.length?Number(r[r.length-1].value):null;
-  return {makes,att:makes+misses,count,rating};
+  const marks=ev.filter(e=>e.type==='drill_result'&&Number(e.value)>0).map(e=>Number(e.value));
+  const g=seg(segId),sc=((g&&drill(g.drill_id))||{}).scoring||{};
+  const best=marks.reduce((a,v)=>betterMark(sc,a,v),null);
+  return {makes,att:makes+misses,count,rating,marks,best,last:marks.length?marks[marks.length-1]:null};
 }
 function boxScore(){                 // per player, whole session
   const rows={};const get=pid=>rows[pid]||(rows[pid]={pid,pts:0,fgm:0,fga:0,tpm:0,tpa:0,ftm:0,fta:0,oreb:0,dreb:0,ast:0,stl:0,blk:0,defl:0,tov:0,foul:0,charge:0,dw:0,dp:0,n:{}});
@@ -1073,7 +1140,7 @@ function computeRatings(opt){
   const sessById={};S.sessions.forEach(s=>sessById[s.id]=s);
   const inRange=s=>s&&(!since||s.date>=since);
   const wOf=s=>Math.pow(.5,Math.max(0,(now-new Date(s.date+'T18:00:00').getTime())/864e5)/HALF_LIFE);
-  const P={};roster().forEach(p=>P[p.id]={pid:p.id,apps:0,appsN:0,elo:1500,eloN:0,
+  const P={};roster().forEach(p=>P[p.id]={pid:p.id,apps:0,appsN:0,runsN:0,elo:1500,eloN:0,
     w:{fgm:0,fga:0,tpm:0,ftm:0,fta:0,dm:0,da:0,pts:0,oreb:0,dreb:0,ast:0,tov:0,stl:0,blk:0,defl:0,charge:0,rsum:0,rn:0,dsum:0,dn:0,csum:0,cn:0}});
   const segEv={};H.events.forEach(e=>{if(!e.void)(segEv[e.segment_id]=segEv[e.segment_id]||[]).push(e);});
   const segs=H.segments.filter(g=>inRange(sessById[g.session_id]))
@@ -1102,14 +1169,21 @@ function computeRatings(opt){
       const per={};ev.filter(e=>e.type==='drill_count'&&P[e.player_id]).forEach(e=>per[e.player_id]=(per[e.player_id]||0)+1);
       const m=avg(Object.values(per));
       if(m>0)Object.entries(per).forEach(([pid,c])=>{P[pid].w.csum+=w*c/m;P[pid].w.cn+=w;});
+    } else if(isMeasure(d.scoring)){
+      // like a count: each runner's best mark against the average best of that run (faster / further = above 1)
+      const sc=d.scoring,low=sc.type==='time',k=measureSkill(d),best={};
+      ev.filter(e=>e.type==='drill_result'&&P[e.player_id]&&Number(e.value)>0).forEach(e=>best[e.player_id]=betterMark(sc,best[e.player_id],Number(e.value)));
+      const m=avg(Object.values(best));
+      if(m>0)Object.entries(best).forEach(([pid,v])=>{const x=P[pid].w;x[k+'_s']=(x[k+'_s']||0)+w*(low?m/v:v/m);x[k+'_n']=(x[k+'_n']||0)+w;});
     }
+    if(g.kind!=='team')new Set(ev.map(e=>e.player_id).filter(pid=>pid&&P[pid])).forEach(pid=>P[pid].runsN++);
     ev.forEach(e=>{
       if(!e.player_id||!P[e.player_id])return;const x=P[e.player_id].w;
       switch(e.type){
         case 'fg2_make':x.fgm+=w;x.fga+=w;x.pts+=2*w;break; case 'fg2_miss':x.fga+=w;break;
         case 'fg3_make':x.fgm+=w;x.fga+=w;x.tpm+=w;x.pts+=3*w;break; case 'fg3_miss':x.fga+=w;break;
         case 'ft_make':x.ftm+=w;x.fta+=w;x.pts+=w;break; case 'ft_miss':x.fta+=w;break;
-        case 'drill_make':x.dm+=w;x.da+=w;break; case 'drill_miss':x.da+=w;break;
+        case 'drill_make':x.dm+=w;x.da+=w;break; case 'drill_miss':x.da+=w;break; case 'drill_result':break;
         case 'rating':{const v=Number(e.value)/((d.scoring&&d.scoring.max)||5);x.rsum+=v*w;x.rn+=w;
           if(/defen|slide|shell|stop/i.test(d.name||'')){x.dsum+=v*w;x.dn+=w;}break;}
         default:x[e.type]=(x[e.type]||0)+w;      // any other entry type is counted (each sport reads its own)
@@ -1129,7 +1203,9 @@ function computeRatings(opt){
   L.forEach(p=>{
     const sk={};skillList().forEach(s=>sk[s.k]=(scaled[s.k]||{})[p.pid]);
     let num=0,den=0;skillList().forEach(s=>{if(sk[s.k]!=null&&W[s.k]>0){num+=W[s.k]*sk[s.k];den+=W[s.k];}});
-    out[p.pid]={pid:p.pid,skills:sk,overall:den?Math.round(num/den):null,elo:Math.round(p.elo),apps:p.appsN,low:p.appsN<3,w:p.w};
+    // a sport without games (track) settles on all drill runs, not just team drills
+    out[p.pid]={pid:p.pid,skills:sk,overall:den?Math.round(num/den):null,elo:Math.round(p.elo),apps:p.appsN,runs:p.runsN,
+      low:(sport().game?p.appsN:p.appsN+p.runsN)<3,w:p.w};
   });
   if(!since)RCACHE={teamId:V.teamId,at:Date.now(),r:out};
   return out;
@@ -1337,6 +1413,7 @@ function gameSuggestions(st){
 /* ---------- game screens ---------- */
 let GSEL=null;               // selected chip in the live game (on the floor or on the bench)
 function newGame(){
+  if(!sport().game)return toast(sport().label+' has no live game screen — record races as practice drills',true);
   const G=sport().game,gd=gameDefaults(),po=G.periodOptions;
   openSheet(`<h2 style="margin-top:0">New game</h2>
     <label class="f">Opponent</label><input id="gO" placeholder="e.g. Arlington">
@@ -2313,7 +2390,7 @@ function vTeam(){
 function tPractices(){
   const list=S.sessions.filter(s=>s.team_id===V.teamId).sort((a,b)=>a.date<b.date?1:a.date>b.date?-1:(a.created<b.created?1:-1));
   return `${can('manager')?`<div class="row"><button class="btn grow" onclick="newSession()" ${roster().length?'':'disabled'}>▶ Start a practice</button>
-      <button class="btn ghost grow" onclick="newGame()" ${roster().length>=5?'':'disabled'}>${sport().icon} Start a game</button></div>`:'<p class="small muted">View only — your role can read practices and games.</p>'}
+      ${sport().game?`<button class="btn ghost grow" onclick="newGame()" ${roster().length>=5?'':'disabled'}>${sport().icon} Start a game</button>`:''}</div>`:'<p class="small muted">View only — your role can read practices and games.</p>'}
     ${roster().length?'':'<p class="small muted">Add players to the roster first.</p>'}
     <div class="list" style="margin-top:10px">${list.map(s=>`<div class="item" onclick="openSession('${s.id}')">
       <div style="font-size:20px">${isGame(s)?sport().icon:'🏋'}</div>
@@ -2347,7 +2424,7 @@ function tRatings(){
     ${anyData?`<div class="panel scroll" style="padding:6px;margin-top:10px"><table class="box"><tr><th>#</th><th style="text-align:left">Player</th>${hdr('overall')}OVR</th>
       ${skillList().map(s=>hdr(s.k)+s.s+'</th>').join('')}</tr>
       ${rows.map((x,i)=>`<tr style="cursor:pointer" onclick="go('player',{playerId:'${x.p.id}'})"><td>${val(x)==null?'':i+1}</td>
-        <td style="text-align:left"><b>${esc(pname(x.p))}</b>${x.r.low?' <span class="pill gray" title="Fewer than 3 team drills — rating still settling">few drills</span>':''}</td>
+        <td style="text-align:left"><b>${esc(pname(x.p))}</b>${x.r.low?` <span class="pill gray" title="Fewer than 3 ${sport().game?'team drills':'drills'} — rating still settling">few drills</span>`:''}</td>
         <td style="font-weight:900;${tint(x.r.overall)}">${x.r.overall==null?'–':x.r.overall}</td>
         ${skillList().map(s=>`<td style="${tint(x.r.skills[s.k])}">${x.r.skills[s.k]==null?'–':x.r.skills[s.k]}</td>`).join('')}</tr>`).join('')}
       </table></div>
@@ -2365,16 +2442,17 @@ function drillRecords(since){
   H.segments.filter(g=>g.kind!=='team'&&sessById[g.session_id]&&(!since||sessById[g.session_id].date>=since)).forEach(g=>{
     const d=drill(g.drill_id);if(!d)return;const t=(byDrill[d.id]=byDrill[d.id]||{d,per:{}});
     H.events.filter(e=>!e.void&&e.segment_id===g.id&&e.player_id).forEach(e=>{
-      const x=(t.per[e.player_id]=t.per[e.player_id]||{m:0,a:0,c:0,runs:new Set(),r:[]});x.runs.add(g.id);
-      if(e.type==='drill_make'){x.m++;x.a++;}else if(e.type==='drill_miss')x.a++;else if(e.type==='drill_count')x.c++;else if(e.type==='rating')x.r.push(Number(e.value));});
+      const x=(t.per[e.player_id]=t.per[e.player_id]||{m:0,a:0,c:0,runs:new Set(),r:[],best:null});x.runs.add(g.id);
+      if(e.type==='drill_make'){x.m++;x.a++;}else if(e.type==='drill_miss')x.a++;else if(e.type==='drill_count')x.c++;else if(e.type==='rating')x.r.push(Number(e.value));
+      else if(e.type==='drill_result'&&Number(e.value)>0)x.best=betterMark(d.scoring||{},x.best,Number(e.value));});
   });
   const blocks=Object.values(byDrill).map(({d,per})=>{
-    const sc=d.scoring||{};
+    const sc=d.scoring||{},ms=isMeasure(sc);
     const list=Object.entries(per).map(([pid,x])=>({p:player(pid),x,
-      v:sc.type==='makes'?(x.a>=5?x.m/x.a:null):sc.type==='rating'?(x.r.length?avg(x.r):null):(x.runs.size?x.c/x.runs.size:null)}))
-      .filter(o=>o.p&&o.v!=null).sort((a,b)=>b.v-a.v).slice(0,3);
+      v:ms?x.best:sc.type==='makes'?(x.a>=5?x.m/x.a:null):sc.type==='rating'?(x.r.length?avg(x.r):null):(x.runs.size?x.c/x.runs.size:null)}))
+      .filter(o=>o.p&&o.v!=null).sort((a,b)=>ms&&sc.type==='time'?a.v-b.v:b.v-a.v).slice(0,3);
     if(!list.length)return '';
-    const show=o=>sc.type==='makes'?`${o.x.m}/${o.x.a} · ${Math.round(100*o.v)}%`:sc.type==='rating'?`${o.v.toFixed(1)} avg`:`${o.v.toFixed(1)} per run`;
+    const show=o=>ms?`${fmtMeasure(o.v,sc)} best`:sc.type==='makes'?`${o.x.m}/${o.x.a} · ${Math.round(100*o.v)}%`:sc.type==='rating'?`${o.v.toFixed(1)} avg`:`${o.v.toFixed(1)} per run`;
     return `<div class="panel"><b>${esc(d.name)}</b>${list.map((o,i)=>`<div class="ind"><div class="who">${['🥇','🥈','🥉'][i]} ${esc(pname(o.p))}</div><div class="tally" style="font-size:15px">${show(o)}</div></div>`).join('')}</div>`;
   }).join('');
   return blocks?`<h2>Drill leaders</h2>${blocks}`:'';
@@ -2439,9 +2517,10 @@ function vPlayer(){
   return head+`
     <div class="panel"><div class="row"><div class="grow"><div class="small muted">Overall</div>
       <div style="font-size:44px;font-weight:900;color:var(--accent);line-height:1">${R.overall==null?'–':R.overall}</div>
-      <div class="small muted">${R.apps||0} team drills · win rating ${R.elo||1500}${R.low?' · rating still settling':''}</div></div></div>
+      <div class="small muted">${SP.game?'':(R.runs||0)+' drill runs · '}${R.apps||0} team drills · win rating ${R.elo||1500}${R.low?' · rating still settling':''}</div></div></div>
       ${skillBars}<div class="small muted">The thin line marks the team average (50).</div></div>
-    ${lineChart('pts',SP.pts.word.replace(/^./,c=>c.toUpperCase())+' per practice',CHARTS.pts)}
+    ${personalBests(p.id)}
+    ${SP.game?lineChart('pts',SP.pts.word.replace(/^./,c=>c.toUpperCase())+' per practice',CHARTS.pts):''}
     ${lineChart('elo','Win rating after each practice',CHARTS.elo)}
     ${cols?`<h2>Season</h2><div class="panel scroll" style="padding:6px"><table class="box"><tr><th>Practices</th>${colHeads()}<th>Drills W-L</th></tr>
       <tr><td>${hist.length}</td>${colCells(totN)}<td>${tot.w||0}-${tot.l||0}</td></tr></table></div>
@@ -2453,6 +2532,26 @@ function vPlayer(){
       ${hist.slice().reverse().map(h=>`<tr style="cursor:pointer" onclick="openSession('${h.s.id}')"><td>${fmtDate(h.s.date)}</td><td><b>${h.pts}</b></td><td>${h.fgm}-${h.fga}</td><td>${h.reb}</td><td>${h.ast}</td><td>${h.stl}</td><td>${h.tov}</td><td>${h.w}-${h.l}</td></tr>`).join('')}</table></div>`}
     ${playerGamesHtml(p.id)}
     ${can('coach')?`<button class="btn ghost wide" onclick="playerForm('${p.id}')">Edit player</button>`:''}`;
+}
+/* Personal bests in timed / measured drills: best mark, latest mark, and how many runs, per drill. */
+function personalBests(pid){
+  const sessById={};S.sessions.forEach(s=>sessById[s.id]=s);
+  const by={};
+  H.segments.filter(g=>g.kind!=='team'&&sessById[g.session_id]).sort((a,b)=>sessById[a.session_id].date<sessById[b.session_id].date?-1:1).forEach(g=>{
+    const d=drill(g.drill_id);if(!d||!isMeasure(d.scoring))return;
+    const ms=H.events.filter(e=>!e.void&&e.segment_id===g.id&&e.player_id===pid&&e.type==='drill_result'&&Number(e.value)>0).map(e=>Number(e.value));
+    if(!ms.length)return;const sc=d.scoring,x=(by[d.id]=by[d.id]||{d,best:null,bestDate:'',first:null,last:null,runs:0});
+    const runBest=ms.reduce((a,v)=>betterMark(sc,a,v),null);
+    if(x.best==null||betterMark(sc,x.best,runBest)!==x.best){x.best=runBest;x.bestDate=sessById[g.session_id].date;}
+    if(x.first==null)x.first=runBest;x.last=runBest;x.runs++;
+  });
+  const rows=Object.values(by);if(!rows.length)return '';
+  const chg=x=>{if(x.runs<2)return '';const sc=x.d.scoring,d=sc.type==='time'?x.first-x.last:x.last-x.first;
+    return d===0?'–':`<span style="color:${d>0?'var(--accent)':'var(--muted)'}">${d>0?'▲':'▼'} ${fmtMeasure(Math.abs(d),sc)}</span>`;};
+  return `<h2>Personal bests</h2><div class="panel scroll" style="padding:6px"><table class="box"><tr><th style="text-align:left">Drill</th><th>Best</th><th>When</th><th>Latest</th><th>Since first</th><th>Runs</th></tr>
+    ${rows.map(x=>`<tr><td style="text-align:left"><b>${esc(x.d.name)}</b></td><td><b>${fmtMeasure(x.best,x.d.scoring)}</b></td><td>${fmtDate(x.bestDate)}</td>
+      <td>${fmtMeasure(x.last,x.d.scoring)}</td><td>${chg(x)}</td><td>${x.runs}</td></tr>`).join('')}</table></div>
+    <p class="small muted">Each run counts the player's best attempt. ▲ = faster (or further) than their first run.</p>`;
 }
 /* Games for the player page — each game replayed with the same engine as the live screen. */
 function playerGamesHtml(pid){
@@ -2526,7 +2625,8 @@ function tDrills(){
 function drillDesc(d){
   const s=d.scoring||{};
   const how=d.kind==='team'?(s.target?'Points, first to '+s.target:'Points'):
-    s.type==='makes'?('Makes out of '+(s.attempts||'?')):s.type==='rating'?('Coach rating 1–'+(s.max||5)):'Count (reps / makes)';
+    s.type==='makes'?('Makes out of '+(s.attempts||'?')):s.type==='rating'?('Coach rating 1–'+(s.max||5)):
+    s.type==='time'?'Time — fastest counts':s.type==='distance'?'Distance ('+(s.unit||'m')+') — longest counts':'Count (reps / makes)';
   return esc(how+(d.notes?' · '+d.notes:''));
 }
 function drillForm(id){
@@ -2539,22 +2639,33 @@ function drillForm(id){
     <div id="dInd"><label class="f">Scored by</label><select id="dS" onchange="drillFormSync()">
       <option value="makes" ${s.type==='makes'?'selected':''}>Makes / attempts</option>
       <option value="count" ${s.type==='count'?'selected':''}>Count (reps or makes in a time)</option>
-      <option value="rating" ${s.type==='rating'?'selected':''}>Coach rating 1–5</option></select>
-      <div id="dAwrap"><label class="f">Attempts each</label><input id="dA" inputmode="numeric" value="${esc(s.attempts||'')}" placeholder="10"></div></div>
+      <option value="rating" ${s.type==='rating'?'selected':''}>Coach rating 1–5</option>
+      <option value="time" ${s.type==='time'?'selected':''}>Time (sprints, runs) — fastest counts</option>
+      <option value="distance" ${s.type==='distance'?'selected':''}>Distance (jumps, throws) — longest counts</option></select>
+      <div id="dAwrap"><label class="f">Attempts each</label><input id="dA" inputmode="numeric" value="${esc(s.attempts||'')}" placeholder="10"></div>
+      <div id="dUwrap"><label class="f">Measured in</label><select id="dU"><option value="ft" ${s.unit!=='m'?'selected':''}>Feet</option><option value="m" ${s.unit==='m'?'selected':''}>Metres</option></select></div>
+      ${sport().measureSkills?`<div id="dSkwrap"><label class="f">Counts toward</label><select id="dSk">${sport().measureSkills.map(([k,l])=>
+        `<option value="${k}" ${(d?measureSkill(d):'speed')===k?'selected':''}>${l}</option>`).join('')}</select></div>`:''}</div>
     <label class="f">Notes</label><input id="dNo" value="${esc(d?d.notes:'')}" placeholder="+1 for every stop">
     <div class="row" style="margin-top:16px">${d?`<button class="btn ghost" onclick="archiveDrill('${d.id}')">Remove</button>`:''}
       <button class="btn ghost grow" onclick="closeSheet()">Cancel</button><button class="btn grow" onclick="saveDrill('${id||''}')">Save</button></div>`);
-  drillFormSync();
+  drillFormSync.last=null;drillFormSync();
 }
 function drillFormSync(){
   const team=$('#dK').value==='team';$('#dTeam').style.display=team?'':'none';$('#dInd').style.display=team?'none':'';
-  $('#dAwrap').style.display=$('#dS').value==='makes'?'':'none';
+  const t=$('#dS').value;$('#dAwrap').style.display=t==='makes'?'':'none';$('#dUwrap').style.display=t==='distance'?'':'none';
+  if($('#dSkwrap'))$('#dSkwrap').style.display=isMeasure({type:t})?'':'none';
+  // a distance drill on a track team defaults to Power, a time drill to Speed
+  if($('#dSk')&&drillFormSync.last&&drillFormSync.last!==t&&isMeasure({type:t}))$('#dSk').value=t==='distance'?'power':'speed';
+  drillFormSync.last=t;
 }
 function saveDrill(id){
   const name=$('#dN').value.trim();if(!name)return toast('Enter a name',true);
   const kind=$('#dK').value;let scoring;
   if(kind==='team'){scoring={type:'points'};const t=parseInt($('#dT').value);if(t>0)scoring.target=t;}
-  else{scoring={type:$('#dS').value};if(scoring.type==='makes'){const a=parseInt($('#dA').value);if(a>0)scoring.attempts=a;}if(scoring.type==='rating')scoring.max=5;}
+  else{scoring={type:$('#dS').value};if(scoring.type==='makes'){const a=parseInt($('#dA').value);if(a>0)scoring.attempts=a;}if(scoring.type==='rating')scoring.max=5;
+    if(scoring.type==='distance')scoring.unit=$('#dU').value;
+    if(isMeasure(scoring)&&$('#dSk'))scoring.skill=$('#dSk').value;}
   const ex=id?drill(id):null;
   put('tm_drills',Object.assign({},ex||{id:uid(),team_id:V.teamId,sport:team().sport,active:true,ord:S.drills.length},{name,kind,scoring,notes:$('#dNo').value.trim()}));
   closeSheet();toast('Drill saved');render();
@@ -2754,6 +2865,18 @@ function indRecord(pid,type,val){
   if(type!=='rating'&&sc.type==='makes'&&sc.attempts&&indTally(g.id,pid).att>=sc.attempts)return toast('Already '+sc.attempts+' attempts',true);
   record(type,{player_id:pid,value:val==null?1:val});render();
 }
+/* Timed / measured drill: type the mark, Enter saves it and jumps to the next runner's box. */
+function markRecord(pid){
+  const g=seg(V.segmentId);const sc=(drill(g.drill_id)||{}).scoring||{};const inp=$('#mk_'+pid);if(!inp)return;
+  const v=parseMeasure(inp.value,sc);
+  if(v==null)return toast(sc.type==='time'?'Type a time like 6.42 or 1:05.3':'Type a distance like 7.5'+(sc.unit==='ft'?" or 7'6\"":''),true);
+  const prev=indTally(g.id,pid).best;
+  record('drill_result',{player_id:pid,value:Math.round(v*1000)/1000});
+  const pb=prev!=null&&betterMark(sc,prev,v)===v&&v!==prev;
+  toast(pname(player(pid))+' · '+fmtMeasure(v,sc)+(pb?' — best today!':''));
+  const ids=[...document.querySelectorAll('input.mark')].map(x=>x.id),nx=ids[ids.indexOf('mk_'+pid)+1];
+  render();if(nx){const n=$('#'+nx);n&&n.focus();}
+}
 function voidEvent(id){const e=S.events.find(x=>x.id===id);if(!e)return;put('tm_events',Object.assign({},e,{void:!e.void}));render();}
 function undoLast(){
   const ev=liveEv(segEvents(V.segmentId));const e=ev[ev.length-1];
@@ -2781,7 +2904,8 @@ function evLabel(e){
     const line=g?winFirst(g,(e.meta&&e.meta.scores)||{},e.squad):'';
     return '🏆 '+(q?q.name:'Squad')+' wins game '+(e.value||'')+(line?' ('+line+')':'');}
   const p=player(e.player_id);const a=actOf(e.type);
-  const what=a?a.l:e.type==='rating'?('rated '+e.value):(IND_TYPES[e.type]||e.type);
+  const what=a?a.l:e.type==='rating'?('rated '+e.value):e.type==='drill_result'?fmtMeasure(e.value,((drill((seg(e.segment_id)||{}).drill_id))||{}).scoring)
+    :(IND_TYPES[e.type]||e.type);
   return (e.source==='camera'?'📷 ':'')+pname(p)+' · '+what;
 }
 function vDrill(){
@@ -2816,7 +2940,7 @@ function teamDrillBody(g,d,feed){
     const won=(w===q.id)||(!g.ended&&t&&sc>=t);
     return `<div class="sq ${light?'light':''} ${won?'win':''}" style="${light?'':'background:'+q.color}">
       <div class="nm">${esc(q.name)}${won?' 🏆':''}</div><div class="sc">${sc}</div>
-      <div class="row">${sport().game.teamPts.map(n=>`<button onclick="teamPts('${q.id}',${n})" ${g.ended?'disabled':''}>+${n}</button>`).join('')}</div></div>`;}).join('')}</div>`
+      <div class="row">${(sport().game||sport()).teamPts.map(n=>`<button onclick="teamPts('${q.id}',${n})" ${g.ended?'disabled':''}>+${n}</button>`).join('')}</div></div>`;}).join('')}</div>`
     // one tap closes the game for its winner and starts the next at 0–0; the squad that reached the target is highlighted
     +(g.ended||(g.squads||[]).length<2?'':`<div class="row" style="margin-top:8px">${(g.squads||[]).map(q=>{
       const hot=t&&(cur.scores[q.id]||0)>=t;
@@ -2838,10 +2962,15 @@ function indDrillBody(g,d,feed){
       ctl=`<button class="good" onclick="indRecord('${p.id}','drill_make')">✓</button><button onclick="indRecord('${p.id}','drill_miss')">✗</button>`;}
     else if(sc.type==='rating'){tally=t.rating==null?'–':t.rating;
       ctl=[1,2,3,4,5].slice(0,sc.max||5).map(n=>`<button class="${t.rating===n?'on':''}" onclick="indRecord('${p.id}','rating',${n})">${n}</button>`).join('');}
+    else if(isMeasure(sc)){
+      tally=t.best==null?'–':fmtMeasure(t.best,sc)+(t.marks.length>1?`<div class="small muted">best of ${t.marks.length}</div>`:'');
+      ctl=`<input class="mark" id="mk_${p.id}" inputmode="decimal" enterkeyhint="next" autocomplete="off" placeholder="${sc.type==='time'?'sec':sc.unit||'m'}"
+        onkeydown="if(event.key==='Enter'){event.preventDefault();markRecord('${p.id}')}"><button class="good" onclick="markRecord('${p.id}')">Save</button>`;}
     else{tally=t.count;ctl=`<button class="good" onclick="indRecord('${p.id}','drill_count')">+1</button>`;}
     return `<div class="ind"><div class="who">${esc(pname(p))}</div>${g.ended?'':ctl}<div class="tally">${tally}</div></div>`;}).join('');
-  // two columns on a phone for makes/count drills so a full roster fits one screen; ratings need the width
-  return `<div class="lv"><div class="lv-a"><div class="panel indgrid ${sc.type==='rating'?'':'two'}" style="padding:4px 12px">${rows||'<div class="empty">Nobody marked present.</div>'}</div></div><div class="lv-b">${feed||''}</div></div>`;
+  const hint=isMeasure(sc)&&!g.ended?`<p class="small muted" style="margin:6px 0 0">${sc.type==='time'?'Type each time in seconds (6.42) or minutes:seconds (5:48.2)':'Type each mark'+(sc.unit==='ft'?" in feet (7.5 or 7'6\")":' in '+(sc.unit||'m'))}, then Enter — it moves to the next runner. Another attempt? Type it again; the best one counts.</p>`:'';
+  // two columns on a phone for makes/count drills so a full roster fits one screen; ratings and marks need the width
+  return `<div class="lv"><div class="lv-a">${hint}<div class="panel indgrid ${sc.type==='rating'||isMeasure(sc)?'':'two'}" style="padding:4px 12px">${rows||'<div class="empty">Nobody marked present.</div>'}</div></div><div class="lv-b">${feed||''}</div></div>`;
 }
 
 /* ---------- summary ---------- */
@@ -2870,10 +2999,10 @@ function vSummary(){
 function indSummary(g){
   const d=drill(g.drill_id)||{scoring:{}};const sc=d.scoring||{};
   const ps=(sess().attendance||[]).map(player).filter(Boolean).map(p=>({p,t:indTally(g.id,p.id)}))
-    .filter(x=>x.t.att||x.t.count||x.t.rating!=null);
-  const val=x=>sc.type==='makes'?(x.t.att?x.t.makes/x.t.att:0):sc.type==='rating'?x.t.rating:x.t.count;
+    .filter(x=>x.t.att||x.t.count||x.t.rating!=null||x.t.best!=null);
+  const val=x=>isMeasure(sc)?(x.t.best==null?-Infinity:sc.type==='time'?-x.t.best:x.t.best):sc.type==='makes'?(x.t.att?x.t.makes/x.t.att:0):sc.type==='rating'?x.t.rating:x.t.count;
   ps.sort((a,b)=>val(b)-val(a));
-  const show=x=>sc.type==='makes'?`${x.t.makes}/${x.t.att} (${x.t.att?Math.round(100*x.t.makes/x.t.att):0}%)`:sc.type==='rating'?`${x.t.rating} / ${sc.max||5}`:`${x.t.count}`;
+  const show=x=>isMeasure(sc)?(x.t.best==null?'–':fmtMeasure(x.t.best,sc)+(x.t.marks.length>1?` <span class="small muted">(best of ${x.t.marks.length})</span>`:'')):sc.type==='makes'?`${x.t.makes}/${x.t.att} (${x.t.att?Math.round(100*x.t.makes/x.t.att):0}%)`:sc.type==='rating'?`${x.t.rating} / ${sc.max||5}`:`${x.t.count}`;
   return `<div class="panel"><b>${esc(g.name)}</b>${ps.length?ps.map((x,i)=>`<div class="ind"><div class="who">${i===0?'🥇 ':''}${esc(pname(x.p))}</div><div class="tally">${show(x)}</div></div>`).join('')
     :'<div class="small muted">No entries.</div>'}</div>`;
 }
