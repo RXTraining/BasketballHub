@@ -284,7 +284,7 @@ Team Master has its own accounts, created from invites, so an RX.TRAINING player
 A practice is a list of drill runs; every tap you make is saved as one entry, and all scores and stats are worked out from those entries.
 
 1. Open your team and tap **▶ Start a practice**.
-2. Tap **👥 Present** and untick anyone who is absent. Only players marked present appear in drills.
+2. Tap **👥 Present** and untick anyone who is absent. Only players marked present appear in drills. Untick someone later and they come off the drills already run too, so an absent player gets no drill W-L or win rating (a drill where they have recorded plays keeps them).
 3. Tap **🎽 Squads** to check the teams. **⚖ Balance by rating** makes the squads as even as possible; tap a player to move them to the next squad.
 4. Tap **▶ Run a drill** and pick one from the list.
 5. Record the drill:
@@ -2518,9 +2518,16 @@ function attendanceSheet(){
 }
 function toggleAtt(pid){
   const s=sess();const a=new Set(s.attendance||[]);
-  if(a.has(pid)){a.delete(pid);(s.squads||[]).forEach(q=>q.players=(q.players||[]).filter(x=>x!==pid));}
+  let moved=0,kept=0;
+  if(a.has(pid)){a.delete(pid);(s.squads||[]).forEach(q=>q.players=(q.players||[]).filter(x=>x!==pid));
+    // not here means not in this practice's drills either — also the ones already run, so an absent
+    // player gets no drill W-L or win rating from them. A drill where they have recorded plays keeps them.
+    S.segments.filter(g=>g.session_id===s.id&&(g.squads||[]).some(q=>(q.players||[]).includes(pid))).forEach(g=>{
+      if(liveEv(segEvents(g.id)).some(e=>e.player_id===pid)){kept++;return;}
+      put('tm_segments',Object.assign({},g,{squads:(g.squads||[]).map(q=>Object.assign({},q,{players:(q.players||[]).filter(x=>x!==pid)}))}));moved++;});}
   else{a.add(pid);const sq=s.squads||[];if(sq.length){const small=sq.slice().sort((x,y)=>(x.players||[]).length-(y.players||[]).length)[0];small.players=(small.players||[]).concat(pid);}}
   put('tm_sessions',Object.assign({},s,{attendance:[...a],squads:s.squads}));attendanceSheet();
+  if(moved||kept)toast(pname(player(pid))+' marked absent'+(moved?' · taken off '+moved+' drill'+(moved===1?'':'s')+' already run':'')+(kept?' · still in '+kept+' with recorded plays':''));
 }
 const ratingMap=()=>{const o={};if(RCACHE&&RCACHE.teamId===V.teamId)Object.values(RCACHE.r).forEach(r=>o[r.pid]=r.overall);return o;};
 function squadAvg(q){const m=ratingMap();const v=(q.players||[]).map(id=>m[id]).filter(x=>x!=null);return v.length?Math.round(avg(v)):null;}

@@ -6975,8 +6975,11 @@ $('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal();}
    does, and several entries below exist because a bug was found in production. When you ship a
    change, add an entry here rather than relying on memory.
    ============================================================================ */
-const BUILD='2026-12-26 15:00 UTC';
+const BUILD='2026-12-26 18:00 UTC';
 const CHANGELOG=[
+ {v:'6.56', d:'2026-12-26', t:'Team Master: absent players get no drill stats', items:[
+   '<b>Marking a player absent now also takes them off the drills already run</b> in that practice. Before, unticking someone in 👥 Present only changed the squads for the next drill, so a player who wasn’t there still got Drills W-L and win-rating credit from earlier drills. A drill where they have recorded plays keeps them, and a message says what changed.'
+ ]},
  {v:'6.55', d:'2026-12-26', t:'Team Master: game-by-game record inside a team drill', items:[
    '<b>Several games in one drill</b>, like 5-on-5 to 11 played again and again: when a game ends, tap <b>🏆 Blue won game 1</b> (or White). The button for a squad that reached the target is highlighted.',
    '<b>Series record</b> above the board, <i>Games: Blue 1 – 1 White</i>, with each game’s score (G1: Blue 11–7 · G2: White 11–9). The board starts again at 0–0 for the next game. ↶ Undo takes a game back like any other entry.',
