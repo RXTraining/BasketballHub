@@ -102,12 +102,15 @@ label.f{display:block;font-size:13px;font-weight:700;color:var(--muted);margin:1
 .tok .tj{position:relative;width:40px;height:40px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:17px;border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.25)}
 .tok .to{position:absolute;right:-12px;top:-7px;min-width:22px;padding:1px 4px;border-radius:999px;background:#fff;color:var(--txt);font-size:11px;font-weight:900;border:1px solid var(--line);text-align:center}
 .tok .tn{font-size:12px;font-weight:800;margin-top:2px;max-width:78px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:rgba(255,255,255,.85);border-radius:6px;padding:0 4px}
+.tok .tp{font-size:10px;font-weight:900;margin-top:1px;padding:0 5px;border-radius:6px;background:rgba(255,255,255,.85);color:var(--muted);white-space:nowrap}
+.tok .tp.best{color:var(--accent)} .tok .tp.moved{background:#fff6d6;color:#6b4a00}
 .tok .tb{display:flex;align-items:flex-end;gap:1px;height:17px;padding:1px 3px;background:rgba(255,255,255,.85);border-radius:4px;margin-top:1px}
 .tok .tb i{display:block;width:5px;border-radius:1px}
 .tok.on .tj{outline:3px solid var(--accent2);outline-offset:1px;transform:scale(1.12)}
 .tok.on{z-index:3}
 .bench{cursor:default}.bench.drop{outline:3px dashed var(--accent);cursor:pointer}
 .bsel.on{position:sticky;top:58px;z-index:5;box-shadow:0 4px 12px rgba(0,0,0,.08)}
+@media (max-width:640px){.bsel.on{position:static}}
 .bsel .tj{border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:900;background:var(--accent);color:#fff;flex:none}
 .bskills{display:grid;grid-template-columns:1fr 1fr;column-gap:14px;margin-top:8px}
 .chip.sel{outline:3px solid var(--accent2);outline-offset:1px;border-color:var(--accent)}
@@ -450,7 +453,7 @@ As a coach you can do everything a team manager does, and you also shape what th
 - **Player page**: skill bars against the team average, points and win rating over time, season totals, every practice and every game.
 - **Drill leaders**: the top three in each individual drill, under the ratings table.
 - **⚖ Balance by rating** (in a practice’s Squads) and **✨ Suggest best five** (before a game) both use these ratings.
-- **🧩 Team Builder tab**: a strength map (every player’s skills shaded orange below the team average, green above, with *Best at* and *Work on*), how many strong players each skill has, and suggested 2–4 teams that even out the overall rating *and* each skill so players cover each other’s weak spots (🤝 notes say who covers whom). **⚖ Fairness** suggests a head start for the weaker team or a short-handed one. The **Court** view puts each team on its own court, pitch or track lanes by position; every player shows their jersey, OVR and a mini bar for each skill. Tap a player to see all their skills, then tap another player to swap them, or tap a court or **🪑 Sitting out** to move them (drag works on a computer); averages, 🤝 notes, the ⚠ skill gaps and Fairness update as you go, and **↺ Back to suggestion** undoes your changes. Your teams are saved as you go, so they are still there after a refresh (for coaches, on their other devices too). Untick players to leave them out, **🔀 Another option** for a different split, then **Use for today’s practice** (or **▶ Start a practice with these teams**).
+- **🧩 Team Builder tab**: a strength map (every player’s skills shaded orange below the team average, green above, with *Best at* and *Work on*), how many strong players each skill has, and suggested 2–4 teams that even out the overall rating *and* each skill so players cover each other’s weak spots (🤝 notes say who covers whom). **⚖ Fairness** suggests a head start for the weaker team or a short-handed one. The **Court** view puts each team on its own court, pitch or track lanes by position; every player shows their jersey, OVR and a mini bar for each skill. Tap a player to see all their skills, then tap another player to swap them, or tap a court or **🪑 Sitting out** to move them (drag works on a computer); averages, 🤝 notes, the ⚠ skill gaps and Fairness update as you go, and **↺ Back to suggestion** undoes your changes. Players are placed by their **⭐ best position**, worked out from their skills (switch to **📋 Listed position** any time); a tag like *G→⭐C* means listed as a guard but best at center. Tap a player for their fit at every position and a plain explanation of why; **❓ How “best position” is worked out** lists the skills each position counts. Your teams are saved as you go, so they are still there after a refresh (for coaches, on their other devices too). Untick players to leave them out, **🔀 Another option** for a different split, then **Use for today’s practice** (or **▶ Start a practice with these teams**).
 
 ## Cameras and the review queue {@m c o}
 
@@ -2560,13 +2563,14 @@ function tBuilder(){
   const anyData=rows.some(p=>R[p.id]&&R[p.id].overall!=null);
   // ---- strength map
   const map=`<div class="panel scroll" style="padding:6px"><table class="box bmap"><tr><th title="Include in the teams">In</th><th style="text-align:left">Player</th><th>OVR</th>
-      ${SK.map(s=>`<th title="${esc(s.l)}">${s.s}</th>`).join('')}<th style="text-align:left">Best at</th><th style="text-align:left">Work on</th></tr>
+      ${SK.map(s=>`<th title="${esc(s.l)}">${s.s}</th>`).join('')}<th title="Best position from skills (tap a player on the court to see why)">Best pos</th><th style="text-align:left">Best at</th><th style="text-align:left">Work on</th></tr>
     ${rows.map(p=>{const r=R[p.id],b=best(p.id),off=out.has(p.id);
       return `<tr style="cursor:pointer;${off?'opacity:.4':''}" onclick="go('player',{playerId:'${p.id}'})">
         <td onclick="event.stopPropagation()"><input type="checkbox" style="width:20px;height:20px" ${off?'':'checked'} onchange="bToggle('${p.id}')" aria-label="Include ${esc(p.name)}"></td>
         <td style="text-align:left"><b>${esc(pname(p))}</b>${p.position?` <span class="small muted">${esc(p.position)}</span>`:''}${!r||r.overall==null?' <span class="pill gray">new</span>':r.low?' <span class="pill gray" title="Rating still settling">few drills</span>':''}</td>
         <td style="font-weight:900;${divTint(r&&r.overall)}">${r&&r.overall!=null?r.overall:'–'}</td>
         ${SK.map(s=>{const v=r?r.skills[s.k]:null;return `<td style="${divTint(v)}" title="${esc(s.l)}: ${v==null?'no data':v}">${v==null?'–':v}</td>`;}).join('')}
+        <td class="small">${(()=>{const bp=bestPos(p.id,R);return bp?`<b>⭐ ${bp}</b>${p.position&&p.position!==bp?` <span class="muted">(${esc(p.position)})</span>`:''}`:'<span class="muted">–</span>';})()}</td>
         <td style="text-align:left" class="small">${b&&b.r.skills[b.hi.k]>=55?`▲ ${esc(b.hi.l)}`:'<span class="muted">–</span>'}</td>
         <td style="text-align:left" class="small">${b&&b.r.skills[b.lo.k]<=45?`▼ ${esc(b.lo.l)}`:'<span class="muted">–</span>'}</td></tr>`;}).join('')}
     </table></div>
@@ -2608,15 +2612,18 @@ function tBuilder(){
         <button class="btn ghost sm" onclick="V.bSel=null;render()">Done</button></div>
         <div class="bskills">${SK.map(s=>{const v=selR?selR.skills[s.k]:null;return `<div class="row small" style="flex-wrap:nowrap;margin:2px 0;gap:6px" title="${esc(s.l)}"><b style="width:34px;flex:none">${s.s}</b>
           <div class="grow" style="position:relative;height:9px;background:var(--panel2);border-radius:5px">${v==null?'':`<div style="position:absolute;left:0;top:0;bottom:0;width:${v}%;background:${barCol(v)};border-radius:5px"></div>`}
-          <div style="position:absolute;left:50%;top:-3px;bottom:-3px;width:2px;background:var(--txt);opacity:.3"></div></div><b style="width:26px;text-align:right;flex:none">${v==null?'–':v}</b></div>`;}).join('')}</div>`
+          <div style="position:absolute;left:50%;top:-3px;bottom:-3px;width:2px;background:var(--txt);opacity:.3"></div></div><b style="width:26px;text-align:right;flex:none">${v==null?'–':v}</b></div>`;}).join('')}</div>${posWhy(sel,R)}`
       :`<div class="small"><b>Tap a player</b> to see all their skills, then tap another player to swap them, or tap a team's court or the bench to move them. On a computer you can also drag. Bars under each player: ${SK.map(s=>s.s).join(' · ')} — taller is stronger, <span style="color:#4d8000;font-weight:800">green</span> above average, <span style="color:#c45a00;font-weight:800">orange</span> below.</div>`}</div>`;
-    const courts=`${selPanel}<div class="courts">${T.map((t,i)=>`<div class="panel cteam" style="border-top:6px solid ${nm[i].color==='#ffffff'?'#c9d4bd':nm[i].color}">
+    const place=V.bPlace||'best';
+    const courts=`<div class="row small" style="margin:6px 0 0;gap:6px"><span class="muted">Place players by</span><div class="tabs" style="margin:0">${[['best','⭐ Best position'],['listed','📋 Listed position']].map(([k,l])=>`<button class="${place===k?'on':''}" style="padding:6px 11px" onclick="bSet({bPlace:'${k}'})">${l}</button>`).join('')}</div></div>
+      ${selPanel}<div class="courts">${T.map((t,i)=>`<div class="panel cteam" style="border-top:6px solid ${nm[i].color==='#ffffff'?'#c9d4bd':nm[i].color}">
         <div class="row"><b class="grow" style="font-size:16px">${nm[i].name}</b><span class="small muted">${t.length} players</span><span class="pill" title="Average overall rating">avg ${Math.round(ovrs[i])}</span></div>
         ${courtHtml(t,i,nm[i].color,R,sel)}
         ${notes(t).length?`<div class="small" style="margin-top:6px">${notes(t).map(x=>'🤝 '+x).join('<br>')}</div>`:''}</div>`).join('')}</div>
       <div class="panel bench ${sel&&!out.has(sel)?'drop':''}" onclick="bMoveTo(-1)" ondragover="event.preventDefault()" ondrop="bDrop(event,null,-1)">
         <b>🪑 Sitting out</b> <span class="small muted">${sel&&!out.has(sel)?'— tap here to sit the selected player out':'— tap or drag a player here to leave them out'}</span>
-        <div class="row" style="margin-top:6px">${benchIds.map(id=>tokHtml(id,'#9aa592',R,sel,null)).join('')||'<span class="small muted">Nobody</span>'}</div></div>`;
+        <div class="row" style="margin-top:6px">${benchIds.map(id=>tokHtml(id,'#9aa592',R,sel,null)).join('')||'<span class="small muted">Nobody</span>'}</div></div>
+      ${posHowHtml()}`;
     teamsHtml=`<div class="row" style="margin:4px 0 2px"><div class="tabs" style="margin:0">${[['court',sport().icon+' Court'],['list','☰ List']].map(([k,l])=>`<button class="${view===k?'on':''}" onclick="V.bView='${k}';render()">${l}</button>`).join('')}</div>
         <div class="grow"></div>${V.bManual&&V.bManual.key===key?`<span class="pill blue" title="${can('coach')?'Saved for this team — stays after refresh and on your other coaches’ devices':'Saved on this device — stays after refresh'}">✎ Adjusted · saved</span><button class="btn ghost sm" onclick="bSet({bManual:null,bSel:null})">↺ Back to suggestion</button>`:''}</div>
       ${view==='court'?courts:`<div class="board" style="margin-top:6px">${T.map((t,i)=>`<div class="panel" style="margin:0;border-top:6px solid ${nm[i].color==='#ffffff'?'#c9d4bd':nm[i].color}">
@@ -2646,7 +2653,7 @@ function bToggle(id){const o=new Set(V.bOut||[]);o.has(id)?o.delete(id):o.add(id
 /* The builder's state (team count, pool, who sits out, hand-made teams) is saved so it survives a refresh:
    on this device always, and in the team's settings for coaches so their other devices see it too.
    The newer of the two wins when the tab opens. */
-function bState(){return {n:V.bN||2,pool:V.bPool||null,seed:V.bSeed||0,out:V.bOut||[],manual:V.bManual||null,at:new Date().toISOString()};}
+function bState(){return {n:V.bN||2,pool:V.bPool||null,seed:V.bSeed||0,out:V.bOut||[],manual:V.bManual||null,place:V.bPlace||'best',at:new Date().toISOString()};}
 function bSave(){
   if(!V.teamId)return;const st=bState();
   try{localStorage.setItem('tm_builder_'+V.teamId,JSON.stringify(st));}catch(e){}
@@ -2658,7 +2665,7 @@ function bLoad(){
   const ts=((team()||{}).settings||{}).builder;if(ts&&(!st||(ts.at||'')>(st.at||'')))st=ts;
   st=st||{};const ok=Array.isArray;
   V.bN=[2,3,4].includes(st.n)?st.n:2;V.bPool=st.pool==='here'||st.pool==='all'?st.pool:null;V.bSeed=st.seed|0;
-  V.bOut=ok(st.out)?st.out:[];V.bManual=st.manual&&ok(st.manual.teams)?st.manual:null;V.bSel=null;
+  V.bOut=ok(st.out)?st.out:[];V.bManual=st.manual&&ok(st.manual.teams)?st.manual:null;V.bPlace=st.place==='listed'?'listed':'best';V.bSel=null;
 }
 function bSet(o){Object.assign(V,o);bSave();render();}
 /* ---- court view: players as tokens on a half court / pitch / track, placed by position ---- */
@@ -2683,11 +2690,71 @@ function tokHtml(id,color,R,sel,pos){
   return `<div class="tok${sel===id?' on':''}" draggable="true" ${pos?`style="left:${pos[0]}%;top:${pos[1]}%;position:absolute"`:''}
       onclick="event.stopPropagation();bPick('${id}')" ondragstart="bDrag(event,'${id}')" ondragover="event.preventDefault()" ondrop="event.stopPropagation();bDrop(event,'${id}')">
     <div class="tj" style="background:${color};color:${light?'var(--txt)':'#fff'}">${esc(p.jersey||'–')}<span class="to">${r&&r.overall!=null?r.overall:'–'}</span></div>
-    <div class="tn">${esc(p.name.split(' ')[0])}</div><div class="tb">${bars}</div></div>`;
+    <div class="tn">${esc(p.name.split(' ')[0])}</div>${posTag(id,R)}<div class="tb">${bars}</div></div>`;
+}
+/* ---- best position: each position is a weighted mix of the skills it needs most; a player's fit
+   for a position is that mix of their ratings (50 = team average). Best = highest fit. ---- */
+const POS_FIT={
+  basketball:{G:{l:'Guard',w:{playmaking:.4,shooting:.35,defense:.15,scoring:.1}},
+    F:{l:'Forward',w:{scoring:.3,rebounding:.25,defense:.25,shooting:.2}},
+    C:{l:'Center',w:{rebounding:.45,defense:.35,scoring:.2}}},
+  soccer:{GK:{l:'Goalkeeper',w:{keeping:.8,defense:.2},need:'keeping'},
+    DEF:{l:'Defender',w:{defense:.65,playmaking:.2,effort:.15}},
+    MID:{l:'Midfielder',w:{playmaking:.5,defense:.2,shooting:.15,scoring:.15}},
+    FWD:{l:'Forward',w:{scoring:.45,shooting:.4,playmaking:.15}}},
+  track:{SPR:{l:'Sprinter',w:{speed:.75,power:.25}},MID:{l:'Middle-distance runner',w:{endurance:.55,speed:.45}},
+    DIST:{l:'Distance runner',w:{endurance:.9,speed:.1}},JMP:{l:'Jumper',w:{power:.6,speed:.4}},THR:{l:'Thrower',w:{strength:.55,power:.45}}}};
+const posFitDefs=()=>POS_FIT[sportKey((team()||{}).sport)]||{};
+function posFits(id,R){
+  const r=R[id];if(!r)return [];
+  return Object.entries(posFitDefs()).map(([ps,f])=>{
+    if(f.need&&r.skills[f.need]==null)return null;            // e.g. goalkeeping is only rated for keepers
+    let n=0,d=0,tot=0;Object.entries(f.w).forEach(([k,w])=>{tot+=w;const v=r.skills[k];if(v!=null){n+=w*v;d+=w;}});
+    if(d<tot*.5)return null;                                   // not enough of the skills it needs are rated yet
+    return {ps,l:f.l,fit:Math.round(n/d),parts:Object.entries(f.w).map(([k,w])=>({k,w,v:r.skills[k]}))};
+  }).filter(Boolean).sort((a,b)=>b.fit-a.fit);
+}
+function bestPos(id,R){const f=posFits(id,R);return f.length?f[0].ps:null;}
+function posTag(id,R){
+  const b=bestPos(id,R),ls=(player(id)||{}).position||'';
+  if(!b)return ls?`<div class="tp" title="Listed position; not enough ratings yet for a best position">${esc(ls)}</div>`:'';
+  return b===ls||!ls?`<div class="tp best" title="Best position">⭐ ${b}</div>`
+    :`<div class="tp best moved" title="Listed ${esc(ls)}, best at ${b}">${esc(ls)}→⭐${b}</div>`;
+}
+function posWhy(id,R){
+  const fits=posFits(id,R),SK=skillList(),ls=(player(id)||{}).position||'',r=R[id];
+  const name=k=>(SK.find(s=>s.k===k)||{l:k}).l;
+  if(!fits.length)return `<div class="small muted" style="margin-top:8px">⭐ Best position: not enough ratings yet — it appears once the skills each position needs have been recorded in drills.</div>`;
+  const b=fits[0],D=posFitDefs();
+  const strong=b.parts.filter(x=>x.v!=null&&x.v>50).sort((x,y)=>y.w*(y.v-50)-x.w*(x.v-50)).slice(0,2);
+  let why=strong.length?`${strong.map(x=>`<b>${esc(name(x.k))} ${x.v}</b>`).join(' and ')} ${strong.length>1?'are':'is'} what a ${esc(b.l)} needs most.`
+    :`No standout skill yet — ${esc(b.l)} is simply the closest match.`;
+  if(fits[1]&&b.fit-fits[1].fit<=3)why+=` Close call with ${esc(fits[1].l)} (${fits[1].fit}) — could play either.`;
+  const lf=fits.find(f=>f.ps===ls);
+  if(ls&&ls!==b.ps){
+    if(lf){const weak=lf.parts.filter(x=>x.v!=null&&x.v<50).sort((x,y)=>y.w*(50-y.v)-x.w*(50-x.v)).slice(0,2);
+      why+=` Listed as <b>${esc(D[ls]?D[ls].l:ls)}</b> (fit ${lf.fit})${weak.length?`: ${weak.map(x=>`${esc(name(x.k))} ${x.v}`).join(' and ')} ${weak.length>1?'are':'is'} below the team average`:''}.`;}
+    else if(D[ls])why+=` Listed as <b>${esc(D[ls].l)}</b> — not enough ratings to score that position yet.`;
+  }
+  if(r&&r.low)why+=' <span class="muted">Rating still settling (few drills).</span>';
+  return `<div style="margin-top:10px;border-top:1px solid var(--line);padding-top:8px">
+    <div class="small"><b>⭐ Best position: ${esc(b.l)}</b> <span class="muted">(fit ${b.fit})</span> — ${why}</div>
+    <div style="margin-top:6px">${fits.map(f=>`<div class="row small" style="flex-wrap:nowrap;gap:6px;margin:2px 0" title="${esc(f.parts.map(x=>name(x.k)+' '+Math.round(x.w*100)+'%').join(' · '))}">
+      <span style="width:120px;flex:none">${f.ps===b.ps?'⭐ ':''}${esc(f.l)}${f.ps===ls?' <span class="muted">(listed)</span>':''}</span>
+      <div class="grow" style="position:relative;height:8px;background:var(--panel2);border-radius:4px"><div style="position:absolute;left:0;top:0;bottom:0;width:${f.fit}%;background:${f.ps===b.ps?'var(--accent)':'#9aa592'};border-radius:4px"></div>
+      <div style="position:absolute;left:50%;top:-3px;bottom:-3px;width:2px;background:var(--txt);opacity:.3"></div></div><b style="width:26px;text-align:right;flex:none">${f.fit}</b></div>`).join('')}</div></div>`;
+}
+function posHowHtml(){
+  const SK=skillList(),name=k=>(SK.find(s=>s.k===k)||{l:k}).l;
+  return `<details class="panel"><summary style="font-weight:800;cursor:pointer">❓ How “best position” is worked out</summary>
+    <div class="small" style="margin-top:8px">Each position is a mix of the skills it needs most. A player's <b>fit</b> for a position is that mix of their ratings (50 = team average), and their best position is the one with the highest fit. Tap a player to see their fit for every position and why.</div>
+    ${Object.values(posFitDefs()).map(f=>`<div class="small" style="margin-top:6px"><b>${esc(f.l)}:</b> ${Object.entries(f.w).map(([k,w])=>esc(name(k))+' '+Math.round(w*100)+'%').join(' · ')}${f.need?` <span class="muted">(only for players with ${esc(name(f.need))} ratings)</span>`:''}</div>`).join('')}
+    <div class="small muted" style="margin-top:6px">Teams are still balanced using each player's listed position; change it on the Roster tab if the best position fits better.</div></details>`;
 }
 function courtHtml(t,ti,color,R,sel){
   const k=sportKey(team().sport),Y=COURTS[k]||COURTS.basketball;
-  const rowOf=id=>{const ps=(player(id)||{}).position||'';return Y[ps]!=null?ps:'';};
+  const byBest=(V.bPlace||'best')==='best';
+  const rowOf=id=>{const b=byBest&&bestPos(id,R);const ps=b||(player(id)||{}).position||'';return Y[ps]!=null?ps:'';};
   const rows={};t.forEach(id=>(rows[rowOf(id)]=rows[rowOf(id)]||[]).push(id));
   // lines of at most 4 players, positions in court order (top → bottom); lines are spread evenly and the
   // court grows taller when there are many, so tokens and names never sit on top of each other
@@ -2696,7 +2763,7 @@ function courtHtml(t,ti,color,R,sel){
   const L=Math.max(1,lines.length);
   const toks=lines.map((ln,i)=>ln.ids.map((id,c)=>tokHtml(id,color,R,sel,[(c+.5)*100/ln.ids.length,(i+.5)*100/L])).join('')).join('');
   const labels=lines.map((ln,i)=>ln.first&&ln.ps?`<span class="clab" style="top:calc(${i*100/L}% + 3px)">${ln.ps}</span>`:'').join('');
-  return `<div class="court ${k}${sel&&!t.includes(sel)?' drop':''}" style="min-height:${L*90+10}px" onclick="bMoveTo(${ti})" ondragover="event.preventDefault()" ondrop="bDrop(event,null,${ti})">${courtBg(k,L)}${labels}${toks}</div>`;
+  return `<div class="court ${k}${sel&&!t.includes(sel)?' drop':''}" style="min-height:${L*102+10}px" onclick="bMoveTo(${ti})" ondragover="event.preventDefault()" ondrop="bDrop(event,null,${ti})">${courtBg(k,L)}${labels}${toks}</div>`;
 }
 /* membership edits: teams stay as the coach left them until ↺ Back to suggestion / another option */
 function bReconcile(teams,ids){
