@@ -86,6 +86,9 @@ label.f{display:block;font-size:13px;font-weight:700;color:var(--muted);margin:1
 .attstrip>div.y{background:#e8f6ee;color:var(--green)} .attstrip>div.n{background:#fdecee;color:var(--red);border-color:#f3c3c9}
 .attstrip .m{font-weight:900;font-size:15px;line-height:1.1} .attstrip .d{font-size:10px;font-weight:700;color:var(--muted)}
 .attgrid td.y{color:var(--green)} .attgrid td.n{color:var(--red);background:#fdecee} .attgrid td.na{color:var(--muted)}
+.blg{display:inline-block;width:14px;height:12px;border-radius:3px;vertical-align:-1px}
+.tdot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;border:1px solid #c9d4bd;vertical-align:0}
+.bmap td,.bmap th{white-space:nowrap}
 .chip.sel{outline:3px solid var(--accent2);outline-offset:1px;border-color:var(--accent)}
 /* scoreboard */
 .board{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
@@ -426,6 +429,7 @@ As a coach you can do everything a team manager does, and you also shape what th
 - **Player page**: skill bars against the team average, points and win rating over time, season totals, every practice and every game.
 - **Drill leaders**: the top three in each individual drill, under the ratings table.
 - **⚖ Balance by rating** (in a practice’s Squads) and **✨ Suggest best five** (before a game) both use these ratings.
+- **🧩 Team Builder tab**: a strength map (every player’s skills shaded orange below the team average, green above, with *Best at* and *Work on*), how many strong players each skill has, and suggested 2–4 teams that even out the overall rating *and* each skill so players cover each other’s weak spots (🤝 notes say who covers whom). **⚖ Fairness** suggests a head start for the weaker team or a short-handed one. Untick players to leave them out, **🔀 Another option** for a different split, then **Use for today’s practice** (or **▶ Start a practice with these teams**).
 
 ## Cameras and the review queue {@m c o}
 
@@ -2396,17 +2400,17 @@ function vTeam(){
   const t=team();if(!t)return vTeams();
   const o=S.orgs.find(x=>x.id===t.org_id);
   const tab=V.tab||'practices';
-  const tabs=[['practices','Practices'],['attendance','✅ Attendance'],['ratings','Ratings'],['roster','Roster ('+roster().length+')'],['drills','Drills']];
+  const tabs=[['practices','Practices'],['attendance','✅ Attendance'],['ratings','Ratings'],['builder','🧩 Team Builder'],['roster','Roster ('+roster().length+')'],['drills','Drills']];
   if(can('coach'))tabs.push(['camera','📷 Camera']);
   if(MODE==='owner')tabs.push(['people','👥 People']);
   const okTab=tabs.some(x=>x[0]===tab)?tab:'practices';
-  const body={practices:tPractices,attendance:tAttendance,ratings:tRatings,roster:tRoster,drills:tDrills,camera:tCamera,people:tPeople}[okTab]();
+  const body={practices:tPractices,attendance:tAttendance,ratings:tRatings,builder:tBuilder,roster:tRoster,drills:tDrills,camera:tCamera,people:tPeople}[okTab]();
   const tsp=sportKey(t.sport),TS=SPORTS[tsp];
   return `<div class="small muted"><a href="#" onclick="go('teams',{sport:'${tsp}'});return false">Teams</a> › <a href="#" onclick="setSportTab('${tsp}');go('teams',{sport:'${tsp}'});return false">${TS.icon} ${esc(TS.label)}</a> › ${esc(o?o.name:'')}</div>
     <div class="row teamhead"><h1 class="grow"><span title="${esc(TS.label)}">${TS.icon}</span> ${esc(t.name)}</h1><span class="pill ${MODE==='owner'?'':'blue'}">${ROLE_LABEL[roleOf()]||''}</span>
       ${MODE==='owner'?`<button class="btn ghost sm" onclick="teamForm('${t.id}')">Edit</button>`:''}</div>
     <div class="small muted">${esc([o&&o.league,t.level,t.season].filter(Boolean).join(' · '))}</div>
-    <div class="tabs">${tabs.map(([k,l])=>`<button class="${okTab===k?'on':''}" onclick="${k==='ratings'?'H.key=null;':''}go('team',{tab:'${k}'})">${l}</button>`).join('')}</div>
+    <div class="tabs">${tabs.map(([k,l])=>`<button class="${okTab===k?'on':''}" onclick="${k==='ratings'||k==='builder'?'H.key=null;':''}go('team',{tab:'${k}'})">${l}</button>`).join('')}</div>
     ${body}`;
 }
 function tPractices(){
@@ -2478,6 +2482,134 @@ function drillRecords(since){
     return `<div class="panel"><b>${esc(d.name)}</b>${list.map((o,i)=>`<div class="ind"><div class="who">${['🥇','🥈','🥉'][i]} ${esc(pname(o.p))}</div><div class="tally" style="font-size:15px">${show(o)}</div></div>`).join('')}</div>`;
   }).join('');
   return blocks?`<h2>Drill leaders</h2>${blocks}`:'';
+}
+/* ---------- Team Builder: strength map, complementary teams, fairness head start ----------
+   Ratings are 50 = team average, so strength is a polarity: a diverging tint (orange below, green
+   above, nothing near 50) with the number always printed. Suggested teams even out OVR AND every
+   skill (so a weak shooter lands with a strong one) and spread positions; any gap left becomes a
+   head start for the weaker team. */
+const divTint=v=>v==null||Math.abs(v-50)<4?'':v>50?`background:rgba(77,128,0,${(0.08+0.45*Math.min(1,(v-50)/35)).toFixed(2)})`
+  :`background:rgba(196,90,0,${(0.08+0.4*Math.min(1,(50-v)/35)).toFixed(2)})`;
+function openPractice(){return S.sessions.filter(s=>s.team_id===V.teamId&&!isGame(s)&&s.status==='open'&&!isDeleted(s)).sort((a,b)=>a.date<b.date?1:-1)[0]||null;}
+function rVal(R,id,k){const r=R[id];const x=r&&(k==='ovr'?r.overall:r.skills[k]);return x==null?50:x;}
+function teamCost(teams,R){
+  const ks=skillList().map(s=>s.k),W=teamWeights();
+  const spread=k=>{const a=teams.map(t=>avg(t.map(id=>rVal(R,id,k))));const m=avg(a);return avg(a.map(x=>(x-m)*(x-m)));};
+  let c=3*spread('ovr');
+  ks.forEach(k=>c+=(W[k]>0?2:.6)*spread(k)/ks.length);
+  sport().positions.forEach(ps=>{const n=teams.map(t=>t.filter(id=>(player(id)||{}).position===ps).length);
+    const d=Math.max(...n)-Math.min(...n);c+=2*d+8*Math.max(0,d-1);});
+  return c;
+}
+function buildTeams(ids,n,R,seed){
+  let order=ids.slice().sort((a,b)=>rVal(R,b,'ovr')-rVal(R,a,'ovr'));
+  if(seed){let s=seed*7919%233280||1;const rnd=()=>(s=(s*9301+49297)%233280)/233280;
+    for(let i=order.length-1;i>0;i--){const j=Math.floor(rnd()*(i+1));[order[i],order[j]]=[order[j],order[i]];}}
+  const teams=Array.from({length:n},()=>[]);
+  order.forEach((id,i)=>{const r=Math.floor(i/n),j=i%n;teams[r%2?n-1-j:j].push(id);});   // snake draft
+  let cur=teamCost(teams,R);
+  for(let it=0;it<200;it++){                 // best swap each round until no swap helps
+    let best=null;
+    for(let a=0;a<n;a++)for(let b=a+1;b<n;b++)for(let i=0;i<teams[a].length;i++)for(let j=0;j<teams[b].length;j++){
+      const x=teams[a][i],y=teams[b][j];teams[a][i]=y;teams[b][j]=x;
+      const c=teamCost(teams,R);if(c<cur-1e-6&&(!best||c<best.c))best={a,b,i,j,c};
+      teams[a][i]=x;teams[b][j]=y;}
+    if(!best)break;
+    [teams[best.a][best.i],teams[best.b][best.j]]=[teams[best.b][best.j],teams[best.a][best.i]];cur=best.c;
+  }
+  return teams;
+}
+function headStart(gap,weak){
+  const k=sportKey(team().sport);
+  if(k==='soccer')return gap>=6?`Give <b>${esc(weak)}</b> a 1-goal head start (or a floater who plays for them).`:'';
+  if(k==='track'){const m=Math.round(gap);return m>=2?`<b>${esc(weak)}</b> starts ${m} m ahead in relays.`:'';}
+  const p=Math.round(gap/2);return p>=1?`Give <b>${esc(weak)}</b> a ${p}-point head start (in a game to 21).`:'';
+}
+function tBuilder(){
+  const wait=needHistory();if(wait)return wait;
+  const R=computeRatings(),SK=skillList(),W=teamWeights();
+  const op=openPractice();const pool=V.bPool||(op?'here':'all');
+  const out=new Set(V.bOut||[]);
+  const base=pool==='here'&&op?roster().filter(p=>(op.attendance||[]).includes(p.id)):roster();
+  const ids=base.map(p=>p.id).filter(id=>!out.has(id));
+  const n=Math.max(2,Math.min(4,V.bN||2));
+  const best=id=>{const r=R[id];if(!r)return null;const xs=SK.filter(s=>r.skills[s.k]!=null).sort((a,b)=>r.skills[b.k]-r.skills[a.k]);return xs.length?{hi:xs[0],lo:xs[xs.length-1],r}:null;};
+  const rows=base.slice().sort((a,b)=>rVal(R,b.id,'ovr')-rVal(R,a.id,'ovr'));
+  const anyData=rows.some(p=>R[p.id]&&R[p.id].overall!=null);
+  // ---- strength map
+  const map=`<div class="panel scroll" style="padding:6px"><table class="box bmap"><tr><th title="Include in the teams">In</th><th style="text-align:left">Player</th><th>OVR</th>
+      ${SK.map(s=>`<th title="${esc(s.l)}">${s.s}</th>`).join('')}<th style="text-align:left">Best at</th><th style="text-align:left">Work on</th></tr>
+    ${rows.map(p=>{const r=R[p.id],b=best(p.id),off=out.has(p.id);
+      return `<tr style="cursor:pointer;${off?'opacity:.4':''}" onclick="go('player',{playerId:'${p.id}'})">
+        <td onclick="event.stopPropagation()"><input type="checkbox" style="width:20px;height:20px" ${off?'':'checked'} onchange="bToggle('${p.id}')" aria-label="Include ${esc(p.name)}"></td>
+        <td style="text-align:left"><b>${esc(pname(p))}</b>${p.position?` <span class="small muted">${esc(p.position)}</span>`:''}${!r||r.overall==null?' <span class="pill gray">new</span>':r.low?' <span class="pill gray" title="Rating still settling">few drills</span>':''}</td>
+        <td style="font-weight:900;${divTint(r&&r.overall)}">${r&&r.overall!=null?r.overall:'–'}</td>
+        ${SK.map(s=>{const v=r?r.skills[s.k]:null;return `<td style="${divTint(v)}" title="${esc(s.l)}: ${v==null?'no data':v}">${v==null?'–':v}</td>`;}).join('')}
+        <td style="text-align:left" class="small">${b&&b.r.skills[b.hi.k]>=55?`▲ ${esc(b.hi.l)}`:'<span class="muted">–</span>'}</td>
+        <td style="text-align:left" class="small">${b&&b.r.skills[b.lo.k]<=45?`▼ ${esc(b.lo.l)}`:'<span class="muted">–</span>'}</td></tr>`;}).join('')}
+    </table></div>
+    <div class="row small muted" style="gap:6px;margin:2px 0 6px"><span class="blg" style="background:rgba(196,90,0,.45)"></span>below average
+      <span class="blg" style="border:1px solid var(--line)"></span>about 50 (team average)<span class="blg" style="background:rgba(77,128,0,.5)"></span>above average · untick a player to leave them out</div>`;
+  // ---- depth: how many strong players (60+) per skill, against how many teams need one
+  const depth=`<div class="panel"><b>Strong players per skill</b> <span class="small muted">(rated 60+, among the ${ids.length} picked)</span>
+    ${SK.map(s=>{const c=ids.filter(id=>R[id]&&R[id].skills[s.k]!=null&&R[id].skills[s.k]>=60).length,thin=c<n;
+      return `<div class="row small" style="margin:7px 0;flex-wrap:nowrap" title="${c} strong at ${esc(s.l)}"><div style="width:96px;flex:none"><b>${esc(s.l)}</b></div>
+        <div class="grow" style="height:10px;background:var(--panel2);border-radius:5px;overflow:hidden"><div style="height:100%;width:${ids.length?100*c/ids.length:0}%;background:var(--accent);border-radius:5px"></div></div>
+        <div style="width:118px;flex:none;text-align:right">${c}${thin?` <b style="color:var(--red)">⚠ fewer than ${n} teams</b>`:''}</div></div>`;}).join('')}
+    <div class="small muted">⚠ marks a skill where not every team can get a strong player — something to work on in practice.</div></div>`;
+  // ---- suggested teams
+  let teamsHtml='';
+  if(ids.length<n*2)teamsHtml=`<div class="empty">Pick at least ${n*2} players to make ${n} teams.</div>`;
+  else{
+    const T=buildTeams(ids,n,R,V.bSeed||0);V.bTeams=T;
+    const nm=SQUAD_COLORS.slice(0,n);
+    const ovrs=T.map(t=>avg(t.map(id=>rVal(R,id,'ovr'))));
+    const hi=Math.max(...ovrs),lo=Math.min(...ovrs),gap=hi-lo,wi=ovrs.indexOf(lo);
+    const sizes=T.map(t=>t.length),short=sizes.findIndex(x=>x<Math.max(...sizes));
+    const notes=t=>{const xs=[];SK.forEach(s=>{if(!(W[s.k]>0))return;const have=t.filter(id=>R[id]&&R[id].skills[s.k]!=null);if(have.length<2)return;
+        const mx=have.reduce((a,id)=>R[id].skills[s.k]>R[a].skills[s.k]?id:a),mn=have.reduce((a,id)=>R[id].skills[s.k]<R[a].skills[s.k]?id:a);
+        const A=R[mx].skills[s.k],B=R[mn].skills[s.k];if(A>=60&&B<=42)xs.push({d:A-B,t:`${esc(pname(player(mx)))} (${s.s} ${A}) covers ${esc(pname(player(mn)))} (${s.s} ${B})`});});
+      return xs.sort((a,b)=>b.d-a.d).slice(0,2).map(x=>x.t);};
+    const cmp=`<div class="panel scroll" style="padding:6px"><table class="box"><tr><th style="text-align:left">Team average</th>${T.map((t,i)=>`<th><span class="tdot" style="background:${nm[i].color}"></span>${nm[i].name}</th>`).join('')}</tr>
+      <tr><td style="text-align:left"><b>OVR</b></td>${ovrs.map(v=>`<td style="font-weight:900;${divTint(v)}">${Math.round(v)}</td>`).join('')}</tr>
+      ${SK.map(s=>`<tr><td style="text-align:left">${esc(s.l)}</td>${T.map(t=>{const v=Math.round(avg(t.map(id=>rVal(R,id,s.k))));return `<td style="${divTint(v)}">${v}</td>`;}).join('')}</tr>`).join('')}</table></div>`;
+    const hs=headStart(gap,nm[wi].name);
+    teamsHtml=`<div class="board" style="margin-top:6px">${T.map((t,i)=>`<div class="panel" style="margin:0;border-top:6px solid ${nm[i].color==='#ffffff'?'#c9d4bd':nm[i].color}">
+        <div class="row"><b class="grow" style="font-size:16px">${nm[i].name}</b><span class="pill" title="Average overall rating">avg ${Math.round(ovrs[i])}</span></div>
+        <div class="small muted" style="margin:2px 0 6px">${t.length} players</div>
+        ${t.slice().sort((a,b)=>rVal(R,b,'ovr')-rVal(R,a,'ovr')).map(id=>{const p=player(id),b=best(id);return `<div class="row small" style="margin:3px 0;flex-wrap:nowrap">
+          <b style="width:26px;flex:none;text-align:right">${esc(p.jersey||'')}</b><span class="grow" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(p.name)}</span>
+          <span class="muted" style="flex:none">${b&&b.r.skills[b.hi.k]>=55?b.hi.s+' ':''}</span><b style="flex:none;min-width:22px;text-align:right">${R[id]&&R[id].overall!=null?R[id].overall:'–'}</b></div>`;}).join('')}
+        ${notes(t).length?`<div class="small" style="margin-top:8px;border-top:1px solid var(--line);padding-top:6px">${notes(t).map(x=>'🤝 '+x).join('<br>')}</div>`:''}</div>`).join('')}</div>
+      <div class="panel"><b>⚖ Fairness</b><div class="small" style="margin-top:6px">Strongest and weakest team are <b>${gap.toFixed(1)} OVR points</b> apart.
+        ${hs?hs:gap<2?' That is even — no head start needed.':' Close enough to play straight up.'}
+        ${short>=0?`<br><b>${nm[short].name}</b> has one fewer player — rotate a player over each game${hs?'':', or give them a small head start'}.`:''}</div></div>
+      ${cmp}
+      <div class="row"><button class="btn ghost grow" onclick="V.bSeed=(V.bSeed||0)+1;render()">🔀 Another option</button>
+        ${can('manager')?(op&&pool==='here'?`<button class="btn grow" onclick="useBuiltTeams()">Use for today's practice</button>`
+          :`<button class="btn grow" onclick="startWithTeams()">▶ Start a practice with these teams</button>`):''}</div>
+      <p class="small muted">Teams even out the overall rating <b>and</b> each skill, so strong and weak players in a skill are spread across teams, and positions are mixed.
+        Players without enough data count as average (50).</p>`;
+  }
+  return `<div class="row"><div class="tabs" style="margin:0">${op?[['here',"Who's here today"],['all','Whole roster']].map(([k,l])=>`<button class="${pool===k?'on':''}" onclick="V.bPool='${k}';render()">${l}</button>`).join(''):'<button class="on">Whole roster</button>'}</div>
+      <div class="grow"></div><div class="tabs" style="margin:0">${[2,3,4].map(k=>`<button class="${n===k?'on':''}" onclick="V.bN=${k};V.bSeed=0;render()">${k} teams</button>`).join('')}</div></div>
+    ${!anyData?'<div class="empty">No ratings yet — teams below are split by position only. Ratings appear after the first practice with drills.</div>':''}
+    <h2>Player strengths</h2>${map}${depth}
+    <h2>Suggested teams</h2>${teamsHtml}`;
+}
+function bToggle(id){const o=new Set(V.bOut||[]);o.has(id)?o.delete(id):o.add(id);V.bOut=[...o];render();}
+function builtSquads(){return (V.bTeams||[]).map((t,i)=>({id:uid(),name:SQUAD_COLORS[i].name,color:SQUAD_COLORS[i].color,players:t.slice()}));}
+function useBuiltTeams(){
+  if(!can('manager'))return toast('Your role is view-only',true);
+  const op=openPractice();if(!op||!(V.bTeams||[]).length)return;
+  put('tm_sessions',Object.assign({},op,{squads:builtSquads()}));toast('Squads set for today');openSession(op.id);
+}
+function startWithTeams(){
+  if(!can('manager'))return toast('Your role is view-only',true);
+  const sq=builtSquads();if(!sq.length)return;
+  const s=put('tm_sessions',{id:uid(),team_id:V.teamId,kind:'practice',date:today(),title:'Practice',opponent:'',location:'',notes:'',status:'open',
+    attendance:sq.flatMap(q=>q.players),squads:sq});
+  S.segments=[];S.events=[];V.sessionId=s.id;go('session');toast('Practice started — check who is here');attendanceSheet();
 }
 function weightsSheet(){
   const W=teamWeights();
