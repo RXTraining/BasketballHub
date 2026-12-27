@@ -307,6 +307,7 @@ h3.g3{font-size:16px;margin:16px 0 6px;scroll-margin-top:64px}
 @media (min-width:1000px){.vgrid{display:grid;grid-template-columns:1.6fr 1fr;gap:14px;align-items:start}.vgrid .vwrap{top:60px}
   .vgrid .plays{max-height:calc(100vh - 150px);overflow:auto}}
 /* read-only (viewer) on practice / drill / game screens: no recording controls */
+body.share #sync, body.share #signout, body.share #guideBtn, body.share [data-mgr]{display:none!important}
 body.ro .pad, body.ro .sticky-bottom, body.ro .sq button, body.ro .ind button, body.ro [data-mgr]{display:none!important}
 </style>
 </head>
@@ -454,6 +455,17 @@ Every recorded play in a game can open at its moment in the game video. Team Mas
 - Your player page has **▶ Plays** next to every game with video: it opens only your plays. {@v}
 - Each player’s page has **▶ Plays** for every game with video: a quick way to show a player their own plays. {@m c o}
 - The team manager adds the video after the game. If a game has none yet, there is nothing to watch. {@v}
+
+## Share a game with parents {@m c o}
+
+Parents and fans can follow a game on their phone with a link: the live score and clock, the score by period, the box score, lineups and the game video plays. They need no account, and the page updates by itself every 15 seconds while the game is live.
+
+1. In the game, tap **🔗 Share** (or **Create link** on the **📊 Box score**).
+2. Leave **Show first names** on, or untick it to show jersey numbers only.
+3. Tap **Create link**, then **Copy link** or **Share…** and send it to the team's parents.
+4. To stop it, open **🔗 Share** and tap **Turn off link**. Anyone who has it sees "This game link is not on any more" straight away. A new link gets a new address.
+
+The link is for that one game only. It never shows ratings, player pages, attendance, other games or last names. Video plays work for YouTube and direct links; a video kept as files on your phone stays on your phone.
 
 ## Roster, drills, ratings and lineups {@c o}
 
@@ -823,6 +835,9 @@ async function boot(){
   // offline protection first: the page itself (service worker), the sturdier copy of unsent
   // entries, the last-loaded data, and a request that the browser never evicts any of it
   try{if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});}catch(e){}
+  // a parent share link (#g=…) opens one game read-only: no sign-in, and nothing of a coach's own
+  // session on this device (snapshot, unsent entries, last view) is read or touched
+  const gTok=shareTokFromHash();if(gTok)return bootShare(gTok);
   try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist();}catch(e){}
   SNAP=(await idb.get('snap'))||{};
   if(!QUEUE.length){const q=await idb.get('queue');if(Array.isArray(q)&&q.length){QUEUE=q;persistQ();setTimeout(()=>toast('Restored '+q.length+' unsent entr'+(q.length===1?'y':'ies')+' from this device'),400);}}
@@ -1504,6 +1519,7 @@ function vGame(){
   return st.segs.length?gameLive(s,st):gameSetup(s);
 }
 function gameHead(s,live){
+  if(MODE==='share')return `<div class="row"><h1 class="grow">${esc(team()?team().name:'Us')} vs ${esc(s.opponent||'?')}</h1><span class="pill ${s.status==='open'?'':'gray'}">${s.status==='open'?'● Live':'Final'}</span></div>`;
   return `<div class="small muted m-hide"><a href="#" onclick="go('team',{tab:'practices'});return false">${esc(team()?team().name:'Team')}</a> › ${fmtDate(s.date)}</div>
     <div class="row ${live?'m-hide':''}"><h1 class="grow">${esc(team()?team().name:'Us')} vs ${esc(s.opponent||'?')}</h1><span class="pill ${s.status==='open'?'':'gray'}">${s.status==='open'?'● Live':'Final'}</span></div>`;
 }
@@ -1634,7 +1650,7 @@ function gameLive(s,st){
     <div class="chips">${bench.map(p=>chip(p,false)).join('')||'<span class="small muted">nobody</span>'}</div>
     </div><div class="lv-b"><div class="small sel-line" style="margin-top:10px;font-weight:800">${GSEL?(st.floor.has(GSEL)?esc(pname(player(GSEL)))+' — tap a play, or a bench player to sub':esc(pname(player(GSEL)))+' — tap who comes off'):`<span class="muted">Tap a player, then the play. To sub: ${G.field} player, then bench.</span>`}</div>
     ${s.status==='open'&&!ended?`<div class="pad ${GSEL&&st.floor.has(GSEL)?'':'disabled'}" style="margin-top:10px">${sport().actions.map(a=>`<button class="${a.c||''}" onclick="gAct('${a.k}')">${esc(a.l)}</button>`).join('')}</div>`:''}
-    ${cameraQueueHtml()}<div class="row m-hide" style="margin-top:14px"><button class="btn ghost grow" onclick="go('gsummary')">📊 Box score</button><button class="btn ghost" onclick="openBoardFromGame()" title="Draw up a play with who is on the ${G.field} now">🎯 Play Board</button><button class="btn ghost" data-mgr onclick="sessionForm()">✎ Details</button></div>
+    ${cameraQueueHtml()}<div class="row m-hide" style="margin-top:14px"><button class="btn ghost grow" onclick="go('gsummary')">📊 Box score</button><button class="btn ghost" onclick="openBoardFromGame()" title="Draw up a play with who is on the ${G.field} now">🎯 Play Board</button><button class="btn ghost" data-mgr onclick="shareSheet()" title="A read-only link for parents: live score, box score, plays">🔗 Share</button><button class="btn ghost" data-mgr onclick="sessionForm()">✎ Details</button></div>
     </div></div>
     ${s.status==='open'?`<div class="sticky-bottom"><div class="in"><button class="btn ghost grow" onclick="gUndo()">↶ Undo last</button>
       <button class="btn ghost" onclick="openBoardFromGame()" aria-label="Play Board" title="Play Board">🎯</button>
@@ -1642,41 +1658,52 @@ function gameLive(s,st){
 }
 /* keep the clock and stint timers moving without re-rendering the page */
 setInterval(()=>{
-  if(V.name!=='game'||!sess()||!isGame(sess()))return;
+  if(!(V.name==='game'||V.name==='share')||!sess()||!isGame(sess()))return;
   const st=gameState();if(!st.running)return;
   const c=$('#gclock');if(c&&st.cur)c.textContent=fmtClock(st.periodMs[st.cur.id]||0);
   document.querySelectorAll('[data-stint]').forEach(el=>{const pid=el.getAttribute('data-stint');
     el.textContent=fmtClock(st.floor.has(pid)?(st.stint[pid]||0):(st.min[pid]||0));});
 },1000);
 function vGameSummary(){
-  const s=sess();if(!s)return vTeam();const st=gameState();const m=gameMeta(s),G=sport().game;
+  const s=sess();if(!s)return vTeam();const st=gameState();
+  const vid=vMeta(s);
+  const vidPanel=vid||can('manager')?`<div class="panel row" style="align-items:center"><div style="font-size:22px">🎬</div>
+    <div class="grow"><b>Game video</b><div class="small muted">${vid?(st.segs.length?'Every play opens at its moment in the video':`${vid.parts.length} clip${vid.parts.length===1?'':'s'} · no plays recorded for this game`):'Link the game video and every play opens at its moment'}</div></div>
+    <button class="btn sm" onclick="VID.cur=-1;go('gvideo')">${vid?(st.segs.length?'Watch plays':'▶ Watch video'):'Add video'}</button></div>`:'';
+  const shared=!!(s.meta&&s.meta.share&&s.meta.share.token);
+  const sharePanel=can('manager')?`<div class="panel row" style="align-items:center"><div style="font-size:22px">🔗</div>
+    <div class="grow"><b>Share with parents</b><div class="small muted">${shared?'A link is on: anyone who has it sees the score, box score and plays. No ratings.':'A read-only link to the live score, box score and plays. No sign-in, no ratings.'}</div></div>
+    <button class="btn sm ${shared?'ghost':''}" onclick="shareSheet()">${shared?'Link':'Create link'}</button></div>`:'';
+  return gameHead(s)+attendancePanel(s)+vidPanel+sharePanel+gameTables(s,st,true)+
+    `<button class="btn ghost wide" onclick="go('game')">← Back to the game</button>`;
+}
+/* The line score, box score and lineups of a game. Shared by the coach's box score and the parent link
+   (link=false: rows do not open player pages, which hold ratings). */
+function gameTables(s,st,link){
+  const m=gameMeta(s),G=sport().game;
   const dressed=(s.attendance||[]).map(player).filter(Boolean);
+  const rowOpen=r=>link?` style="cursor:pointer" onclick="H.key=null;go('player',{playerId:'${r.p.id}'})"`:'';
   const rows=dressed.map(p=>{const b=st.box[p.id]||{};const c=k=>b[k]||0;
     return {p,min:st.min[p.id]||0,pts:b.pts||0,fgm:c('fg2_make')+c('fg3_make'),fga:c('fg2_make')+c('fg3_make')+c('fg2_miss')+c('fg3_miss'),
       tpm:c('fg3_make'),tpa:c('fg3_make')+c('fg3_miss'),ftm:c('ft_make'),fta:c('ft_make')+c('ft_miss'),reb:c('oreb')+c('dreb'),
       ast:c('ast'),stl:c('stl'),blk:c('blk'),tov:c('tov'),pf:c('foul'),pm:st.pm[p.id]||0};})
     .sort((a,b)=>b.min-a.min||b.pts-a.pts);
   const lu=Object.entries(st.lineups).filter(([k,L])=>k&&L.ms>=30000).sort((a,b)=>b[1].ms-a[1].ms).slice(0,8);
-  const vid=vMeta(s);
-  const vidPanel=vid||can('manager')?`<div class="panel row" style="align-items:center"><div style="font-size:22px">🎬</div>
-    <div class="grow"><b>Game video</b><div class="small muted">${vid?(st.segs.length?'Every play opens at its moment in the video':`${vid.parts.length} clip${vid.parts.length===1?'':'s'} · no plays recorded for this game`):'Link the game video and every play opens at its moment'}</div></div>
-    <button class="btn sm" onclick="VID.cur=-1;go('gvideo')">${vid?(st.segs.length?'Watch plays':'▶ Watch video'):'Add video'}</button></div>`:'';
-  return gameHead(s)+attendancePanel(s)+vidPanel+`
+  return `
     <div class="panel"><table class="box"><tr><th>Team</th>${st.segs.map(g=>`<th>${esc(g.name)}</th>`).join('')}<th>Final</th></tr>
       <tr><td><b>${esc(team()?team().name:'Us')}</b></td>${st.segs.map(g=>`<td>${(st.byPeriod[g.id]||{}).us||0}</td>`).join('')}<td><b>${st.score.us}</b></td></tr>
       <tr><td>${esc(s.opponent||'Opponent')}</td>${st.segs.map(g=>`<td>${(st.byPeriod[g.id]||{}).opp||0}</td>`).join('')}<td><b>${st.score.opp}</b></td></tr></table></div>
     <h2>Box score</h2>
     ${sport().cols?`<div class="panel scroll" style="padding:6px"><table class="box"><tr><th>Player</th><th>MIN</th>${colHeads()}<th>+/−</th></tr>
-      ${rows.map(r=>`<tr style="cursor:pointer" onclick="H.key=null;go('player',{playerId:'${r.p.id}'})"><td><b>${esc(pname(r.p))}</b></td><td>${fmtClock(r.min)}</td>${colCells(st.box[r.p.id]||{})}<td><b>${r.pm>0?'+':''}${r.pm}</b></td></tr>`).join('')}</table></div>`
+      ${rows.map(r=>`<tr${rowOpen(r)}><td><b>${esc(pname(r.p))}</b></td><td>${fmtClock(r.min)}</td>${colCells(st.box[r.p.id]||{})}<td><b>${r.pm>0?'+':''}${r.pm}</b></td></tr>`).join('')}</table></div>`
     :`<div class="panel scroll" style="padding:6px"><table class="box"><tr><th>Player</th><th>MIN</th><th>PTS</th><th>FG</th><th>3P</th><th>FT</th><th>REB</th><th>AST</th><th>STL</th><th>BLK</th><th>TO</th><th>PF</th><th>+/−</th></tr>
-      ${rows.map(r=>`<tr style="cursor:pointer" onclick="H.key=null;go('player',{playerId:'${r.p.id}'})"><td><b>${esc(pname(r.p))}</b></td><td>${fmtClock(r.min)}</td><td><b>${r.pts}</b></td><td>${r.fgm}-${r.fga}</td><td>${r.tpm}-${r.tpa}</td><td>${r.ftm}-${r.fta}</td>
+      ${rows.map(r=>`<tr${rowOpen(r)}><td><b>${esc(pname(r.p))}</b></td><td>${fmtClock(r.min)}</td><td><b>${r.pts}</b></td><td>${r.fgm}-${r.fga}</td><td>${r.tpm}-${r.tpa}</td><td>${r.ftm}-${r.fta}</td>
         <td>${r.reb}</td><td>${r.ast}</td><td>${r.stl}</td><td>${r.blk}</td><td>${r.tov}</td><td style="${r.pf>=m.foulOut?'color:var(--red);font-weight:900':''}">${r.pf}</td><td><b>${r.pm>0?'+':''}${r.pm}</b></td></tr>`).join('')}</table></div>`}
     <p class="small muted">MIN counts only while the game clock was running. +/− is the score difference while the player was on the ${G.field}.</p>
     <h2>Lineups</h2>
     ${lu.length?`<div class="panel scroll" style="padding:6px"><table class="box"><tr><th>${G.lineup==='five'?'Five on the floor':'Lineup on the '+G.field}</th><th>Time</th><th>Pts for</th><th>Pts against</th><th>Net</th></tr>
       ${lu.map(([k,L])=>`<tr><td style="white-space:normal">${k.split('|').map(id=>(player(id)||{}).jersey||'?').sort((a,b)=>(parseInt(a)||999)-(parseInt(b)||999)).map(j=>'#'+esc(j)).join(' ')}</td><td>${fmtClock(L.ms)}</td><td>${L.pf}</td><td>${L.pa}</td><td><b>${L.pf-L.pa>0?'+':''}${L.pf-L.pa}</b></td></tr>`).join('')}</table></div>`
-      :'<div class="empty">Lineups appear once the clock has run.</div>'}
-    <button class="btn ghost wide" onclick="go('game')">← Back to the game</button>`;
+      :'<div class="empty">Lineups appear once the clock has run.</div>'}`;
 }
 
 /* =============================================================================================
@@ -2027,6 +2054,7 @@ async function vLoadPart(i,sec,play){
       src=await vCloudUrl(v,p);if(VID.cur!==i)return;
       if(!src){box.innerHTML=`<div class="vempty"><div>This clip could not be loaded. Check the connection and try again.<br><br><button class="btn sm" onclick="VID.cur=-1;vLoadPart(${i},0,true)">Try again</button></div></div>`;VID.cur=-1;return;}
     }
+    if(!src&&MODE==='share'){box.innerHTML='<div class="vempty"><div>This clip is only on the coach’s device. The other clips still play.</div></div>';VID.cur=-1;return;}
     if(!src){box.innerHTML=`<div class="vempty"><div>This video is a file on the device that recorded it (${esc(p.name)}).<br><br>
       <label class="btn sm" style="cursor:pointer">Choose the game files on this device<input type="file" accept="video/*,.mp4,.MP4,.mov" multiple hidden onchange="vRelink(this.files)"></label></div></div>`;VID.cur=-1;return;}
     box.innerHTML='<video controls playsinline preload="metadata"></video>';
@@ -2051,8 +2079,9 @@ async function vCall(body){
 async function vCloudUrl(v,p){
   const c=VID.signed[p.path];if(c&&c.exp>Date.now()+60000)return c.url;
   try{
-    const paths=v.parts.filter(x=>x.kind==='cloud').map(x=>x.path);          // sign the whole game at once
-    const j=await vCall({action:'watch',session_id:sess().id,paths});
+    const paths=v.parts.filter(x=>x.kind==='cloud'&&!(MODE==='share'&&x.hidden)).map(x=>x.path);   // sign the whole game at once
+    // a parent share link has no account: it proves itself with the game's share code instead
+    const j=await vCall(Object.assign({action:'watch',session_id:sess().id,paths},MODE==='share'&&SHARE?{share_token:SHARE.tok}:{}));
     const exp=Date.now()+((j.expires_in||3600)*1000);
     Object.entries(j.urls||{}).forEach(([k,u])=>VID.signed[k]={url:u,exp});
   }catch(e){toast('Video: '+e.message,true);}
@@ -2110,6 +2139,109 @@ setInterval(()=>{
   let hit=null;if(now!=null)rows.forEach(r=>{if(+r.dataset.t<=now+1000)hit=r;});
   rows.forEach(r=>r.classList.toggle('now',r===hit));
 },1000);
+
+/* =============================================================================================
+   PARENT SHARE LINK — rxtraining.org/team#g=<token>
+   A manager or coach turns a link on for one game; anyone who has it sees that game's live score,
+   line score, box score, lineups and video plays, read-only and with no account. What it never shows:
+   ratings, player pages, attendance, other games, the roster beyond who played, or last names
+   (the server sends first names only, or none if the coach chose jersey numbers only).
+   session.meta.share = {token, names, at}. The token lives on the game row, so turning the link off
+   (removing meta.share) kills it at once, and a new link gets a new token. The page reads the game
+   through one SECURITY DEFINER function, tm_shared_game(token), which picks exactly the fields above;
+   the tables' row-level security stays closed to anonymous visitors.
+   ============================================================================================= */
+let SHARE=null;                       // {tok, at} while this page is a shared-game view
+const shareTokFromHash=()=>((location.hash||'').match(/[#&]g=([A-Za-z0-9]{20,64})/)||[])[1]||'';
+function newShareToken(){const a='ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';const b=new Uint8Array(24);crypto.getRandomValues(b);
+  return Array.from(b,x=>a[x%a.length]).join('');}
+const shareUrl=tok=>location.origin+'/team#g='+tok;
+async function loadShared(){
+  try{
+    const {data,error}=await supa.rpc('tm_shared_game',{p_token:SHARE.tok});
+    if(error)throw error;
+    if(!data){SHARE.gone=true;return false;}
+    const s=data.session;s.attendance=s.attendance||[];
+    S.orgs=[];S.drills=[];S.teams=[data.team];S.players=data.players||[];S.sessions=[s];
+    S.segments=(data.segments||[]).sort((a,b)=>(a.ord||0)-(b.ord||0));
+    S.events=(data.events||[]).sort((a,b)=>a.ts<b.ts?-1:a.ts>b.ts?1:0);
+    V.teamId=data.team.id;V.sessionId=s.id;SHARE.at=Date.now();SHARE.err='';SHARE.gone=false;return true;
+  }catch(e){SHARE.err=(e&&e.message)||'offline';return null;}      // null = could not reach the server
+}
+async function bootShare(tok){
+  MODE='share';SHARE={tok};TOK='';makeClient();
+  document.body.classList.add('share');
+  $('#app').innerHTML='<div class="empty">Loading the game…</div>';
+  const ok=await loadShared();
+  if(!ok){V={name:'sharegone'};return render();}
+  go('share');
+}
+function vShareGone(){
+  return `<div class="panel" style="margin-top:20px;text-align:center"><div style="font-size:34px">🔗</div>
+    <h1 style="margin:6px 0">${SHARE&&SHARE.gone?'This game link is not on any more':'Could not load the game'}</h1>
+    <p class="small muted">${SHARE&&SHARE.gone?'The team may have turned sharing off, or the link was copied incompletely. Ask the coach or team manager for the current link.'
+      :'Check the connection and try again.'}</p>
+    ${SHARE&&SHARE.gone?'':'<button class="btn" onclick="location.reload()">Try again</button>'}</div>`+shareFoot();
+}
+const shareFoot=()=>`<p class="small muted" style="text-align:center;margin-top:22px">Shared by the team with <a href="https://rxtraining.org">RX.TRAINING</a> Team Master · read-only</p>`;
+const shareWatchable=s=>{const v=vMeta(s);return !!(v&&v.parts.some(p=>p.kind!=='file'&&!p.hidden));};   // YouTube, links and team uploads
+function vShare(){
+  const s=sess();if(!s)return vShareGone();
+  const st=gameState();const m=gameMeta(s),G=sport().game;const g=st.cur;const live=s.status==='open';
+  const periodMs=g?(st.periodMs[g.id]||0):0;
+  const status=!st.segs.length?(live?'Not started':'Final'):live?(g&&g.ended?(st.segs.length>=m.periods?'End of regulation':'End of '+g.name):(g?g.name:'')):'Final';
+  return gameHead(s)+`<div class="small muted">${fmtDate(s.date)}${s.location?' · '+esc(s.location):''}</div>
+    <div class="panel gboard" style="padding:14px;margin-top:10px">
+      <div class="row" style="justify-content:space-between;text-align:center;align-items:flex-start;flex-wrap:nowrap">
+        <div class="grow"><div class="small muted tname">${esc(team().name)}</div><div class="gsc" style="color:var(--accent)">${st.score.us}</div></div>
+        <div style="min-width:110px"><div style="font-weight:900">${esc(status)}</div>
+          ${live&&g&&!g.ended?`<div class="gclock" id="gclock">${fmtClock(periodMs)}</div><div class="small muted">${st.running?'clock running':'clock stopped'}</div>`:''}</div>
+        <div class="grow"><div class="small muted tname">${esc(s.opponent||'Opponent')}</div><div class="gsc">${st.score.opp}</div></div>
+      </div>
+      ${live?`<div class="small muted" style="text-align:center;margin-top:8px">● Live · updates by itself${SHARE.err?' · <span style="color:var(--red)">reconnecting…</span>':''}</div>`:''}
+    </div>
+    ${shareWatchable(s)?`<div class="panel row" style="align-items:center"><div style="font-size:22px">🎬</div>
+      <div class="grow"><b>Game video</b><div class="small muted">${st.segs.length?'Every play opens at its moment in the video':'Watch the game'}</div></div>
+      <button class="btn sm" onclick="VID.cur=-1;go('gvideo')">${st.segs.length?'Watch plays':'▶ Watch video'}</button></div>`:''}
+    ${st.segs.length?gameTables(s,st,false):'<div class="empty">The box score appears once the game starts.</div>'}`+shareFoot();
+}
+/* while a shared game is live, fetch it again every 15 s (and as soon as the page is looked at again) */
+async function shareTick(force){
+  if(MODE!=='share'||!SHARE||document.hidden)return;
+  const s=sess();if(!force&&(!s||s.status!=='open'))return;
+  if(!force&&Date.now()-(SHARE.at||0)<14000)return;
+  const ok=await loadShared();
+  if(ok===false){V={name:'sharegone'};return render();}
+  if(V.name==='share')render();
+}
+setInterval(()=>shareTick(false),5000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)shareTick(false);});
+
+/* the coach's side: turn the link on, copy or share it, change names / jersey numbers, turn it off */
+function shareSheet(){
+  if(!can('manager'))return toast('Your role is view-only',true);
+  const s=sess();const sh=s.meta&&s.meta.share;
+  if(!sh||!sh.token)return openSheet(`<h2 style="margin-top:0">🔗 Share this game with parents</h2>
+    <p class="small">Anyone with the link can follow the <b>live score</b>, the <b>box score</b> and the <b>game video plays</b> on their phone, with no account.</p>
+    <p class="small muted">It never shows ratings, player pages, attendance or other games, and it shows first names only. You can turn it off at any time and the link stops working straight away.</p>
+    <label class="row" style="gap:8px;margin:10px 0;font-weight:700"><input type="checkbox" id="shN" checked style="width:auto"> Show first names (untick for jersey numbers only)</label>
+    <div class="row" style="margin-top:14px"><button class="btn ghost grow" onclick="closeSheet()">Cancel</button><button class="btn grow" onclick="createShare()">Create link</button></div>`);
+  const url=shareUrl(sh.token);
+  openSheet(`<h2 style="margin-top:0">🔗 Parent link is on</h2>
+    <p class="small">Send this to parents and fans. It shows the live score, box score and game video plays for <b>this game only</b>.</p>
+    <input id="shU" readonly value="${esc(url)}" onclick="this.select()" style="font-family:monospace;font-size:13px">
+    <div class="row" style="margin-top:10px"><button class="btn grow" onclick="copyShare()">Copy link</button>${navigator.share?'<button class="btn ghost grow" onclick="nativeShare()">Share…</button>':''}</div>
+    <label class="row" style="gap:8px;margin:14px 0 4px;font-weight:700"><input type="checkbox" ${sh.names!==false?'checked':''} onchange="setShareNames(this.checked)" style="width:auto"> Show first names (off = jersey numbers only)</label>
+    ${QUEUE.some(q=>q.table==='tm_sessions'&&q.row.id===s.id)?'<p class="small" style="color:#9a5b00;font-weight:700">⏳ Not saved to the server yet: the link starts working once this phone has a signal.</p>':''}
+    <div class="row" style="margin-top:14px"><button class="btn ghost grow" style="color:var(--red)" onclick="stopShare()">Turn off link</button><button class="btn ghost grow" onclick="closeSheet()">Done</button></div>`);
+}
+function putShare(share){const s=sess();const meta=Object.assign({},s.meta||{});if(share)meta.share=share;else delete meta.share;
+  put('tm_sessions',Object.assign({},s,{meta}));}
+function createShare(){putShare({token:newShareToken(),names:$('#shN').checked,at:new Date().toISOString()});shareSheet();render();toast('Parent link created');}
+function setShareNames(on){const sh=sess().meta.share;putShare(Object.assign({},sh,{names:on}));toast(on?'First names shown':'Jersey numbers only');}
+function stopShare(){if(!confirm('Turn off the parent link? Anyone who has it will no longer see this game.'))return;putShare(null);closeSheet();render();toast('Parent link turned off');}
+async function copyShare(){const u=$('#shU').value;try{await navigator.clipboard.writeText(u);toast('Link copied');}catch(e){$('#shU').select();document.execCommand('copy');toast('Link copied');}}
+function nativeShare(){const s=sess();navigator.share({title:(team()?team().name:'Our team')+' vs '+(s.opponent||'?'),text:'Follow the game live',url:$('#shU').value}).catch(()=>{});}
 
 /* =============================================================================================
    USER GUIDE — inside Team Master, for signed-in people only, and only the parts their role can use.
@@ -2455,6 +2587,7 @@ function recBanner(){
 /* ---------- navigation ---------- */
 function go(name,extra){
   V=Object.assign({},V,{name},extra||{});SEL=null;
+  if(MODE==='share'){render();window.scrollTo(0,0);return;}     // a shared game never overwrites this device's own saved view
   try{localStorage.setItem('tm_view',JSON.stringify({teamId:V.teamId,sessionId:['session','drill','summary','game','gsummary','gvideo'].includes(name)?V.sessionId:null,segmentId:name==='drill'?V.segmentId:null,tab:V.tab}));}catch(e){}
   render();window.scrollTo(0,0);
   if(['session','drill','game'].includes(name)){
@@ -2462,6 +2595,10 @@ function go(name,extra){
   }
 }
 function render(){
+  if(MODE==='share'){            // only the game, its plays, or the "link is off" page; never any other screen
+    const f={share:vShare,gvideo:vGameVideo,sharegone:vShareGone}[V.name]||vShare;
+    bTipHide();$('#app').innerHTML=f();$('#guideBtn').style.display='none';return;
+  }
   const f={login:vLogin,teams:vTeams,team:vTeam,session:vSession,drill:vDrill,summary:vSummary,player:vPlayer,game:vGame,gsummary:vGameSummary,gvideo:vGameVideo,guide:vGuide,board:vBoard}[V.name]||vTeams;
   document.body.classList.toggle('ro',['session','drill','game'].includes(V.name)&&!!V.teamId&&!can('manager'));
   // live recording screens get the one-screen phone layout (see body.live in the CSS)
