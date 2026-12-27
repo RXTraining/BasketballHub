@@ -2006,7 +2006,7 @@ function vSyncBar(){
       Upload to the team so everyone on it can watch on any device (private: team members only).</div>
       ${local.every(p=>VID.files[p.name])?`<button class="btn sm" onclick="vUploadToTeam()">☁ Upload to team</button>`
         :`<label class="btn sm" style="cursor:pointer">Choose files, then upload<input type="file" accept="video/*,.mp4,.MP4,.mov" multiple hidden onchange="vRelink(this.files,true)"></label>`}</div>`}</div>`
-    :cloudN?`<div class="small muted" style="margin-top:6px">☁ ${cloudN} clip${cloudN===1?'':'s'} on the team — anyone on it can watch on any device.</div>`:'';
+    :cloudN&&MODE!=='share'?`<div class="small muted" style="margin-top:6px">☁ ${cloudN} clip${cloudN===1?'':'s'} on the team — anyone on it can watch on any device.</div>`:'';
   el.innerHTML=`<div class="row" style="gap:6px;flex-wrap:wrap;align-items:center"><span class="grow" style="font-weight:700;${v.how==='guess'?'color:#9a5b00':''}">${how}${parts}</span>
     ${can('manager')?`<span class="muted">Plays</span>${[-5,-1,1,5].map(n=>`<button class="btn ghost sm" onclick="vNudge(${n})">${n>0?'+':''}${n}s</button>`).join('')}`:''}</div>${picker}${upRow}
     ${can('manager')?`<div class="muted" style="margin-top:4px">To line it up exactly, pause the video on a play you recorded (tip-off works well), then tap 📍 next to that play. If ▶ lands too early, tap +; if too late, tap −.</div>`:''}`;
@@ -2189,6 +2189,11 @@ function vShare(){
   const s=sess();if(!s)return vShareGone();
   const st=gameState();const m=gameMeta(s),G=sport().game;const g=st.cur;const live=s.status==='open';
   const periodMs=g?(st.periodMs[g.id]||0):0;
+  // a game filmed but not scored (no periods recorded) shows its video, not a misleading 0–0
+  if(!st.segs.length&&!live)return gameHead(s)+`<div class="small muted">${fmtDate(s.date)}${s.location?' · '+esc(s.location):''}</div>
+    ${shareWatchable(s)?`<div class="panel row" style="align-items:center;margin-top:10px"><div style="font-size:22px">🎬</div>
+      <div class="grow"><b>Game video</b><div class="small muted">No stats were recorded for this game, but you can watch it.</div></div>
+      <button class="btn sm" onclick="VID.cur=-1;go('gvideo')">▶ Watch video</button></div>`:'<div class="empty">No stats were recorded for this game.</div>'}`+shareFoot();
   const status=!st.segs.length?(live?'Not started':'Final'):live?(g&&g.ended?(st.segs.length>=m.periods?'End of regulation':'End of '+g.name):(g?g.name:'')):'Final';
   return gameHead(s)+`<div class="small muted">${fmtDate(s.date)}${s.location?' · '+esc(s.location):''}</div>
     <div class="panel gboard" style="padding:14px;margin-top:10px">
