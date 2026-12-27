@@ -308,7 +308,7 @@ Team Master has its own accounts, created from invites, so an RX.TRAINING player
 A practice is a list of drill runs; every tap you make is saved as one entry, and all scores and stats are worked out from those entries.
 
 1. Open your team and tap **▶ Start a practice**.
-2. The **✅ Present** panel at the top shows who is here (green) and who is absent (red). A new practice starts with everyone present: tap **✎ Mark attendance** and untick anyone missing (**All here** / **Nobody yet** set everyone at once). The team's **✅ Attendance** tab adds it up for the season or the last 30 days: practices and games attended, %, how many in a row, the last miss, and a ✓/✗ grid by date. Only players marked present appear in drills. Untick someone later and they come off the drills already run too, so an absent player gets no drill W-L or win rating (a drill where they have recorded plays keeps them).
+2. The **✅ Present** panel at the top shows who is here (green) and who is absent (red). A new practice starts with **nobody present** and opens the attendance list: tap each player who is here (**All here** / **Nobody yet** set everyone at once; **✎ Mark attendance** changes it later). Players are added to the smaller squad as you tap them; use 🎽 Squads to rebalance. The team's **✅ Attendance** tab adds it up for the season or the last 30 days: practices and games attended, %, how many in a row, the last miss, and a ✓/✗ grid by date. Only players marked present appear in drills. Untick someone later and they come off the drills already run too, so an absent player gets no drill W-L or win rating (a drill where they have recorded plays keeps them).
 3. Tap **🎽 Squads** to check the teams. **⚖ Balance by rating** makes the squads as even as possible; tap a player to move them to the next squad.
 4. Tap **▶ Run a drill** and pick one from the list.
 5. Record the drill:
@@ -2692,11 +2692,12 @@ function newSession(){
   const ps=roster();
   // two squads by default, players dealt alternately so the split is roughly even from the start
   const sq=SQUAD_COLORS.slice(0,2).map(c=>({id:uid(),name:c.name,color:c.color,players:[]}));
-  // balanced by rating when this team has been rated this visit; otherwise dealt by position
-  if(RCACHE&&RCACHE.teamId===V.teamId)balanceSquads(sq,ps.map(p=>p.id),ratingMap());else dealSquads(sq,ps.map(p=>p.id));
+  // Nobody is present until the coach marks them, so attendance is a real record, not a default.
+  // Players join the smaller squad as they are marked present; 🎽 Squads can rebalance by rating after.
   const s=put('tm_sessions',{id:uid(),team_id:V.teamId,kind:'practice',date:today(),title:'Practice',opponent:'',location:'',notes:'',status:'open',
-    attendance:ps.map(p=>p.id),squads:sq});
+    attendance:[],squads:sq});
   S.segments=[];S.events=[];V.sessionId=s.id;go('session');
+  if(ps.length)attendanceSheet();
 }
 /* Deal players into squads alternating within each position group, so guards and bigs spread out. */
 function dealSquads(sq,ids){
@@ -2812,7 +2813,7 @@ function attendancePanel(s,opts){
     <div class="attbar" title="${pc}%"><div style="width:${pc}%"></div></div>
     ${all.length?`<div class="att-names">${all.map(nm).join('')}</div>`:''}
     ${away.length?`<div class="att-names out"><b class="small">Absent:</b> ${away.map(nm).join('')}</div>`:''}
-    ${!game&&s.status==='open'&&!away.length&&tot>1&&can('manager')?'<div class="small muted" style="margin-top:4px">New practices start with everyone marked present — tap <b>Mark attendance</b> to take off anyone who is missing.</div>':''}</div>`;
+    ${!game&&s.status==='open'&&!all.length&&tot&&can('manager')?'<div class="small" style="margin-top:4px;font-weight:800">Nobody is marked present yet — tap <b>✎ Mark attendance</b> and tap each player who is here.</div>':''}</div>`;
 }
 /* Team attendance record. A player counts from the day they were added to the roster. */
 function attendanceData(since,kind){
@@ -2923,6 +2924,7 @@ function addSquad(){const s=sess();const c=SQUAD_COLORS[s.squads.length];s.squad
 function removeSquad(){const s=sess();s.squads.pop();dealSquads(s.squads,s.attendance||[]);saveSquads(s.squads);}
 
 function pickDrill(){
+  if(!(sess().attendance||[]).length){toast('Mark who is here first',true);return attendanceSheet();}
   const ds=S.drills.filter(d=>d.active!==false).sort((a,b)=>(a.ord||0)-(b.ord||0));
   openSheet(`<h2 style="margin-top:0">Run a drill</h2>
     <div class="list">${ds.map(d=>`<div class="item" onclick="startDrill('${d.id}')"><div class="grow"><b>${esc(d.name)}</b><div class="small muted">${drillDesc(d)}</div></div>
