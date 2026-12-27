@@ -327,7 +327,7 @@ Recorded a practice or game by mistake? Tap **🗑** next to it in the list (or 
 Game mode tracks the score, who is on the floor and for how long, and suggests substitutions with a reason for each.
 
 1. Tap **🏀 Start a game**. Enter the opponent, quarters or halves, minutes per period (8 for high school), fouls to foul out (5) and the team foul for the bonus (5).
-2. Untick anyone not dressed, then pick the starting five — or tap **✨ Suggest best five** for the highest-rated five that still has a guard and a big.
+2. A new game starts with **nobody dressed**: tap each player who is (or **All dressed**), then pick the starting five — or tap **✨ Suggest best five** for the highest-rated five that still has a guard and a big.
 3. Tap **▶ Tip off**, then **▶ Start clock**. Tap **⏸ Stop clock** at every whistle: minutes and plus/minus only count while the clock runs.
 4. Record plays: tap a player on the floor, then what they did. Use **+1 / +2 / +3** under the opponent’s name when they score, and **Our basket, scorer missed** when you could not see who scored.
 5. Substitute: tap the player coming off, then the player going on (either order). Each floor chip shows fouls (PF), plus/minus and time on the floor since they last sat.
@@ -1445,7 +1445,7 @@ function saveNewGame(){
   const gd=gameDefaults(),num=(id,d)=>($(id)&&parseInt($(id).value))||d;
   const meta={periods:num('#gP',gd.periods),periodMin:num('#gM',gd.periodMin),foulOut:num('#gF',gd.foulOut),bonusAt:num('#gB',gd.bonusAt),onField:num('#gN',gd.onField),starters:[]};
   const s=put('tm_sessions',{id:uid(),team_id:V.teamId,kind:'game',date:$('#gD').value||today(),title:'vs '+opp,opponent:opp,location:$('#gL').value.trim(),
-    notes:'',status:'open',attendance:roster().map(p=>p.id),squads:[],meta});
+    notes:'',status:'open',attendance:[],squads:[],meta});     // nobody dressed until the coach taps them in
   S.segments=[];S.events=[];V.sessionId=s.id;closeSheet();go('game');
 }
 function vGame(){
@@ -1460,8 +1460,11 @@ function gameHead(s,live){
 function gameSetup(s){
   const m=gameMeta(s),G=sport().game,N=m.onField;const dressed=new Set(s.attendance||[]);const starters=new Set(m.starters||[]);
   return gameHead(s)+`<div class="small muted">${m.periods===2?'2 halves':m.periods+' quarters'} of ${m.periodMin} min · ${G.fouls?`foul out at ${m.foulOut} · bonus at ${m.bonusAt}`:`${N} v ${N}`}</div>
-    <h2>Who's dressed? <span class="pill">${dressed.size} of ${roster().length}</span> <span class="small muted">tap to toggle</span></h2>
-    ${roster().length-dressed.size?`<div class="small" style="color:var(--red);font-weight:800;margin:-4px 0 6px">Not dressed: ${roster().filter(p=>!dressed.has(p.id)).map(p=>esc(p.name)).join(', ')}</div>`:''}
+    <h2>Who's dressed? <span class="pill">${dressed.size} of ${roster().length}</span> <span class="small muted">tap each player who is dressed</span></h2>
+    <div class="row" data-mgr style="margin:-4px 0 6px"><button class="btn ghost sm" onclick="gSave({},roster().map(p=>p.id))">All dressed</button>
+      <button class="btn ghost sm" onclick="gSave({starters:[]},[])">Nobody yet</button></div>
+    ${!dressed.size?`<div class="small" style="font-weight:800;margin:0 0 6px">Nobody is marked dressed yet — tap each player who is.</div>`
+      :roster().length-dressed.size?`<div class="small" style="color:var(--red);font-weight:800;margin:0 0 6px">Not dressed: ${roster().filter(p=>!dressed.has(p.id)).map(p=>esc(p.name)).join(', ')}</div>`:''}
     <div class="chips">${roster().map(p=>`<div class="chip ${dressed.has(p.id)?'':'off'}" onclick="gToggleDressed('${p.id}')"><div class="n">${esc(p.jersey||'–')}</div><div class="nm">${esc(p.name)}</div></div>`).join('')}</div>
     <h2>Starting ${G.lineup} <span class="small muted">${starters.size}/${N}</span></h2>
     <div class="chips">${[...dressed].map(player).filter(Boolean).map(p=>`<div class="chip ${starters.has(p.id)?'sel':''}" onclick="gToggleStarter('${p.id}')">
