@@ -1723,13 +1723,14 @@ async function mp4Info(f){
       const h=await rd(off,16);let size=h.getUint32(0),hdr=8;const type=tag(h,0);
       if(size===1){size=Number(h.getBigUint64(8));hdr=16;}else if(size===0)size=f.size-off;
       if(size<8)break;
+      if(type==='ftyp')f._brand=String.fromCharCode(h.getUint8(8),h.getUint8(9),h.getUint8(10),h.getUint8(11));   // 'qt  ' = Apple
       if(type==='moov'){
         const m=await rd(off+hdr,Math.min(size-hdr,8192));let p=0;
         while(p+8<=m.byteLength){const cs=m.getUint32(p);
           if(tag(m,p)==='mvhd'){const ver=m.getUint8(p+8);let cr,sc,du;
             if(ver===1){cr=Number(m.getBigUint64(p+12));sc=m.getUint32(p+28);du=Number(m.getBigUint64(p+32));}
             else{cr=m.getUint32(p+12);sc=m.getUint32(p+20);du=m.getUint32(p+24);}
-            return {created:cr>2082844800?(cr-2082844800)*1000:null,dur:sc?du/sc:null};}
+            return {created:cr>2082844800?(cr-2082844800)*1000:null,dur:sc?du/sc:null,apple:f._brand==='qt  '};}
           if(cs<8)break;p+=cs;}
         return {};
       }
@@ -1756,11 +1757,12 @@ function goproKey(name){
    recorded plays inside the video — so a short phone clip from the middle of a game lands on its own
    moment, not a minute before tip-off. Ties (e.g. a whole-game recording) go to the reading that starts
    just before tip-off. Give up (null) if no reading is near the game at all. */
-function pickStart(raw,dur){
+function pickStart(raw,dur,apple){
   const d=new Date(raw);
   const asLocal=new Date(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate(),d.getUTCHours(),d.getUTCMinutes(),d.getUTCSeconds()).getTime();
   const s=sess();const evs=s?liveEv(S.events.filter(e=>e.session_id===s.id)).map(e=>new Date(e.ts).getTime()):[];
-  if(!evs.length)return asLocal;
+  // no plays to check against: iPhones (QuickTime files) write true time, action cameras usually local time
+  if(!evs.length)return apple?raw:asLocal;
   const anchor=Math.min(...evs),last=Math.max(...evs);
   const c=[raw,asLocal];if(dur){c.push(raw-dur*1000,asLocal-dur*1000);}
   let best=null,bc=-1,bd=Infinity;
@@ -1814,7 +1816,7 @@ async function saveVideoFiles(fl){
   const parts=[];
   for(const x of info)parts.push({kind:'file',name:x.f.name,dur:x.dur?Math.round(x.dur*10)/10:await mediaDur(VID.local[x.f.name])});
   let start=null,how='guess';
-  if(info[0].created){start=pickStart(info[0].created,info[0].dur);if(start!=null)how='camera';}
+  if(info[0].created){start=pickStart(info[0].created,info[0].dur,info[0].apple);if(start!=null)how='camera';}
   if(start==null)start=guessStart();
   saveVideo({parts,start,how});
   closeSheet();VID.cur=-1;go('gvideo');
