@@ -2851,6 +2851,13 @@ function signEmail(text){
   t=t.replace(/\n+\s*[\u2014\u2013-]\s*RX[.\s]?Training\s*$/i,'');   // an older sign-off
   return t+'\n\n'+MAIL_SIGN;
 }
+/* Who to tell when something needs the owner. Families and coaches cannot read the owner's notify
+   emails once the tables are locked (Phase 3), so they send "@owner" and the email function fills
+   in the real addresses on the server. */
+function ownerNotifyTo(){
+  const e=String((DB&&DB.settings&&DB.settings.notifyEmails)||'').split(',').map(x=>x.trim()).filter(Boolean);
+  return e.length?e:(supa?['@owner']:[]);
+}
 function installMailSignature(){
   try{
     if(!supa||!supa.functions||typeof supa.functions.invoke!=='function'||supa.functions.__rxSigned)return;
@@ -2859,6 +2866,11 @@ function installMailSignature(){
       try{
         if(name==='send-request-email'&&opts&&opts.body&&typeof opts.body.text==='string'){
           opts=Object.assign({},opts,{body:Object.assign({},opts.body,{text:signEmail(opts.body.text)})});
+        }
+        /* Phase 3: the email function only lets the owner write to anyone. An owner device that
+           has no Supabase Auth session yet proves itself with the owner token instead. */
+        if(name==='send-request-email'&&AUTH==='owner'&&OWNER_TOK){
+          opts=Object.assign({},opts||{},{headers:Object.assign({},(opts&&opts.headers)||{},{'x-rx-owner':OWNER_TOK})});
         }
       }catch(e){ console.warn('mail signature:',e&&e.message); }
       return orig(name,opts);
@@ -6749,7 +6761,7 @@ function signupSignIn(){
 }
 function clearSignup(){try{localStorage.removeItem('rx_signup');}catch(e){}clearInterval(signupTimer);signupTimer=null;showLogin();}
 function notifySignup(c){
-  const emails=(DB.settings.notifyEmails||'').split(',').map(x=>x.trim()).filter(Boolean);
+  const emails=ownerNotifyTo();
   if(!emails.length||!(supa&&SUPA_OK))return;
   supa.functions.invoke('send-request-email',{body:{to:emails,replyTo:ownerReplyTo(),
     subject:'RX Training — new account request: '+c.name,
@@ -7365,8 +7377,13 @@ $('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal();}
    does, and several entries below exist because a bug was found in production. When you ship a
    change, add an entry here rather than relying on memory.
    ============================================================================ */
-const BUILD='2026-12-27 04:20 UTC';
+const BUILD='2026-12-27 15:51 UTC';
 const CHANGELOG=[
+ {v:'6.62', d:'2026-12-27', t:'Security upgrade, step 3: app emails can only reach the right people', items:[
+   'The email service no longer sends to any address it is given. The owner can still email anyone. A coach or family can email only the owner, themselves and the people in their own sessions. A signed-out visitor can email only the owner and a family that has just registered.',
+   'Notices to the owner (signups, cancellations, requests, event registrations) still reach the owner when a device cannot read the notify addresses: they go to “@owner” and the server fills in the real addresses. This prepares for the step that hides those addresses from families and coaches.',
+   'On an owner device the old owner key is sent with each email, so the owner can email customers even before secure sign-in has finished. Payment reminders and other emails now also arrive in their formatted version.'
+ ]},
  {v:'6.61', d:'2026-12-26', t:'Security upgrade, step 3 preparation: signed-out visitors through the server', items:[
    '<b>Preparation only. Nothing changes on the live site yet.</b> Behind the step-3 switch, a signed-out visitor no longer downloads the full database. They get only public information, with player IDs disguised. Registering for an event, answering from an email link and signing up now run on the server, which returns shortened names only (for example “Lucas W.”).',
    'Signed-in users and the owner use the app exactly as before. A real test family (registration, the “that’s us” panel, email answers and signup) passed end to end, and every test record was removed.',
@@ -9071,7 +9088,7 @@ function cancelJoinRequest(id){
   renderBooking();
 }
 function notifyOwnerJoin(s,c){
-  const emails=(DB.settings.notifyEmails||'').split(',').map(x=>x.trim()).filter(Boolean);
+  const emails=ownerNotifyTo();
   if(!emails.length||!(supa&&SUPA_OK))return;
   supa.functions.invoke('send-request-email',{body:{to:emails,replyTo:ownerReplyTo(),
     subject:'RX Training — group join request from '+((c&&c.name)||'a client'),
@@ -10402,7 +10419,7 @@ function clientCancel(id){
   renderBooking();
 }
 function notifyCancel(s,actor){
-  const emails=(DB.settings.notifyEmails||'').split(',').map(x=>x.trim()).filter(Boolean);
+  const emails=ownerNotifyTo();
   if(!emails.length||!(supa&&SUPA_OK))return;
   const cn=custNames(s.customerIds);
   const who=actor==='coach'?coachName(s.coachId):cn;
@@ -10420,7 +10437,7 @@ function confirmSession(id){
   flash('Confirmed'+(c&&c.email?' & client emailed ✅':' ✅'));refreshOwner();
 }
 async function notifyOwner(s,comment){
-  const emails=(DB.settings.notifyEmails||'').split(',').map(x=>x.trim()).filter(Boolean);
+  const emails=ownerNotifyTo();
   if(!emails.length)return;
   const cn=custNames(s.customerIds);
   const subject='RX Training — new request from '+cn;
@@ -10436,7 +10453,7 @@ async function notifyOwner(s,comment){
 }
 /* one email covering several requests submitted together, instead of one email per slot */
 async function notifyOwnerBatch(sessions,comment){
-  const emails=(DB.settings.notifyEmails||'').split(',').map(x=>x.trim()).filter(Boolean);
+  const emails=ownerNotifyTo();
   if(!emails.length)return;
   const cn=custNames(sessions[0].customerIds);
   const subject='RX Training — '+sessions.length+' new requests from '+cn;
@@ -10452,6 +10469,7 @@ async function notifyOwnerBatch(sessions,comment){
   mailtoOwner(emails,subject,body);
 }
 function mailtoOwner(emails,subject,body){
+  emails=(emails||[]).filter(e=>e!=='@owner'); if(!emails.length)return;   // '@owner' is only meaningful to the server
   try{window.location.href='mailto:'+encodeURIComponent(emails.join(','))+'?subject='+encodeURIComponent(subject)+'&body='+encodeURIComponent(body);}catch(e){}
 }
 
@@ -13102,7 +13120,7 @@ function submitAvailDraft(){
   renderAvailability();
 }
 function notifyOwnerAvail(n,cid){
-  const emails=(DB.settings.notifyEmails||'').split(',').map(x=>x.trim()).filter(Boolean);
+  const emails=ownerNotifyTo();
   if(!emails.length||!(supa&&SUPA_OK))return;
   supa.functions.invoke('send-request-email',{body:{to:emails,replyTo:ownerReplyTo(),
     subject:'RX Training — '+coachName(cid)+' submitted availability',
@@ -15603,7 +15621,7 @@ function custNotifiable(c){ return !!c && c.suspended!==true; }
    overnight, somebody on the public page. Saying so in the mail costs one line and saves guessing
    at it from the outside. */
 function notifyOwnerEventReg(ev,c,how){
-  const emails=(DB.settings.notifyEmails||'').split(',').map(x=>x.trim()).filter(Boolean);
+  const emails=ownerNotifyTo();
   if(!emails.length||!(supa&&SUPA_OK))return;
   if(c&&!custNotifiable(c))return;
   let when=''; try{ when=new Date().toLocaleString(); }catch(e){ when=new Date().toISOString(); }
