@@ -112,6 +112,19 @@ label.f{display:block;font-size:13px;font-weight:700;color:var(--muted);margin:1
 .bsel.on{position:sticky;top:58px;z-index:5;box-shadow:0 4px 12px rgba(0,0,0,.08)}
 @media (max-width:640px){.bsel.on{position:static}}
 .bsel .tj{border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:900;background:var(--accent);color:#fff;flex:none}
+#btip{position:fixed;z-index:60;display:none;pointer-events:none;width:230px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 12px;box-shadow:0 8px 24px rgba(0,0,0,.16);font-size:12px}
+#btip .btr{display:flex;align-items:center;gap:6px;margin:3px 0}
+#btip .btr span{width:86px;flex:none} #btip .btr b{width:24px;text-align:right;flex:none}
+#btip .btb{position:relative;flex:1;height:8px;background:var(--panel2);border-radius:4px}
+#btip .btb>div{position:absolute;left:0;top:0;bottom:0;border-radius:4px}
+#btip .btb>i{position:absolute;left:50%;top:-2px;bottom:-2px;width:2px;background:var(--txt);opacity:.3}
+/* Play Board */
+.pbwrap{border-radius:12px;overflow:hidden;border:1px solid var(--line);background:#fff;touch-action:none}
+.pbsvg{display:block;width:100%;height:auto;touch-action:none;user-select:none;-webkit-user-select:none}
+.pbsvg.draw{cursor:crosshair}
+.pbt{cursor:grab}.pbt.drag{cursor:grabbing}.pbsvg.draw .pbt{pointer-events:none}
+.pbstep{min-width:38px;min-height:38px;border-radius:10px;border:1px solid var(--line);background:var(--panel);font-weight:900;cursor:pointer}
+.pbstep.on{background:var(--accent);color:#fff;border-color:transparent}
 .bskills{display:grid;grid-template-columns:1fr 1fr;column-gap:14px;margin-top:8px}
 .chip.sel{outline:3px solid var(--accent2);outline-offset:1px;border-color:var(--accent)}
 /* scoreboard */
@@ -453,6 +466,7 @@ As a coach you can do everything a team manager does, and you also shape what th
 - **Player page**: skill bars against the team average, points and win rating over time, season totals, every practice and every game.
 - **Drill leaders**: the top three in each individual drill, under the ratings table.
 - **⚖ Balance by rating** (in a practice’s Squads) and **✨ Suggest best five** (before a game) both use these ratings.
+- **🎯 Play Board tab** (basketball and soccer): a half or full court / pitch with your players (green), the opponent (red) and the ball. Drag them into place, tap **＋ Step** to copy that moment and move everyone again (dashed arrows show who moved), write what happens in each step, and **✏️ Draw** lines and arrows. **▶ Play** animates the steps so players can see the play. Coaches **💾 Save** plays to **📚 Plays** for the whole team; deleting only hides a play, and **Recently deleted** brings it back. Pick your players (or **✨ Best five**, or a Team Builder team) and the opponent; **✎ Roster** stores an opponent’s numbers, names and scouting notes. During a live game tap **🎯** to open the board with who is on the floor right now, the opponent’s five and the score; **← Back to game** returns to recording.
 - **🧩 Team Builder tab**: a strength map (every player’s skills shaded orange below the team average, green above, with *Best at* and *Work on*), how many strong players each skill has, and suggested 2–4 teams that even out the overall rating *and* each skill so players cover each other’s weak spots (🤝 notes say who covers whom). **⚖ Fairness** suggests a head start for the weaker team or a short-handed one. The **Court** view puts each team on its own court, pitch or track lanes by position; every player shows their jersey, OVR and a mini bar for each skill. Tap a player to see all their skills, then tap another player to swap them, or tap a court or **🪑 Sitting out** to move them (drag works on a computer); averages, 🤝 notes, the ⚠ skill gaps and Fairness update as you go, and **↺ Back to suggestion** undoes your changes. Players are placed by their **⭐ best position**, worked out from their skills (switch to **📋 Listed position** any time); a tag like *G→⭐C* means listed as a guard but best at center. Tap a player for their fit at every position and a plain explanation of why; **❓ How “best position” is worked out** lists the skills each position counts. Your teams are saved as you go, so they are still there after a refresh (for coaches, on their other devices too). Untick players to leave them out, **🔀 Another option** for a different split, then **Use for today’s practice** (or **▶ Start a practice with these teams**).
 
 ## Cameras and the review queue {@m c o}
@@ -1307,7 +1321,8 @@ function computeRatingsEloOnly(){
 function balanceSquads(sq,ids,ovr){
   const n=sq.length;sq.forEach(q=>q.players=[]);
   const val=id=>(ovr[id]!=null?ovr[id]:50);
-  const posList=sport().positions;const grp=id=>{const p=player(id);return p&&posList.includes(p.position)?p.position:'';};
+  const posList=sport().positions;const RR=(RCACHE&&RCACHE.teamId===V.teamId)?RCACHE.r:{};
+  const grp=id=>{const ps=balPos(id,RR);return posList.includes(ps)?ps:'';};   // best position when rated, else listed
   const tot=q=>q.players.reduce((a,id)=>a+val(id),0), av=q=>q.players.length?tot(q)/q.players.length:0;
   posList.concat(['']).forEach(gp=>{
     ids.filter(id=>grp(id)===gp).sort((a,b)=>val(b)-val(a)).forEach(id=>{
@@ -1616,9 +1631,10 @@ function gameLive(s,st){
     <div class="chips">${bench.map(p=>chip(p,false)).join('')||'<span class="small muted">nobody</span>'}</div>
     </div><div class="lv-b"><div class="small sel-line" style="margin-top:10px;font-weight:800">${GSEL?(st.floor.has(GSEL)?esc(pname(player(GSEL)))+' — tap a play, or a bench player to sub':esc(pname(player(GSEL)))+' — tap who comes off'):`<span class="muted">Tap a player, then the play. To sub: ${G.field} player, then bench.</span>`}</div>
     ${s.status==='open'&&!ended?`<div class="pad ${GSEL&&st.floor.has(GSEL)?'':'disabled'}" style="margin-top:10px">${sport().actions.map(a=>`<button class="${a.c||''}" onclick="gAct('${a.k}')">${esc(a.l)}</button>`).join('')}</div>`:''}
-    ${cameraQueueHtml()}<div class="row m-hide" style="margin-top:14px"><button class="btn ghost grow" onclick="go('gsummary')">📊 Box score</button><button class="btn ghost" data-mgr onclick="sessionForm()">✎ Details</button></div>
+    ${cameraQueueHtml()}<div class="row m-hide" style="margin-top:14px"><button class="btn ghost grow" onclick="go('gsummary')">📊 Box score</button><button class="btn ghost" onclick="openBoardFromGame()" title="Draw up a play with who is on the ${G.field} now">🎯 Play Board</button><button class="btn ghost" data-mgr onclick="sessionForm()">✎ Details</button></div>
     </div></div>
     ${s.status==='open'?`<div class="sticky-bottom"><div class="in"><button class="btn ghost grow" onclick="gUndo()">↶ Undo last</button>
+      <button class="btn ghost" onclick="openBoardFromGame()" aria-label="Play Board" title="Play Board">🎯</button>
       <button class="btn grow" onclick="go('gsummary')">Box score</button></div></div>`:`<button class="btn ghost wide" data-mgr style="margin-top:10px" onclick="reopenSession()">Reopen game</button>`}`;
 }
 /* keep the clock and stint timers moving without re-rendering the page */
@@ -2309,11 +2325,11 @@ function go(name,extra){
   }
 }
 function render(){
-  const f={login:vLogin,teams:vTeams,team:vTeam,session:vSession,drill:vDrill,summary:vSummary,player:vPlayer,game:vGame,gsummary:vGameSummary,gvideo:vGameVideo,guide:vGuide}[V.name]||vTeams;
+  const f={login:vLogin,teams:vTeams,team:vTeam,session:vSession,drill:vDrill,summary:vSummary,player:vPlayer,game:vGame,gsummary:vGameSummary,gvideo:vGameVideo,guide:vGuide,board:vBoard}[V.name]||vTeams;
   document.body.classList.toggle('ro',['session','drill','game'].includes(V.name)&&!!V.teamId&&!can('manager'));
   // live recording screens get the one-screen phone layout (see body.live in the CSS)
   document.body.classList.toggle('live',V.name==='drill'||V.name==='game');
-  $('#app').innerHTML=f();renderSync();$('#guideBtn').style.display=MODE?'':'none';     // the guide is for signed-in people only
+  bTipHide();$('#app').innerHTML=f();renderSync();$('#guideBtn').style.display=MODE?'':'none';     // the guide is for signed-in people only
 }
 
 /* =========================== VIEWS =========================== */
@@ -2425,6 +2441,7 @@ function vTeam(){
   const o=S.orgs.find(x=>x.id===t.org_id);
   const tab=V.tab||'practices';
   const tabs=[['practices','Practices'],['attendance','✅ Attendance'],['ratings','Ratings'],['builder','🧩 Team Builder'],['roster','Roster ('+roster().length+')'],['drills','Drills']];
+  if(sport().game)tabs.push(['board','🎯 Play Board']);
   if(can('coach'))tabs.push(['camera','📷 Camera']);
   if(MODE==='owner')tabs.push(['people','👥 People']);
   const okTab=tabs.some(x=>x[0]===tab)?tab:'practices';
@@ -2434,7 +2451,7 @@ function vTeam(){
     <div class="row teamhead"><h1 class="grow"><span title="${esc(TS.label)}">${TS.icon}</span> ${esc(t.name)}</h1><span class="pill ${MODE==='owner'?'':'blue'}">${ROLE_LABEL[roleOf()]||''}</span>
       ${MODE==='owner'?`<button class="btn ghost sm" onclick="teamForm('${t.id}')">Edit</button>`:''}</div>
     <div class="small muted">${esc([o&&o.league,t.level,t.season].filter(Boolean).join(' · '))}</div>
-    <div class="tabs">${tabs.map(([k,l])=>`<button class="${okTab===k?'on':''}" onclick="${k==='ratings'||k==='builder'?'H.key=null;':''}go('team',{tab:'${k}'})">${l}</button>`).join('')}</div>
+    <div class="tabs">${tabs.map(([k,l])=>`<button class="${okTab===k?'on':''}" onclick="${k==='board'?'openBoard()':(k==='ratings'||k==='builder'?'H.key=null;':'')+`go('team',{tab:'${k}'})`}">${l}</button>`).join('')}</div>
     ${body}`;
 }
 function tPractices(){
@@ -2521,10 +2538,16 @@ function teamCost(teams,R){
   const spread=k=>{const a=teams.map(t=>avg(t.map(id=>rVal(R,id,k))));const m=avg(a);return avg(a.map(x=>(x-m)*(x-m)));};
   let c=3*spread('ovr');
   ks.forEach(k=>c+=(W[k]>0?2:.6)*spread(k)/ks.length);
-  sport().positions.forEach(ps=>{const n=teams.map(t=>t.filter(id=>(player(id)||{}).position===ps).length);
+  const pos=balPosMap(teams.flat(),R);
+  sport().positions.forEach(ps=>{const n=teams.map(t=>t.filter(id=>pos[id]===ps).length);
     const d=Math.max(...n)-Math.min(...n);c+=2*d+8*Math.max(0,d-1);});
   return c;
 }
+/* Position used for balancing: the best position from skills when there is enough data, else the listed one.
+   Cached per ratings object, since teamCost runs thousands of times while teams are searched. */
+const BALPOS=new WeakMap();
+function balPos(id,R){return bestPos(id,R)||(player(id)||{}).position||'';}
+function balPosMap(ids,R){let m=BALPOS.get(R);if(!m){m={};BALPOS.set(R,m);}ids.forEach(id=>{if(!(id in m))m[id]=balPos(id,R);});return m;}
 function buildTeams(ids,n,R,seed){
   let order=ids.slice().sort((a,b)=>rVal(R,b,'ovr')-rVal(R,a,'ovr'));
   if(seed){let s=seed*7919%233280||1;const rnd=()=>(s=(s*9301+49297)%233280)/233280;
@@ -2640,7 +2663,7 @@ function tBuilder(){
       <div class="row"><button class="btn ghost grow" onclick="bSet({bSeed:(V.bSeed||0)+1,bManual:null,bSel:null})">🔀 Another option</button>
         ${can('manager')?(op&&pool==='here'?`<button class="btn grow" onclick="useBuiltTeams()">Use for today's practice</button>`
           :`<button class="btn grow" onclick="startWithTeams()">▶ Start a practice with these teams</button>`):''}</div>
-      <p class="small muted">Teams even out the overall rating <b>and</b> each skill, so strong and weak players in a skill are spread across teams, and positions are mixed.
+      <p class="small muted">Teams even out the overall rating <b>and</b> each skill, so strong and weak players in a skill are spread across teams, and ⭐ best positions are mixed (listed position for players not yet rated).
         Players without enough data count as average (50).</p>`;
   }
   return `<div class="row"><div class="tabs" style="margin:0">${op?[['here',"Who's here today"],['all','Whole roster']].map(([k,l])=>`<button class="${pool===k?'on':''}" onclick="bSet({bPool:'${k}',bSel:null})">${l}</button>`).join(''):'<button class="on">Whole roster</button>'}</div>
@@ -2686,12 +2709,28 @@ function courtBg(k,L){
 }
 function tokHtml(id,color,R,sel,pos){
   const p=player(id);if(!p)return '';const r=R[id];const light=color==='#ffffff'||color==='#9aa592';
-  const bars=skillList().map(s=>{const v=r?r.skills[s.k]:null;return `<i style="height:${v==null?2:Math.max(2,Math.round(v/99*16))}px;background:${barCol(v)}" title="${esc(s.l)} ${v==null?'–':v}"></i>`;}).join('');
+  const bars=skillList().map(s=>{const v=r?r.skills[s.k]:null;return `<i style="height:${v==null?2:Math.max(2,Math.round(v/99*16))}px;background:${barCol(v)}"></i>`;}).join('');
   return `<div class="tok${sel===id?' on':''}" draggable="true" ${pos?`style="left:${pos[0]}%;top:${pos[1]}%;position:absolute"`:''}
+      onmouseenter="bTip(this,'${id}')" onmouseleave="bTipHide()"
       onclick="event.stopPropagation();bPick('${id}')" ondragstart="bDrag(event,'${id}')" ondragover="event.preventDefault()" ondrop="event.stopPropagation();bDrop(event,'${id}')">
     <div class="tj" style="background:${color};color:${light?'var(--txt)':'#fff'}">${esc(p.jersey||'–')}<span class="to">${r&&r.overall!=null?r.overall:'–'}</span></div>
     <div class="tn">${esc(p.name.split(' ')[0])}</div>${posTag(id,R)}<div class="tb">${bars}</div></div>`;
 }
+/* Hovering a player (mouse) shows every skill at once in one box, instead of one tiny bar at a time.
+   It floats on the page, so it is never cut off at a court's edge. Touch users tap for the full panel. */
+function bTip(el,id){
+  if(PBDRAG||matchMedia('(hover: none)').matches)return;
+  const R=(RCACHE&&RCACHE.teamId===V.teamId)?RCACHE.r:computeRatings();const r=R[id],p=player(id);if(!p)return;
+  let t=$('#btip');if(!t){t=document.createElement('div');t.id='btip';document.body.appendChild(t);}
+  const bp=bestPos(id,R);
+  t.innerHTML=`<div style="font-weight:900;margin-bottom:4px">${esc(pname(p))} <span style="color:var(--muted);font-weight:700">· OVR ${r&&r.overall!=null?r.overall:'–'}${bp?' · ⭐ '+bp:''}</span></div>
+    ${skillList().map(s=>{const v=r?r.skills[s.k]:null;return `<div class="btr"><span>${esc(s.l)}</span><div class="btb"><div style="width:${v==null?0:v}%;background:${barCol(v)}"></div><i></i></div><b>${v==null?'–':v}</b></div>`;}).join('')}`;
+  t.style.display='block';
+  const b=el.getBoundingClientRect(),w=t.offsetWidth,h=t.offsetHeight;
+  let x=b.left+b.width/2-w/2,y=b.top-h-8;if(y<64)y=b.bottom+8;
+  x=Math.max(8,Math.min(innerWidth-w-8,x));t.style.left=x+'px';t.style.top=y+'px';
+}
+function bTipHide(){const t=$('#btip');if(t)t.style.display='none';}
 /* ---- best position: each position is a weighted mix of the skills it needs most; a player's fit
    for a position is that mix of their ratings (50 = team average). Best = highest fit. ---- */
 const POS_FIT={
@@ -2749,7 +2788,7 @@ function posHowHtml(){
   return `<details class="panel"><summary style="font-weight:800;cursor:pointer">❓ How “best position” is worked out</summary>
     <div class="small" style="margin-top:8px">Each position is a mix of the skills it needs most. A player's <b>fit</b> for a position is that mix of their ratings (50 = team average), and their best position is the one with the highest fit. Tap a player to see their fit for every position and why.</div>
     ${Object.values(posFitDefs()).map(f=>`<div class="small" style="margin-top:6px"><b>${esc(f.l)}:</b> ${Object.entries(f.w).map(([k,w])=>esc(name(k))+' '+Math.round(w*100)+'%').join(' · ')}${f.need?` <span class="muted">(only for players with ${esc(name(f.need))} ratings)</span>`:''}</div>`).join('')}
-    <div class="small muted" style="margin-top:6px">Teams are still balanced using each player's listed position; change it on the Roster tab if the best position fits better.</div></details>`;
+    <div class="small muted" style="margin-top:6px">Suggested teams and ⚖ Balance by rating spread players by this best position; a player without enough ratings counts at their listed position.</div></details>`;
 }
 function courtHtml(t,ti,color,R,sel){
   const k=sportKey(team().sport),Y=COURTS[k]||COURTS.basketball;
@@ -2810,6 +2849,287 @@ function startWithTeams(){
   const s=put('tm_sessions',{id:uid(),team_id:V.teamId,kind:'practice',date:today(),title:'Practice',opponent:'',location:'',notes:'',status:'open',
     attendance:sq.flatMap(q=>q.players),squads:sq});
   S.segments=[];S.events=[];V.sessionId=s.id;go('session');toast('Practice started — check who is here');attendanceSheet();
+}
+/* =============================================================================================
+   PLAY BOARD — a full court / pitch where a coach places both teams and the ball, moves them step by
+   step, draws on it, and plays the steps back as an animation to teach a play. Plays live in the
+   team's settings (deleting only marks them deleted). Opened from a live game, it starts with our
+   players on the floor and the opponent's scouted players, and shows the score.
+   ============================================================================================= */
+let PB=null,PBDRAG=null,PBANIM=null,PBSTROKE=null;
+const PB_GEO={basketball:{w:94,h:50,r:1.9,half:47,view:'half'},soccer:{w:105,h:68,r:2.6,half:52.5,view:'full'}};
+const pbSport=()=>sportKey((team()||{}).sport);
+const pbGeo=()=>PB_GEO[pbSport()]||PB_GEO.basketball;
+const pbSafe=k=>String(k).replace(/[^a-zA-Z0-9_-]/g,'_');
+function pbSpots(side,n){
+  const G=pbGeo();
+  if(pbSport()==='basketball'){
+    const us=[[66,25],[74,8],[74,42],[86,13],[86,37]],op=[[71,25],[79,11],[79,39],[88,19],[88,31]];
+    const b=(side==='us'?us:op).slice();while(b.length<n)b.push([60+b.length*2,side==='us'?20:30]);return b.slice(0,n);}
+  const f=Math.max(0,n-1),d=Math.ceil(f*.4),m=Math.ceil((f-d)*.55),a=f-d-m;
+  const line=(x,c)=>Array.from({length:c},(_,i)=>[x,(i+1)*G.h/(c+1)]);
+  let pts=[[5,G.h/2]].concat(line(22,d),line(37,m),line(48,a));
+  if(side==='opp')pts=pts.map(([x,y])=>[G.w-x,y]);
+  return pts.slice(0,n);
+}
+function pbOppRoster(name){const o=((team()||{}).settings||{}).opponents||{};return (o[name]&&o[name].players)||[];}
+function pbNew(o){
+  o=o||{};const G=pbGeo();const n=o.n||(sport().game?sport().game.defaults.onField:5);
+  const us=(o.us||bestLineup(roster().map(p=>p.id),n)||[]).slice(0,n);
+  const oppTeam=o.oppTeam||'';const ro=pbOppRoster(oppTeam);
+  const opp=(o.opp||(ro.length?ro.slice(0,n):Array.from({length:n},(_,i)=>({no:String(i+1),name:''})))).map(x=>({no:String(x.no),name:x.name||''}));
+  PB={teamId:V.teamId,id:null,name:'',n,view:G.view,us,oppTeam,opp,steps:[{pos:{},note:'',draw:[]}],cur:0,mode:'move',speed:1,dirty:false,gameId:o.gameId||null,playing:false};
+}
+function pbTokens(){
+  const t=PB.us.map((pid,i)=>({key:'u:'+pid,side:'us',i,pid}));
+  PB.opp.forEach((o,i)=>t.push({key:'o:'+o.no,side:'opp',i,o}));
+  t.push({key:'ball',side:'ball'});return t;
+}
+function pbDefault(t){
+  if(t.side==='ball'){if(pbSport()==='basketball'){const s=pbSpots('us',PB.n)[0]||[66,25];return [s[0]+1.6,s[1]+1.4];}const G=pbGeo();return [G.w/2,G.h/2];}
+  return pbSpots(t.side,PB.n)[t.i]||[pbGeo().w/2,pbGeo().h/2];
+}
+function pbPos(i,t){for(let j=Math.min(i,PB.steps.length-1);j>=0;j--){const p=PB.steps[j].pos[t.key];if(p)return p;}return pbDefault(t);}
+function pbTokSvg(t,i){
+  const G=pbGeo(),r=G.r,[x,y]=pbPos(i,t);
+  const drag=`onpointerdown="pbDown(event,'${t.key}')"`;
+  if(t.side==='ball')return `<g id="tk_${pbSafe(t.key)}" class="pbt" transform="translate(${x} ${y})" ${drag}><circle r="${r*1.4}" fill="transparent"/>
+    <circle r="${r*.5}" fill="${pbSport()==='soccer'?'#fff':'#e8772e'}" stroke="${pbSport()==='soccer'?'#222':'#7a3a00'}" stroke-width="${r*.12}"/></g>`;
+  const us=t.side==='us',p=us?player(t.pid):null;
+  const num=us?(p?(p.jersey||'–'):'?'):t.o.no,label=us?(p?p.name.split(' ')[0]:''):(t.o.name||'');
+  return `<g id="tk_${pbSafe(t.key)}" class="pbt" transform="translate(${x} ${y})" ${drag}>
+    <circle r="${r}" fill="${us?'#4d8000':'#fff'}" stroke="${us?'#fff':'#c41f31'}" stroke-width="${r*.2}"/>
+    <text y="${r*.36}" text-anchor="middle" font-size="${r*1.0}" font-weight="900" fill="${us?'#fff':'#c41f31'}">${esc(num)}</text>
+    ${label?`<text y="${r*1.95}" text-anchor="middle" font-size="${r*.62}" font-weight="800" fill="#131a10" stroke="#fff" stroke-width="${r*.18}" paint-order="stroke">${esc(label)}</text>`:''}</g>`;
+}
+function pbCourtSvg(){
+  const G=pbGeo(),s='stroke="#c4ad87" stroke-width=".25" fill="none"';
+  if(pbSport()==='soccer'){const w='stroke="#fff" stroke-width=".3" fill="none"';
+    return `<rect x="0" y="0" width="${G.w}" height="${G.h}" fill="#dcefd3"/>${[0,1,2,3,4,5,6].map(i=>i%2?`<rect x="${i*15}" y="0" width="15" height="${G.h}" fill="#d3e9c8"/>`:'').join('')}
+      <g ${w}><rect x=".3" y=".3" width="${G.w-.6}" height="${G.h-.6}"/><line x1="52.5" x2="52.5" y1="0" y2="68"/><circle cx="52.5" cy="34" r="9.15"/>
+      <rect x=".3" y="13.85" width="16.5" height="40.3"/><rect x=".3" y="24.84" width="5.5" height="18.32"/><rect x="${G.w-16.8}" y="13.85" width="16.5" height="40.3"/><rect x="${G.w-5.8}" y="24.84" width="5.5" height="18.32"/>
+      <path d="M16.8 26.7 A9.15 9.15 0 0 1 16.8 41.3"/><path d="M88.2 26.7 A9.15 9.15 0 0 0 88.2 41.3"/></g>
+      <circle cx="11" cy="34" r=".35" fill="#fff"/><circle cx="94" cy="34" r=".35" fill="#fff"/><circle cx="52.5" cy="34" r=".35" fill="#fff"/>`;}
+  return `<rect x="0" y="0" width="94" height="50" fill="#f3e8d4"/><g ${s}><rect x=".2" y=".2" width="93.6" height="49.6"/><line x1="47" x2="47" y1="0" y2="50"/><circle cx="47" cy="25" r="6"/>
+    <rect x=".2" y="17" width="19" height="16" fill="#ecdcc0"/><circle cx="19" cy="25" r="6"/><line x1="4" x2="4" y1="22" y2="28" stroke-width=".4"/><circle cx="5.25" cy="25" r=".75"/>
+    <path d="M0 3 L14.2 3 A23.75 23.75 0 0 1 14.2 47 L0 47"/>
+    <rect x="74.8" y="17" width="19" height="16" fill="#ecdcc0"/><circle cx="75" cy="25" r="6"/><line x1="90" x2="90" y1="22" y2="28" stroke-width=".4"/><circle cx="88.75" cy="25" r=".75"/>
+    <path d="M94 3 L79.8 3 A23.75 23.75 0 0 0 79.8 47 L94 47"/></g>`;
+}
+function pbTrails(i){
+  if(i<1)return '';const G=pbGeo();
+  return pbTokens().map(t=>{const a=pbPos(i-1,t),b=pbPos(i,t);if(Math.hypot(b[0]-a[0],b[1]-a[1])<.6)return '';
+    const c=t.side==='us'?'#4d8000':t.side==='opp'?'#c41f31':'#e8772e';
+    return `<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="${c}" stroke-width="${G.r*.16}" ${t.side==='ball'?'':`stroke-dasharray="${G.r*.5} ${G.r*.35}"`} marker-end="url(#pbArr_${t.side})" opacity=".85"/>`;}).join('');
+}
+function pbDrawSvg(i){
+  const st=PB.steps[i];if(!st||!st.draw)return '';const G=pbGeo();
+  return st.draw.map(d=>`<polyline points="${d.pts.map(p=>p.join(',')).join(' ')}" fill="none" stroke="#125bb0" stroke-width="${G.r*.2}" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#pbArr_draw)"/>`).join('');
+}
+function pbMarkers(){const G=pbGeo(),m=(id,c)=>`<marker id="pbArr_${id}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="${4}" markerHeight="${4}" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="${c}"/></marker>`;
+  return `<defs>${m('us','#4d8000')}${m('opp','#c41f31')}${m('ball','#e8772e')}${m('draw','#125bb0')}</defs>`;}
+function vBoard(){
+  const t=team();if(!t)return vTeams();
+  if(!sport().game)return `<div class="empty">The Play Board is for team sports with games (basketball and soccer).</div><button class="btn ghost wide" onclick="go('team',{tab:'builder'})">← Back</button>`;
+  pbEnsure();if(!PB)pbNew();
+  pbSaveDraft();
+  const G=pbGeo(),half=PB.view==='half',edit=can('coach');
+  const vb=half?`${G.half} 0 ${G.w-G.half} ${G.h}`:`0 0 ${G.w} ${G.h}`;
+  const st=PB.steps[PB.cur];const toks=pbTokens();
+  const gs=PB.gameId&&S.sessions.find(s=>s.id===PB.gameId);
+  let gline='';if(gs&&V.sessionId===gs.id){try{const g=gameState();gline=`${esc(t.name)} <b>${g.score.us}</b> – <b>${g.score.opp}</b> ${esc(gs.opponent||'Opp')}${g.cur?' · '+esc(g.cur.name):''}`;}catch(e){}}
+  const plays=pbPlays();
+  return `<div class="small muted"><a href="#" onclick="go('team',{tab:'builder'});return false">${esc(t.name)}</a> › Play Board</div>
+    ${gs?`<div class="panel row" style="padding:10px;border-left:5px solid var(--accent2)"><div class="grow small" style="min-width:200px">🔴 <b>Live game</b> ${gline}</div>
+      <button class="btn ghost sm" onclick="pbFromGame()">↻ Our ${G===PB_GEO.basketball?'five':'players'} now</button><button class="btn sm" onclick="go('game')">← Back to game</button></div>`:''}
+    <div class="row" style="margin-top:6px"><input id="pbName" class="grow" placeholder="Play name (e.g. Horns, Corner kick)" value="${esc(PB.name)}" oninput="PB.name=this.value;PB.dirty=true" style="min-width:160px">
+      ${edit?`<button class="btn sm" onclick="pbSave()">💾 Save</button>`:''}<button class="btn ghost sm" onclick="pbPlaysSheet()">📚 Plays (${plays.length})</button>
+      <button class="btn ghost sm" onclick="pbConfirmNew()">＋ New</button></div>
+    <div class="row" style="margin:8px 0 6px;gap:6px">
+      <div class="tabs" style="margin:0">${[['half','Half'],['full','Full']].map(([k,l])=>`<button class="${PB.view===k?'on':''}" style="padding:6px 11px" onclick="PB.view='${k}';render()">${l} ${pbSport()==='soccer'?'pitch':'court'}</button>`).join('')}</div>
+      <div class="tabs" style="margin:0">${[['move','✋ Move'],['draw','✏️ Draw']].map(([k,l])=>`<button class="${PB.mode===k?'on':''}" style="padding:6px 11px" onclick="PB.mode='${k}';render()">${l}</button>`).join('')}</div>
+      ${st.draw&&st.draw.length?`<button class="btn ghost sm" onclick="pbClearDraw()">🧽 Clear drawing</button>`:''}</div>
+    <div class="pbwrap" style="max-width:calc(72vh * ${((half?G.w-G.half:G.w)/G.h).toFixed(3)});margin:0 auto"><svg id="pbsvg" viewBox="${vb}" preserveAspectRatio="xMidYMid slice" class="pbsvg ${PB.mode==='draw'?'draw':''}" onpointerdown="pbSvgDown(event)" onpointermove="pbMove(event)" onpointerup="pbUp(event)" onpointercancel="pbUp(event)">
+      ${pbMarkers()}${pbCourtSvg()}<g id="pbDraw">${pbDrawSvg(PB.cur)}</g><g id="pbTrails">${PB.playing?'':pbTrails(PB.cur)}</g><g id="pbToks">${toks.map(x=>pbTokSvg(x,PB.cur)).join('')}</g></svg></div>
+    <div class="row pbsteps" style="margin-top:8px;gap:6px">
+      <button class="btn ghost sm" onclick="pbGo(-1)" ${PB.cur?'':'disabled'} aria-label="Previous step">◀</button>
+      ${PB.steps.map((_,i)=>`<button class="pbstep ${i===PB.cur?'on':''}" onclick="pbGoto(${i})">${i+1}</button>`).join('')}
+      <button class="btn ghost sm" onclick="pbGo(1)" ${PB.cur<PB.steps.length-1?'':'disabled'} aria-label="Next step">▶</button>
+      <button class="btn ghost sm" onclick="pbAddStep()">＋ Step</button>
+      ${PB.steps.length>1?`<button class="btn ghost sm" onclick="pbDelStep()" title="Remove this step">− Step</button>`:''}
+      <div class="grow"></div>
+      <select id="pbSpd" style="width:auto;padding:8px" onchange="PB.speed=Number(this.value)">${[[.5,'Slow'],[1,'Normal'],[2,'Fast']].map(([v,l])=>`<option value="${v}" ${PB.speed===v?'selected':''}>${l}</option>`).join('')}</select>
+      <button class="btn sm" onclick="${PB.playing?'pbStop()':'pbPlay()'}" ${PB.steps.length>1?'':'disabled'}>${PB.playing?'⏸ Stop':'▶ Play'}</button></div>
+    <input id="pbNote" style="margin-top:8px" placeholder="What happens in step ${PB.cur+1}? (e.g. 4 screens for 1, 1 drives left)" value="${esc(st.note||'')}" oninput="PB.steps[PB.cur].note=this.value;PB.dirty=true">
+    <div id="pbNoteShow" class="small" style="min-height:18px;margin-top:4px;font-weight:800"></div>
+    <p class="small muted" style="margin:4px 0 0">${PB.mode==='draw'?'Draw with your finger or mouse — lines end in an arrow. Each step keeps its own drawing.'
+      :'Drag players and the ball. <b>＋ Step</b> copies this moment so you can move everyone again; dashed arrows show who moved since the last step. <b>▶ Play</b> runs the steps as an animation.'}</p>
+    <div class="courts" style="margin-top:10px">
+      <div class="panel" style="margin:0"><div class="row"><b class="grow">🟢 ${esc(t.name)}</b><span class="small muted">${PB.us.length}/${PB.n} on</span></div>
+        <div class="row" style="margin:6px 0;gap:6px">${pbLiveGame()?`<button class="btn ghost sm" onclick="pbFromGame()">From live game</button>`:''}
+          <button class="btn ghost sm" onclick="pbBest()">✨ Best ${PB.n===5?'five':PB.n}</button>
+          ${(V.bTeams||[]).length?`<button class="btn ghost sm" onclick="pbFromBuilder(0)">Team Builder: ${SQUAD_COLORS[0].name}</button><button class="btn ghost sm" onclick="pbFromBuilder(1)">${SQUAD_COLORS[1].name}</button>`:''}</div>
+        <div class="chips">${roster().map(p=>`<div class="chip ${PB.us.includes(p.id)?'sel':'off'}" onclick="pbToggleUs('${p.id}')"><div class="n">${esc(p.jersey||'–')}</div><div class="nm">${esc(p.name)}</div></div>`).join('')}</div>
+        <div class="small muted" style="margin-top:6px">Tap to put a player on or off the ${sport().game.field}.</div></div>
+      <div class="panel" style="margin:0"><div class="row"><b class="grow">🔴 Opponent</b><span class="small muted">${PB.opp.length}/${PB.n} on</span></div>
+        <div class="row" style="margin:6px 0"><input id="pbOpp" list="pbOppList" class="grow" placeholder="Opponent name" value="${esc(PB.oppTeam)}" onchange="pbSetOpp(this.value)">
+          <datalist id="pbOppList">${pbOppNames().map(n=>`<option value="${esc(n)}">`).join('')}</datalist>
+          ${can('manager')?`<button class="btn ghost sm" onclick="pbOppSheet()">✎ Roster</button>`:''}</div>
+        ${(()=>{const ro=pbOppRoster(PB.oppTeam);return ro.length?`<div class="chips">${ro.map(o=>`<div class="chip ${PB.opp.some(x=>x.no===String(o.no))?'sel':'off'}" title="${esc(o.note||'')}" onclick="pbToggleOpp('${esc(String(o.no))}')"><div class="n" style="color:#c41f31">${esc(String(o.no))}</div><div class="nm">${esc(o.name||'')}</div></div>`).join('')}</div>
+          <div class="small muted" style="margin-top:6px">Tap to put an opponent on or off; the five you pick are remembered for this opponent.</div>${ro.some(o=>o.note)?`<div class="small" style="margin-top:6px">${ro.filter(o=>o.note).map(o=>`<b style="color:#c41f31">${esc(String(o.no))}</b> ${esc(o.note)}`).join(' · ')}</div>`:''}`
+          :`<div class="small muted">No roster yet — the board shows numbered opponents. ${can('manager')?'Tap <b>✎ Roster</b> to add their numbers and names (and scouting notes).':''}</div>`;})()}</div></div>`;
+}
+/* ---- live game links ---- */
+function pbLiveGame(){return S.sessions.find(s=>s.team_id===V.teamId&&isGame(s)&&s.status==='open'&&!isDeleted(s))||null;}
+async function pbFromGame(){
+  const g=pbLiveGame();if(!g)return toast('No live game',true);
+  if(V.sessionId!==g.id){await openSession(g.id,true);}
+  const st=gameState(),m=gameMeta(g),n=m.onField;
+  const keepOpp=PB&&PB.gameId===g.id&&PB.oppTeam===(g.opponent||'');
+  if(!PB){pbNew({n,gameId:g.id});}
+  PB.n=n;PB.gameId=g.id;PB.us=[...st.floor].slice(0,n);
+  if(!keepOpp){PB.oppTeam=g.opponent||'';const ro=pbOppRoster(PB.oppTeam);const on=(((team().settings||{}).opponents||{})[PB.oppTeam]||{}).on||[];
+    PB.opp=(on.length?ro.filter(o=>on.includes(String(o.no))):ro).slice(0,n).map(o=>({no:String(o.no),name:o.name||''}));
+    if(!PB.opp.length)PB.opp=Array.from({length:n},(_,i)=>({no:String(i+1),name:''}));}
+  V.name='board';render();toast('Board: our '+PB.us.length+' on the '+sport().game.field+' now');
+}
+function pbEnsure(){if(PB&&PB.teamId!==V.teamId)PB=null;if(!PB)pbLoadDraft();}
+function openBoardFromGame(){pbEnsure();pbFromGame();}
+function openBoard(){pbEnsure();if(!PB||PB.gameId&&!pbLiveGame())pbNew();go('board');}
+/* the board in progress is kept on this device, so a refresh (or a dropped signal mid-game) does not lose it */
+function pbSaveDraft(){try{if(PB&&V.teamId)localStorage.setItem('tm_pb_'+V.teamId,JSON.stringify(Object.assign({},PB,{playing:false})));}catch(e){}}
+function pbLoadDraft(){try{const d=JSON.parse(localStorage.getItem('tm_pb_'+V.teamId)||'null');if(d&&Array.isArray(d.steps)&&d.steps.length){PB=Object.assign(d,{teamId:V.teamId,playing:false,cur:Math.min(d.cur||0,d.steps.length-1)});}}catch(e){}}
+/* ---- lineups ---- */
+function pbToggleUs(pid){
+  const i=PB.us.indexOf(pid);
+  if(i>=0)PB.us.splice(i,1);else{if(PB.us.length>=PB.n)return toast('Take a player off first ('+PB.n+' on the '+sport().game.field+')',true);PB.us.push(pid);}
+  PB.dirty=true;render();
+}
+function pbBest(){PB.us=bestLineup(roster().map(p=>p.id),PB.n).slice(0,PB.n);PB.dirty=true;render();}
+function pbFromBuilder(i){const T=V.bTeams||[];if(!T[i])return;const R=(RCACHE&&RCACHE.teamId===V.teamId)?RCACHE.r:{};
+  PB.us=T[i].slice().sort((a,b)=>rVal(R,b,'ovr')-rVal(R,a,'ovr')).slice(0,PB.n);PB.dirty=true;render();}
+function pbOppNames(){const o=Object.keys(((team()||{}).settings||{}).opponents||{});
+  S.sessions.filter(s=>s.team_id===V.teamId&&isGame(s)&&s.opponent).forEach(s=>{if(!o.includes(s.opponent))o.push(s.opponent);});return o;}
+function pbSetOpp(name){
+  PB.oppTeam=name.trim();const ro=pbOppRoster(PB.oppTeam);
+  PB.opp=(ro.length?ro.slice(0,PB.n):Array.from({length:PB.n},(_,i)=>({no:String(i+1),name:''}))).map(o=>({no:String(o.no),name:o.name||''}));PB.dirty=true;render();
+}
+function pbToggleOpp(no){
+  const i=PB.opp.findIndex(o=>o.no===no);
+  if(i>=0)PB.opp.splice(i,1);else{if(PB.opp.length>=PB.n)return toast('Take an opponent off first',true);const o=pbOppRoster(PB.oppTeam).find(x=>String(x.no)===no);PB.opp.push({no,name:(o&&o.name)||''});}
+  // remember who is on for this opponent, so a live game reopens with the same five
+  if(can('manager')&&PB.oppTeam){const t=team(),ops=Object.assign({},(t.settings||{}).opponents||{});ops[PB.oppTeam]=Object.assign({},ops[PB.oppTeam]||{players:[]},{on:PB.opp.map(o=>o.no)});
+    put('tm_teams',Object.assign({},t,{settings:Object.assign({},t.settings||{},{opponents:ops})}));}
+  PB.dirty=true;render();
+}
+function pbOppSheet(){
+  const name=PB.oppTeam||($('#pbOpp')&&$('#pbOpp').value.trim())||'';
+  if(!name)return toast('Type the opponent name first',true);
+  const ro=pbOppRoster(name);
+  openSheet(`<h2 style="margin-top:0">${esc(name)} — roster</h2><p class="small muted">One player per line: number, name, then an optional note after a dash. For example <code>23 Smith - left-handed shooter</code>.</p>
+    <textarea id="pbOppTxt" rows="10" style="font-family:inherit">${esc(ro.map(o=>[o.no,o.name].filter(Boolean).join(' ')+(o.note?' - '+o.note:'')).join('\n'))}</textarea>
+    <div class="row" style="margin-top:12px"><button class="btn ghost grow" onclick="closeSheet()">Cancel</button><button class="btn grow" onclick="pbOppSave('${esc(name).replace(/'/g,'&#39;')}')">Save roster</button></div>`);
+}
+function pbOppSave(name){
+  if(!can('manager'))return toast('Your role is view-only',true);
+  const players=$('#pbOppTxt').value.split('\n').map(l=>l.trim()).filter(Boolean).map(l=>{
+    const [main,...rest]=l.split(/\s+-\s+/);const m=main.match(/^#?(\d{1,3})\s*(.*)$/);
+    return m?{no:m[1],name:m[2].trim(),note:rest.join(' - ').trim()}:{no:'',name:main.trim(),note:rest.join(' - ').trim()};}).filter(o=>o.no);
+  const t=team(),ops=Object.assign({},(t.settings||{}).opponents||{});ops[name]=Object.assign({},ops[name]||{},{players});
+  put('tm_teams',Object.assign({},t,{settings:Object.assign({},t.settings||{},{opponents:ops})}));
+  closeSheet();toast(players.length+' opponent player'+(players.length===1?'':'s')+' saved');
+  if(PB&&PB.oppTeam===name){PB.opp=PB.opp.filter(o=>players.some(p=>p.no===o.no)).map(o=>({no:o.no,name:(players.find(p=>p.no===o.no)||{}).name||''}));
+    if(!PB.opp.length)PB.opp=players.slice(0,PB.n).map(o=>({no:o.no,name:o.name}));}
+  render();
+}
+/* ---- dragging and drawing ---- */
+function pbPt(e){const svg=$('#pbsvg');const pt=svg.createSVGPoint();pt.x=e.clientX;pt.y=e.clientY;const p=pt.matrixTransform(svg.getScreenCTM().inverse());
+  const G=pbGeo();return [Math.max(0,Math.min(G.w,Math.round(p.x*10)/10)),Math.max(0,Math.min(G.h,Math.round(p.y*10)/10))];}
+function pbDown(e,key){
+  if(PB.mode!=='move'||PB.playing)return;e.preventDefault();e.stopPropagation();
+  PBDRAG={key,id:e.pointerId};try{$('#pbsvg').setPointerCapture(e.pointerId);}catch(x){}
+  const el=$('#tk_'+pbSafe(key));if(el)el.classList.add('drag');
+}
+function pbSvgDown(e){
+  if(PB.mode!=='draw'||PB.playing)return;e.preventDefault();
+  PBSTROKE={pts:[pbPt(e)]};try{$('#pbsvg').setPointerCapture(e.pointerId);}catch(x){}
+  const G=pbGeo();$('#pbDraw').insertAdjacentHTML('beforeend',`<polyline id="pbLive" fill="none" stroke="#125bb0" stroke-width="${G.r*.2}" stroke-linecap="round" stroke-linejoin="round" points=""/>`);
+}
+function pbMove(e){
+  if(PBDRAG){const p=pbPt(e);PB.steps[PB.cur].pos[PBDRAG.key]=p;PB.dirty=true;
+    const el=$('#tk_'+pbSafe(PBDRAG.key));if(el)el.setAttribute('transform',`translate(${p[0]} ${p[1]})`);return;}
+  if(PBSTROKE){const p=pbPt(e),l=PBSTROKE.pts[PBSTROKE.pts.length-1];if(Math.hypot(p[0]-l[0],p[1]-l[1])<.5)return;PBSTROKE.pts.push(p);
+    const el=$('#pbLive');if(el)el.setAttribute('points',PBSTROKE.pts.map(q=>q.join(',')).join(' '));}
+}
+function pbUp(e){
+  if(PBDRAG){PBDRAG=null;render();return;}
+  if(PBSTROKE){const s=PBSTROKE;PBSTROKE=null;if(s.pts.length>1){const st=PB.steps[PB.cur];(st.draw=st.draw||[]).push({pts:s.pts});PB.dirty=true;}render();}
+}
+function pbClearDraw(){PB.steps[PB.cur].draw=[];PB.dirty=true;render();}
+/* ---- steps ---- */
+function pbGoto(i){if(PB.playing)return;PB.cur=Math.max(0,Math.min(PB.steps.length-1,i));render();}
+function pbGo(d){pbGoto(PB.cur+d);}
+function pbAddStep(){
+  const pos={};pbTokens().forEach(t=>pos[t.key]=pbPos(PB.cur,t).slice());
+  PB.steps.splice(PB.cur+1,0,{pos,note:'',draw:[]});PB.cur++;PB.dirty=true;render();
+}
+function pbDelStep(){if(PB.steps.length<2)return;PB.steps.splice(PB.cur,1);PB.cur=Math.max(0,PB.cur-1);PB.dirty=true;render();}
+function pbPlay(){
+  if(PB.steps.length<2)return;PB.playing=true;PB.cur=0;render();
+  const toks=pbTokens(),dur=1100/(PB.speed||1);let i=0,t0=null;
+  const note=k=>{const n=$('#pbNoteShow');if(n)n.textContent=PB.steps[k].note?`Step ${k+1}: ${PB.steps[k].note}`:`Step ${k+1}`;
+    const d=$('#pbDraw');if(d)d.innerHTML=pbDrawSvg(k);};
+  note(1);                                           // caption = the step the players are moving into
+  const frame=ts=>{
+    if(!PB||!PB.playing)return;if(t0==null)t0=ts;
+    let f=(ts-t0)/dur;
+    if(f>=1){i++;t0=ts;f=0;if(i>=PB.steps.length-1){PB.playing=false;PB.cur=PB.steps.length-1;render();note(PB.cur);return;}note(i+1);}
+    const e=f<.5?2*f*f:1-Math.pow(-2*f+2,2)/2;      // ease in-out
+    toks.forEach(t=>{const a=pbPos(i,t),b=pbPos(i+1,t),el=document.getElementById('tk_'+pbSafe(t.key));
+      if(el)el.setAttribute('transform',`translate(${a[0]+(b[0]-a[0])*e} ${a[1]+(b[1]-a[1])*e})`);});
+    PBANIM=requestAnimationFrame(frame);};
+  setTimeout(()=>{PBANIM=requestAnimationFrame(frame);},350);
+}
+function pbStop(){PB.playing=false;if(PBANIM)cancelAnimationFrame(PBANIM);render();}
+/* ---- saved plays (team settings; delete only marks them deleted) ---- */
+function pbPlays(all){const p=((team()||{}).settings||{}).plays||[];return all?p:p.filter(x=>!x.deleted);}
+function pbWritePlays(list){const t=team();put('tm_teams',Object.assign({},t,{settings:Object.assign({},t.settings||{},{plays:list})}));}
+function pbSave(){
+  if(!can('coach'))return toast('Only coaches can save plays',true);
+  const name=(PB.name||'').trim()||('Play '+(pbPlays().length+1));PB.name=name;
+  const rec={id:PB.id||uid(),name,sport:pbSport(),n:PB.n,view:PB.view,us:PB.us.slice(),oppTeam:PB.oppTeam,opp:PB.opp.map(o=>Object.assign({},o)),
+    steps:JSON.parse(JSON.stringify(PB.steps)),updated:new Date().toISOString(),by:(ME&&(ME.email||ME.name))||MODE||''};
+  const list=pbPlays(true).slice();const i=list.findIndex(x=>x.id===rec.id);
+  if(i>=0){rec.created=list[i].created;list[i]=rec;}else{rec.created=rec.updated;list.push(rec);}
+  PB.id=rec.id;PB.dirty=false;pbWritePlays(list);toast('Play saved: '+name);render();
+}
+function pbOpen(id){
+  const r=pbPlays(true).find(x=>x.id===id);if(!r)return;
+  PB={teamId:V.teamId,id:r.id,name:r.name,n:r.n||5,view:r.view||pbGeo().view,us:(r.us||[]).slice(),oppTeam:r.oppTeam||'',opp:(r.opp||[]).map(o=>Object.assign({},o)),
+    steps:JSON.parse(JSON.stringify(r.steps&&r.steps.length?r.steps:[{pos:{},note:'',draw:[]}])),cur:0,mode:'move',speed:1,dirty:false,gameId:(PB&&PB.gameId&&pbLiveGame())?PB.gameId:null,playing:false};
+  closeSheet();V.name='board';render();
+}
+function pbConfirmNew(){
+  if(PB&&PB.dirty&&!confirm('Start a new play? Unsaved changes to this one will be lost.'))return;
+  const g=PB&&PB.gameId;pbNew({gameId:g&&pbLiveGame()?g:null,us:PB?PB.us:null,oppTeam:PB?PB.oppTeam:'',opp:PB?PB.opp:null,n:PB?PB.n:null});render();
+}
+function pbDelPlay(id){
+  if(!can('coach'))return toast('Only coaches can delete plays',true);
+  const list=pbPlays(true).map(x=>x.id===id?Object.assign({},x,{deleted:true,deleted_at:new Date().toISOString()}):x);pbWritePlays(list);
+  if(PB&&PB.id===id)PB.id=null;toast('Play deleted — restore it from Recently deleted');pbPlaysSheet();
+}
+function pbRestorePlay(id){
+  const list=pbPlays(true).map(x=>x.id===id?Object.assign({},x,{deleted:false,deleted_at:null}):x);pbWritePlays(list);toast('Play restored');pbPlaysSheet();
+}
+function pbPlaysSheet(){
+  const list=pbPlays().slice().sort((a,b)=>(b.updated||'')<(a.updated||'')?-1:1),gone=pbPlays(true).filter(x=>x.deleted);
+  openSheet(`<h2 style="margin-top:0">📚 Plays</h2>
+    <div class="list">${list.map(x=>`<div class="item" onclick="pbOpen('${x.id}')"><div class="grow"><b>${esc(x.name)}</b>
+      <div class="small muted">${(x.steps||[]).length} step${(x.steps||[]).length===1?'':'s'}${x.oppTeam?' · vs '+esc(x.oppTeam):''} · ${fmtDate((x.updated||'').slice(0,10))}</div></div>
+      ${can('coach')?`<button class="btn ghost sm" style="color:var(--red)" aria-label="Delete" onclick="event.stopPropagation();pbDelPlay('${x.id}')">🗑</button>`:''}</div>`).join('')||'<div class="empty">No saved plays yet. Set one up and tap 💾 Save.</div>'}</div>
+    ${gone.length&&can('coach')?`<details style="margin-top:10px"><summary class="small" style="cursor:pointer;font-weight:800">🗑 Recently deleted (${gone.length})</summary>
+      ${gone.map(x=>`<div class="row small" style="margin:6px 0"><span class="grow">${esc(x.name)}</span><button class="btn ghost sm" onclick="pbRestorePlay('${x.id}')">Restore</button></div>`).join('')}</details>`:''}
+    <button class="btn ghost wide" style="margin-top:10px" onclick="closeSheet()">Close</button>`);
 }
 function weightsSheet(){
   const W=teamWeights();
