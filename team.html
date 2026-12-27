@@ -1693,7 +1693,10 @@ const VLEAD=6;                       // seconds of build-up shown before the mom
 const VID={cur:-1,yt:null,el:null,local:{},filter:'all',pid:'',ytP:null};
 const vMeta=s=>(s&&s.meta&&s.meta.video&&s.meta.video.parts&&s.meta.video.parts.length)?s.meta.video:null;
 function ytId(u){const m=String(u).match(/(?:youtu\.be\/|[?&]v=|\/(?:embed|live|shorts)\/)([A-Za-z0-9_-]{11})/);return m?m[1]:null;}
-function partStart(v,i){let t=v.start;for(let k=0;k<i;k++)t+=(v.parts[k].dur||0)*1000;return t;}
+/* A part's start: separate clips (phone videos taken at different moments) carry their own offset from
+   v.start; one recording split into files (GoPro chapters) runs back to back. Nudging or pinning moves
+   v.start, so every clip shifts together either way. */
+function partStart(v,i){const p=v.parts[i];if(p&&p.off!=null)return v.start+p.off;let t=v.start;for(let k=0;k<i;k++)t+=(v.parts[k].dur||0)*1000;return t;}
 function ytApi(){
   if(window.YT&&YT.Player)return Promise.resolve();
   if(VID.ytP)return VID.ytP;
@@ -1765,14 +1768,19 @@ function pickStart(raw,dur,apple){
   if(!evs.length)return apple?raw:asLocal;
   const anchor=Math.min(...evs),last=Math.max(...evs);
   const c=[raw,asLocal];if(dur){c.push(raw-dur*1000,asLocal-dur*1000);}
-  let best=null,bc=-1,bd=Infinity;
+  // rank each reading: most plays inside the clip, then "during the game", then (iPhone) the time as
+  // written, then starting just before tip-off
+  let best=null,bk=null;
   c.forEach(x=>{
     if(x<anchor-3*3600000||x>last+30*60000)return;                       // not during (or just before) this game
     const cover=dur?evs.filter(t=>t>=x&&t<=x+dur*1000).length:0;
+    const during=x>=anchor-30*60000&&x<=last+5*60000?1:0;
     const gap=anchor-x,dd=gap>=-30000&&gap<=3*3600000?Math.abs(gap-60000):1e12;
-    if(cover>bc||(cover===bc&&dd<bd)){bc=cover;bd=dd;best=x;}
+    const key=[cover,during,apple&&x===raw?1:0,-dd];
+    const better=()=>{for(let i=0;i<key.length;i++)if(key[i]!==bk[i])return key[i]>bk[i];return false;};   // compare in order
+    if(!bk||better()){bk=key;best=x;}
   });
-  return best!=null&&(bc>0||bd<1e12)?best:null;
+  return best!=null&&(bk[0]>0||bk[1]||bk[3]>-1e12)?best:null;
 }
 
 /* ---- settings sheet (manager): links, or files on this device ---- */
@@ -1818,6 +1826,10 @@ async function saveVideoFiles(fl){
   let start=null,how='guess';
   if(info[0].created){start=pickStart(info[0].created,info[0].dur,info[0].apple);if(start!=null)how='camera';}
   if(start==null)start=guessStart();
+  // separate clips (a gap between one file's end and the next file's start): each keeps its own moment
+  const st=info.map(x=>x.created?pickStart(x.created,x.dur,x.apple):null);
+  if(info.length>1&&st.every(x=>x!=null)&&info.some((x,k)=>k>0&&Math.abs(st[k]-(st[k-1]+(info[k-1].dur||0)*1000))>5000)){
+    start=st[0];how='camera';parts.forEach((p,k)=>p.off=st[k]-st[0]);}
   saveVideo({parts,start,how});
   closeSheet();VID.cur=-1;go('gvideo');
   toast(how==='camera'?'Video lined up from the camera’s clock':'Video added. Check the line-up with one play.');
@@ -1923,9 +1935,13 @@ function vSyncBar(){
   const el=$('#vsync');if(!el)return;const v=vMeta(sess());
   if(!v){el.innerHTML='';return;}
   const how={camera:'✓ Lined up from the camera’s clock',hand:'✓ Lined up by hand',guess:'⚠ Line-up estimated: check one play'}[v.how]||'';
-  const parts=v.parts.length>1?` · ${v.parts.length} files`:'';
+  const clips=v.parts.some(p=>p.off!=null);
+  const parts=v.parts.length>1?` · ${v.parts.length} ${clips?'clips':'files'}`:'';
+  const tl=k=>new Date(partStart(v,k)).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
+  const picker=v.parts.length>1?`<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px"><span class="small muted">${clips?'Clips':'Files'}</span>${v.parts.map((p,k)=>
+    `<button class="btn ${VID.cur===k?'':'ghost'} sm" title="${esc(p.name||'')}" onclick="vLoadPart(${k},0,true)">${k+1} · ${tl(k)}</button>`).join('')}</div>`:'';
   el.innerHTML=`<div class="row" style="gap:6px;flex-wrap:wrap;align-items:center"><span class="grow" style="font-weight:700;${v.how==='guess'?'color:#9a5b00':''}">${how}${parts}</span>
-    ${can('manager')?`<span class="muted">Plays</span>${[-5,-1,1,5].map(n=>`<button class="btn ghost sm" onclick="vNudge(${n})">${n>0?'+':''}${n}s</button>`).join('')}`:''}</div>
+    ${can('manager')?`<span class="muted">Plays</span>${[-5,-1,1,5].map(n=>`<button class="btn ghost sm" onclick="vNudge(${n})">${n>0?'+':''}${n}s</button>`).join('')}`:''}</div>${picker}
     ${can('manager')?`<div class="muted" style="margin-top:4px">To line it up exactly, pause the video on a play you recorded (tip-off works well), then tap 📍 next to that play. If ▶ lands too early, tap +; if too late, tap −.</div>`:''}`;
 }
 function vNow(){
@@ -1941,19 +1957,18 @@ function vPin(evId){
 }
 function vJump(t){
   const v=vMeta(sess());if(!v)return toast('Add the game video first',true);
-  let target=Math.max(0,(t-v.start)/1000-VLEAD);
-  if(target===0&&t<v.start)toast('This play happened before the video starts',true);
-  let i=0,acc=0;
-  while(i<v.parts.length-1){const d=v.parts[i].dur;if(!d||target<acc+d)break;acc+=d;i++;}
-  const last=v.parts[v.parts.length-1];
-  if(i===v.parts.length-1&&last.dur&&target-acc>last.dur)return toast('This play is after the end of the video',true);
-  vLoadPart(i,target-acc,true);
+  const n=v.parts.length,end=k=>{const d=v.parts[k].dur;return d?partStart(v,k)+d*1000:(k===n-1?Infinity:partStart(v,k));};
+  if(t<partStart(v,0)){toast('This play happened before the video starts',true);return vLoadPart(0,0,true);}
+  for(let k=0;k<n;k++){const s=partStart(v,k);
+    if(t>=s&&t<=end(k))return vLoadPart(k,Math.max(0,(t-s)/1000-VLEAD),true);}   // the clip that shows this play, a few seconds early
+  if(t>end(n-1))return toast('This play is after the end of the video',true);
+  toast('No clip shows this play — it happened between clips',true);
   const b=$('#vbox');if(b&&b.getBoundingClientRect().top<0)b.scrollIntoView({block:'start'});
 }
 async function vLoadPart(i,sec,play){
   const v=vMeta(sess());const p=v&&v.parts[i];const box=$('#vbox');if(!p||!box)return;
   if(VID.cur===i&&(VID.yt||VID.el)){vSeek(sec,play);return;}
-  VID.cur=i;VID.yt=null;VID.el=null;
+  VID.cur=i;VID.yt=null;VID.el=null;setTimeout(vSyncBar,0);       // highlight the clip now playing
   if(p.kind==='yt'){
     box.innerHTML='<div id="vyt"></div>';
     await ytApi();
