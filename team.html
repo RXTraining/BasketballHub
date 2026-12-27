@@ -466,7 +466,7 @@ As a coach you can do everything a team manager does, and you also shape what th
 - **Player page**: skill bars against the team average, points and win rating over time, season totals, every practice and every game.
 - **Drill leaders**: the top three in each individual drill, under the ratings table.
 - **⚖ Balance by rating** (in a practice’s Squads) and **✨ Suggest best five** (before a game) both use these ratings.
-- **🎯 Play Board tab** (basketball and soccer): a half or full court / pitch with your players (green), the opponent (red) and the ball. Drag them into place, tap **＋ Step** to copy that moment and move everyone again (dashed arrows show who moved), write what happens in each step, and **✏️ Draw** lines and arrows. **▶ Play** animates the steps so players can see the play. Coaches **💾 Save** plays to **📚 Plays** for the whole team; deleting only hides a play, and **Recently deleted** brings it back. Pick your players (or **✨ Best five**, or a Team Builder team) and the opponent; **✎ Roster** stores an opponent’s numbers, names and scouting notes. During a live game tap **🎯** to open the board with who is on the floor right now, the opponent’s five and the score; **← Back to game** returns to recording.
+- **🎯 Play Board tab** (basketball and soccer): a half or full court / pitch with your players (green), the opponent (red) and the ball. Drag them into place, tap **＋ Step** to copy that moment and move everyone again (dashed arrows show who moved), write what happens in each step, and **✏️ Draw** lines and arrows. **▶ Play** animates the steps so players can see the play. Coaches **💾 Save** plays to **📚 Plays** for the whole team; deleting only hides a play, and **Recently deleted** brings it back. Pick your players (or **✨ Best five**, or a Team Builder team) and the opponent; **✎ Roster** stores an opponent’s numbers, names and scouting notes. During a live game tap **🎯** to open the board with who is on the floor right now, the opponent’s five and the score; **← Back to game** returns to recording. **🎲 Simulate the game** plays out 500 games possession by possession (chance by chance in soccer) from the ratings of the players on the board: shooting decides makes, playmaking avoids turnovers, rebounding wins second chances, defense stops the opponent. Set the opponent’s strength with the slider (it starts from your past results against them) to see the win chance, the likely score, how the games ended, the top scorers and how your best lineup compares (**Use it** puts that lineup on). In a live game it also shows the win chance **from here**, from the current score and time left. **Watch a possession** animates one simulated possession on the board. It is a simple model built from your own ratings — a way to compare lineups, not a prediction.
 - **🧩 Team Builder tab**: a strength map (every player’s skills shaded orange below the team average, green above, with *Best at* and *Work on*), how many strong players each skill has, and suggested 2–4 teams that even out the overall rating *and* each skill so players cover each other’s weak spots (🤝 notes say who covers whom). **⚖ Fairness** suggests a head start for the weaker team or a short-handed one. The **Court** view puts each team on its own court, pitch or track lanes by position; every player shows their jersey, OVR and a mini bar for each skill. Tap a player to see all their skills, then tap another player to swap them, or tap a court or **🪑 Sitting out** to move them (drag works on a computer); averages, 🤝 notes, the ⚠ skill gaps and Fairness update as you go, and **↺ Back to suggestion** undoes your changes. Players are placed by their **⭐ best position**, worked out from their skills (switch to **📋 Listed position** any time); a tag like *G→⭐C* means listed as a guard but best at center. Tap a player for their fit at every position and a plain explanation of why; **❓ How “best position” is worked out** lists the skills each position counts. Your teams are saved as you go, so they are still there after a refresh (for coaches, on their other devices too). Untick players to leave them out, **🔀 Another option** for a different split, then **Use for today’s practice** (or **▶ Start a practice with these teams**).
 
 ## Cameras and the review queue {@m c o}
@@ -2964,6 +2964,7 @@ function vBoard(){
     <div id="pbNoteShow" class="small" style="min-height:18px;margin-top:4px;font-weight:800"></div>
     <p class="small muted" style="margin:4px 0 0">${PB.mode==='draw'?'Draw with your finger or mouse — lines end in an arrow. Each step keeps its own drawing.'
       :'Drag players and the ball. <b>＋ Step</b> copies this moment so you can move everyone again; dashed arrows show who moved since the last step. <b>▶ Play</b> runs the steps as an animation.'}</p>
+    ${simPanel()}
     <div class="courts" style="margin-top:10px">
       <div class="panel" style="margin:0"><div class="row"><b class="grow">🟢 ${esc(t.name)}</b><span class="small muted">${PB.us.length}/${PB.n} on</span></div>
         <div class="row" style="margin:6px 0;gap:6px">${pbLiveGame()?`<button class="btn ghost sm" onclick="pbFromGame()">From live game</button>`:''}
@@ -3130,6 +3131,185 @@ function pbPlaysSheet(){
     ${gone.length&&can('coach')?`<details style="margin-top:10px"><summary class="small" style="cursor:pointer;font-weight:800">🗑 Recently deleted (${gone.length})</summary>
       ${gone.map(x=>`<div class="row small" style="margin:6px 0"><span class="grow">${esc(x.name)}</span><button class="btn ghost sm" onclick="pbRestorePlay('${x.id}')">Restore</button></div>`).join('')}</details>`:''}
     <button class="btn ghost wide" style="margin-top:10px" onclick="closeSheet()">Close</button>`);
+}
+/* =============================================================================================
+   GAME SIMULATION — plays out many games possession by possession (basketball) or chance by chance
+   (soccer) from the ratings of the players on the board. Ratings are 50 = our team average, ±15 per
+   standard deviation, so a skill becomes z = (rating − 50) / 15. The opponent is one number: how much
+   stronger or weaker than our average player (the slider), preset from past results against them.
+   The model is deliberately simple and explainable; it is a guide, not a forecast.
+   ============================================================================================= */
+const clampP=(p,lo,hi)=>Math.max(lo==null?.02:lo,Math.min(hi==null?.95:hi,p));
+function simRng(seed){let s=(seed>>>0)||1;return()=>{s^=s<<13;s>>>=0;s^=s>>>17;s^=s<<5;s>>>=0;return s/4294967296;};}
+const simZ=(R,id,k)=>(rVal(R,id,k)-50)/15;
+const simTeamZ=(ids,R,k)=>ids.length?avg(ids.map(id=>simZ(R,id,k))):0;
+function simPicker(ids,R,f,rng){const w=ids.map(id=>Math.exp(f(id)));const s=w.reduce((a,b)=>a+b,0);
+  return()=>{let x=rng()*s;for(let i=0;i<ids.length;i++){x-=w[i];if(x<=0)return ids[i];}return ids[ids.length-1];};}
+/* one basketball possession for each side; returns points and who scored (log for "watch a possession") */
+function simBBPoss(ids,R,oz,rng,pick,side,log){
+  const zp=simTeamZ(ids,R,'playmaking'),zd=simTeamZ(ids,R,'defense'),zr=simTeamZ(ids,R,'rebounding'),zw=simTeamZ(ids,R,'winning');
+  let pts=0,who=null,tries=0;
+  if(side==='us'){
+    if(rng()<clampP(.16-.03*zp+.02*oz)){log&&log.push({t:'to'});return {pts:0};}
+    while(tries++<3){const id=pick(),zs=simZ(R,id,'shooting');log&&log.push({t:'pass',id});
+      if(rng()<.08){const ft=clampP(.68+.06*zs,.4,.95);let m=0;for(let k=0;k<2;k++)if(rng()<ft)m++;log&&log.push({t:'ft',id,m});return {pts:m,who:id};}
+      const three=rng()<.33,pm=clampP((three?.33:.48)+.045*zs+.01*zw-.04*oz,.1,.8),made=rng()<pm;
+      log&&log.push({t:'shot',id,three,made});
+      if(made)return {pts:three?3:2,who:id};
+      const oreb=rng()<clampP(.26+.04*zr-.03*oz,.05,.5);log&&log.push({t:oreb?'oreb':'dreb'});if(!oreb)return {pts:0};}
+    return {pts:0};
+  }
+  if(rng()<clampP(.15+.03*zd-.03*oz))return {pts:0};
+  while(tries++<3){
+    if(rng()<.08){const ft=clampP(.68+.04*oz,.4,.95);let m=0;for(let k=0;k<2;k++)if(rng()<ft)m++;return {pts:m};}
+    const three=rng()<.33,pm=clampP((three?.33:.48)+.045*oz-.045*zd,.1,.8);
+    if(rng()<pm)return {pts:three?3:2};
+    if(!(rng()<clampP(.26+.03*oz-.04*zr,.05,.5)))return {pts:0};}
+  return {pts:0};
+}
+function simSoccerChance(ids,R,oz,rng,pick,side,log){
+  const att=avg(['shooting','scoring','playmaking'].map(k=>simTeamZ(ids,R,k))),zd=simTeamZ(ids,R,'defense');
+  const keepers=ids.filter(id=>{const r=R[id];return r&&r.skills.keeping!=null;});const zg=keepers.length?Math.max(...keepers.map(id=>simZ(R,id,'keeping'))):0;
+  if(side==='us'){const id=pick();log&&log.push({t:'pass',id});const p=clampP(.11+.035*att+.02*simZ(R,id,'shooting')-.035*oz,.02,.35),g=rng()<p;
+    log&&log.push({t:'shot',id,made:g});return g?{pts:1,who:id}:{pts:0};}
+  return rng()<clampP(.11+.035*oz-.03*zd-.02*zg,.02,.35)?{pts:1}:{pts:0};
+}
+/* simulate `n` games (or the rest of one): returns win/draw/loss, scores, margin histogram, points per player */
+function simGames(ids,R,opp,o){
+  o=o||{};const soc=pbSport()==='soccer',oz=opp/15,rng=simRng(o.seed||12345),n=o.n||500;
+  const poss=Math.max(0,Math.round(o.poss));
+  const pick=simPicker(ids,R,id=>soc?.5*simZ(R,id,'scoring')+.4*simZ(R,id,'shooting'):.6*simZ(R,id,'scoring')+.2*simZ(R,id,'shooting'),rng);
+  const res={n,win:0,draw:0,loss:0,us:0,them:0,hist:{},pts:{}};
+  for(let g=0;g<n;g++){
+    let us=o.us0||0,them=o.them0||0;
+    for(let p=0;p<poss;p++){
+      const a=soc?simSoccerChance(ids,R,oz,rng,pick,'us'):simBBPoss(ids,R,oz,rng,pick,'us');us+=a.pts;if(a.who)res.pts[a.who]=(res.pts[a.who]||0)+a.pts;
+      const b=soc?simSoccerChance(ids,R,oz,rng,pick,'them'):simBBPoss(ids,R,oz,rng,pick,'them');them+=b.pts;}
+    // basketball has no ties: a tied game goes to overtime, settled by a few more possessions
+    if(!soc){let ot=0;while(us===them&&ot<3){ot++;for(let p=0;p<6;p++){us+=simBBPoss(ids,R,oz,rng,pick,'us').pts;them+=simBBPoss(ids,R,oz,rng,pick,'them').pts;}}}
+    if(us>them)res.win++;else if(us<them)res.loss++;else res.draw++;
+    res.us+=us;res.them+=them;const m=us-them;res.hist[m]=(res.hist[m]||0)+1;
+  }
+  res.us/=n;res.them/=n;Object.keys(res.pts).forEach(k=>res.pts[k]/=n);
+  return res;
+}
+/* how many possessions (or chances) each side gets in a full game */
+function simFullPoss(m){const soc=pbSport()==='soccer';const mins=(m.periods||2)*(m.periodMin||(soc?40:8));return soc?mins*(10/90):mins*1.75;}
+function simMeta(){const g=PB&&PB.gameId&&S.sessions.find(s=>s.id===PB.gameId);return g?gameMeta(g):Object.assign({},sport().game.defaults);}
+/* opponent strength from past results against them: each point of average margin ≈ one rating point (basketball),
+   each goal ≈ 8 (soccer). Our average player is 0. */
+function simOppHistory(name){
+  if(!name)return null;const soc=pbSport()==='soccer';
+  const games=S.sessions.filter(s=>s.team_id===V.teamId&&isGame(s)&&s.status!=='open'&&!isDeleted(s)&&(s.opponent||'').trim().toLowerCase()===name.trim().toLowerCase());
+  // final scores are added up from the recorded plays (the event history), like the box score
+  const ms=[];if(H.key===V.teamId)games.forEach(s=>{let us=0,op=0,any=false;
+    H.events.forEach(e=>{if(e.void||e.session_id!==s.id)return;const p=evPts(e);if(p){any=true;if(e.squad==='opp')op+=p;else us+=p;}});
+    if(any)ms.push(us-op);});
+  if(!ms.length)return {games:games.length,est:null};
+  const m=avg(ms);return {games:ms.length,margin:m,est:Math.max(-20,Math.min(20,Math.round(soc?-m*8:-m)))};
+}
+async function pbSimRun(){
+  if(!PB.us.length)return toast('Put your players on the '+sport().game.field+' first',true);
+  toast('Simulating…');
+  if(H.key!==V.teamId)await loadHistory();
+  const R=computeRatings(),opp=PB.simOpp||0,m=simMeta(),full=simFullPoss(m);
+  PB.sim={opp,lineup:PB.us.slice(),full:simGames(PB.us,R,opp,{n:500,poss:full,seed:777})};
+  // compare with the best lineup from everyone available (dressed players in a live game, else the roster)
+  const g=PB.gameId&&S.sessions.find(s=>s.id===PB.gameId);const pool=(g&&g.attendance&&g.attendance.length?g.attendance:roster().map(p=>p.id));
+  const best=bestLineup(pool,PB.n).slice(0,PB.n);
+  if(best.slice().sort().join()!==PB.us.slice().sort().join())PB.sim.best={ids:best,res:simGames(best,R,opp,{n:500,poss:full,seed:777})};
+  // live game: the rest of this game from the current score and time left, with this lineup
+  if(g&&V.sessionId===g.id){try{const st=gameState(),played=st.segs.reduce((a,x)=>a+(st.periodMs[x.id]||0),0),total=(m.periods*m.periodMin)*60000;
+    const left=Math.max(0,total-played);PB.sim.live={us0:st.score.us,them0:st.score.opp,leftMin:left/60000,
+      res:simGames(PB.us,R,opp,{n:500,poss:full*left/total,seed:778,us0:st.score.us,them0:st.score.opp})};}catch(e){}}
+  render();
+}
+function simPanel(){
+  const soc=pbSport()==='soccer',h=simOppHistory(PB.oppTeam);
+  if(PB.simOpp==null)PB.simOpp=h&&h.est!=null?h.est:0;
+  const o=PB.simOpp,lab=v=>v<=-12?'Much weaker':v<=-4?'Weaker':v<4?'About even':v<12?'Stronger':'Much stronger';
+  const S1=PB.sim,unit=soc?'goals':'points';
+  const pct=x=>Math.round(100*x)+'%';
+  let out='';
+  if(S1){const f=S1.full;
+    const keys=Object.keys(f.hist).map(Number);const lo=Math.min(...keys),hi=Math.max(...keys);
+    // bins never mix wins and losses: wins by 1..bw, bw+1..2bw…; losses the same; a tie (draw) on its own
+    const bw=soc?1:Math.max(2,Math.ceil((hi-lo+1)/24));const bk=m=>m>0?Math.ceil(m/bw):m<0?-Math.ceil(-m/bw):0;
+    const bins=[];for(let k=bk(lo);k<=bk(hi);k++){if(k===0&&!f.hist[0]&&!soc)continue;let c=0;keys.forEach(m=>{if(bk(m)===k)c+=f.hist[m];});
+      const a=k>0?(k-1)*bw+1:k<0?k*bw:0,b=k>0?k*bw:k<0?(k+1)*bw-1:0;bins.push({k,a,b,c});}
+    const mx=Math.max(...bins.map(b=>b.c),1);
+    CHARTS.sim=bins.map(b=>({tip:`${b.k>0?(b.a===b.b?'Win by '+b.a:`Win by ${b.a}–${b.b}`):b.k<0?(b.a===b.b?'Lose by '+(-b.a):`Lose by ${-b.b}–${-b.a}`):(soc?'Draw':'Tie')}: ${b.c} of ${f.n} games (${Math.round(100*b.c/f.n)}%)`}));
+    const W=320,Hh=120,pl=4,pb=18,bwPx=(W-2*pl)/bins.length;
+    const hist=`<svg viewBox="0 0 ${W} ${Hh}" style="width:100%;max-width:520px;height:auto;display:block" role="img" aria-label="Spread of simulated results">
+      <line x1="${pl}" x2="${W-pl}" y1="${Hh-pb}" y2="${Hh-pb}" stroke="#dde9cf"/>
+      ${bins.map((b,i)=>{const hgt=(Hh-pb-8)*b.c/mx,x=pl+i*bwPx;const col=b.k>0?'#4d8000':b.k<0?'#c45a00':'#9aa592';
+        return `<rect x="${x+1}" y="${Hh-pb-hgt}" width="${Math.max(1,bwPx-2)}" height="${hgt}" rx="2" fill="${col}"/>
+          <rect x="${x}" y="0" width="${bwPx}" height="${Hh}" fill="transparent" style="cursor:pointer" onmouseenter="chartTip('sim',${i})" onclick="chartTip('sim',${i})" onmouseleave="chartTip('sim',-1)"/>`;}).join('')}
+      ${(()=>{const zi=bins.findIndex(b=>b.k>0);const zx=zi<0?null:bins[zi-1]&&bins[zi-1].k===0?pl+(zi-.5)*bwPx:pl+zi*bwPx;return zx!=null?`<line x1="${zx}" x2="${zx}" y1="4" y2="${Hh-pb}" stroke="#131a10" stroke-width="1" stroke-dasharray="3 3" opacity=".5"/>`:'';})()}
+      <text x="${pl}" y="${Hh-4}" font-size="10" fill="#6b7a63">← they win</text><text x="${W-pl}" y="${Hh-4}" font-size="10" fill="#6b7a63" text-anchor="end">we win →</text></svg>
+      <div id="tip_sim" class="small" style="min-height:18px;font-weight:700;color:var(--muted)">Tap a bar for details</div>`;
+    const top=Object.entries(f.pts).sort((a,b)=>b[1]-a[1]).slice(0,5);
+    const bestLine=S1.best?(()=>{const d=S1.best.res.win-f.win;return `<div class="small" style="margin-top:8px">✨ <b>Best ${PB.n===5?'five':'lineup'}</b> (${S1.best.ids.map(id=>esc((player(id)||{}).jersey||'?')).join(', ')}): wins <b>${pct(S1.best.res.win/f.n)}</b>
+      <span style="font-weight:800;color:${d>0?'var(--accent)':d<0?'#c45a00':'var(--muted)'}">(${d>0?'+':''}${Math.round(100*d/f.n)} pts)</span>
+      ${can('manager')?`<button class="btn ghost sm" style="margin-left:6px" onclick="PB.us=PB.sim.best.ids.slice();PB.sim=null;render()">Use it</button>`:''}</div>`;})():'';
+    const live=S1.live?`<div class="panel" style="margin:10px 0 0;border-left:5px solid var(--accent2);padding:10px"><b>🔴 From here</b> <span class="small muted">(${S1.live.us0}–${S1.live.them0}, about ${Math.round(S1.live.leftMin)} min left, this lineup)</span>
+      <div style="font-size:26px;font-weight:900;color:var(--accent)">${pct(S1.live.res.win/S1.live.res.n)} <span class="small muted" style="font-weight:700">win chance</span></div>
+      <div class="small">Likely final: <b>${Math.round(S1.live.res.us)} – ${Math.round(S1.live.res.them)}</b></div></div>`:'';
+    out=`${live}<div class="statrow">
+        <div class="stat"><div class="k">WIN CHANCE</div><div class="v" style="color:var(--accent)">${pct(f.win/f.n)}</div></div>
+        ${soc?`<div class="stat"><div class="k">DRAW</div><div class="v">${pct(f.draw/f.n)}</div></div>`:''}
+        <div class="stat"><div class="k">LIKELY SCORE</div><div class="v">${soc?f.us.toFixed(1):Math.round(f.us)} – ${soc?f.them.toFixed(1):Math.round(f.them)}</div></div>
+        <div class="stat"><div class="k">GAMES PLAYED OUT</div><div class="v">${f.n}</div></div></div>
+      <div class="small muted" style="margin:6px 0 2px">How the ${f.n} games ended (margin)</div>${hist}
+      ${top.length?`<div class="small" style="margin-top:6px"><b>Top ${soc?'scorers':'scorers'}</b> (${unit} per game): ${top.map(([id,v])=>`${esc(pname(player(id)))} ${v.toFixed(soc?2:1)}`).join(' · ')}</div>`:''}
+      ${bestLine}
+      ${S1.opp!==o||S1.lineup.slice().sort().join()!==PB.us.slice().sort().join()?'<div class="small" style="color:#c45a00;font-weight:800;margin-top:6px">The lineup or opponent changed — simulate again to update.</div>':''}`;
+  }
+  return `<details class="panel" ${PB.simOpen?'open':''} ontoggle="PB.simOpen=this.open"><summary style="font-weight:800;cursor:pointer">🎲 Simulate the game</summary>
+    <div class="small muted" style="margin-top:6px">Plays out ${soc?'chance by chance':'possession by possession'} using the ratings of the ${PB.us.length} players on the ${sport().game.field}: ${soc?'finishing, scoring and playmaking make chances count; defense and the keeper stop them':'shooting decides makes, playmaking avoids turnovers, rebounding wins second chances, defense stops the opponent'}.</div>
+    <div class="row" style="margin-top:10px;flex-wrap:nowrap;gap:10px"><span class="small" style="width:120px;flex:none"><b>${esc(PB.oppTeam||'Opponent')}</b> strength</span>
+      <input type="range" min="-20" max="20" step="1" value="${o}" style="padding:0" oninput="PB.simOpp=Number(this.value);$('#simOppL').textContent=(${lab.toString()})(PB.simOpp)+' ('+(PB.simOpp>0?'+':'')+PB.simOpp+')'">
+      <b id="simOppL" class="small" style="width:120px;flex:none;text-align:right">${lab(o)} (${o>0?'+':''}${o})</b></div>
+    <div class="small muted">${h&&h.est!=null?`Set from ${h.games} past game${h.games===1?'':'s'} vs ${esc(PB.oppTeam)} (we averaged ${h.margin>0?'+':''}${h.margin.toFixed(1)}). `:''}0 = as good as our average player.</div>
+    <div class="row" style="margin-top:10px"><button class="btn grow" onclick="pbSimRun()">▶ Simulate 500 games</button>
+      <button class="btn ghost grow" onclick="pbWatch()" ${PB.playing?'disabled':''}>${soc?'⚽':'🏀'} Watch a possession</button></div>
+    ${out}
+    <p class="small muted" style="margin-bottom:0">A simple model built from your own ratings — use it to compare lineups and talk through matchups, not as a prediction.</p></details>`;
+}
+/* animate one simulated possession on the board: the ball moves between our players, then the shot */
+async function pbWatch(){
+  if(!PB.us.length)return toast('Put your players on first',true);
+  if(H.key!==V.teamId)await loadHistory();
+  const R=computeRatings(),soc=pbSport()==='soccer',rng=simRng(Date.now()),oz=(PB.simOpp||0)/15,log=[];
+  const pick=simPicker(PB.us,R,id=>.6*simZ(R,id,'scoring')+.2*simZ(R,id,'shooting'),rng);
+  const r=soc?simSoccerChance(PB.us,R,oz,rng,pick,'us',log):simBBPoss(PB.us,R,oz,rng,pick,'us',log);
+  const toks=pbTokens(),posOfId=id=>{const t=toks.find(x=>x.key==='u:'+id);return t?pbPos(PB.cur,t):null;};
+  const ballT=toks.find(t=>t.key==='ball');let cur=pbPos(PB.cur,ballT).slice();
+  const goal=soc?[105,34]:[88.75,25];
+  // the path: a pass or two before the shooter, then the shot
+  const path=[];const handlers=log.filter(x=>x.t==='pass').map(x=>x.id);
+  if(handlers.length){const first=handlers[0];const others=PB.us.filter(id=>id!==first);
+    if(others.length&&rng()<.7)path.push({to:posOfId(others[Math.floor(rng()*others.length)]),txt:'Pass'});
+    handlers.forEach(id=>path.push({to:posOfId(id),txt:esc(pname(player(id)))+' has it'}));}
+  const nm=id=>esc(pname(player(id)));
+  let ending='';
+  log.forEach(x=>{
+    if(x.t==='shot')path.push({to:x.made?goal:[goal[0]-(soc?6:4),goal[1]+(rng()-.5)*10],txt:`${nm(x.id)} ${soc?'shoots':x.three?'shoots a three':'shoots'}… ${x.made?(soc?'GOAL! ⚽':'scores! '+(x.three?'+3':'+2')):'miss'}`});
+    if(x.t==='ft')ending=`${nm(x.id)} is fouled — makes ${x.m} of 2 free throws`;
+    if(x.t==='oreb')path.push({to:posOfId(PB.us[Math.floor(rng()*PB.us.length)])||cur,txt:'Offensive rebound!'});
+    if(x.t==='dreb')ending=ending||'Defensive rebound — their ball';
+    if(x.t==='to')ending='Turnover — their ball';});
+  if(!path.length&&!ending)ending='No shot';
+  PB.playing=true;render();
+  const el=()=>document.getElementById('tk_ball'),note=t=>{const n=$('#pbNoteShow');if(n)n.innerHTML=t;};
+  for(const step of path){if(!PB.playing)break;if(!step.to)continue;note(step.txt);
+    await new Promise(res=>{const a=cur.slice(),b=step.to,t0=performance.now(),d=650;
+      const fr=ts=>{if(!PB.playing)return res();const f=Math.min(1,(ts-t0)/d),e=f<.5?2*f*f:1-Math.pow(-2*f+2,2)/2;const e2=el();
+        if(e2)e2.setAttribute('transform',`translate(${a[0]+(b[0]-a[0])*e} ${a[1]+(b[1]-a[1])*e})`);if(f<1)requestAnimationFrame(fr);else res();};requestAnimationFrame(fr);});
+    cur=step.to.slice();await new Promise(r2=>setTimeout(r2,250));}
+  if(ending)note(ending);
+  await new Promise(r2=>setTimeout(r2,1200));
+  const msg=$('#pbNoteShow')?$('#pbNoteShow').innerHTML:'';PB.playing=false;render();const n=$('#pbNoteShow');if(n)n.innerHTML=msg;
 }
 function weightsSheet(){
   const W=teamWeights();
