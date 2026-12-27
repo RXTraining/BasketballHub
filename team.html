@@ -68,6 +68,20 @@ label.f{display:block;font-size:13px;font-weight:700;color:var(--muted);margin:1
 .chip{min-width:64px;padding:8px 10px;border-radius:12px;border:2px solid var(--line);background:#fff;text-align:center;cursor:pointer;line-height:1.1}
 .chip .n{font-size:20px;font-weight:900} .chip .nm{font-size:11px;color:var(--muted);max-width:84px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .chip.off{opacity:.35}
+/* attendance */
+.attp{margin:10px 0}
+.attbar{height:8px;background:#fdecee;border-radius:5px;overflow:hidden;margin:8px 0 6px}
+.attbar>div{height:100%;background:var(--green);border-radius:5px}
+.attbar.sm{height:6px;margin:0;min-width:50px;background:var(--panel2)}
+.att-names{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin-top:4px}
+.att-names span{padding:3px 9px;border-radius:999px;background:#e8f6ee;color:var(--green);font-weight:800;font-size:13px}
+.att-names.out span{background:#fdecee;color:var(--red)}
+.att-names.out b{color:var(--red);margin-right:2px}
+.statrow{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:12px 0 4px}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.stat .k{font-size:12px;font-weight:800;color:var(--muted)} .stat .v{font-size:26px;font-weight:900;line-height:1.15}
+.attgrid th{font-size:12px;min-width:38px} .attgrid td{font-weight:900}
+.attgrid td.y{color:var(--green)} .attgrid td.n{color:var(--red);background:#fdecee} .attgrid td.na{color:var(--muted)}
 .chip.sel{outline:3px solid var(--accent2);outline-offset:1px;border-color:var(--accent)}
 /* scoreboard */
 .board{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
@@ -294,7 +308,7 @@ Team Master has its own accounts, created from invites, so an RX.TRAINING player
 A practice is a list of drill runs; every tap you make is saved as one entry, and all scores and stats are worked out from those entries.
 
 1. Open your team and tap **▶ Start a practice**.
-2. Tap **👥 Present** and untick anyone who is absent. Only players marked present appear in drills. Untick someone later and they come off the drills already run too, so an absent player gets no drill W-L or win rating (a drill where they have recorded plays keeps them).
+2. The **✅ Present** panel at the top shows who is here (green) and who is absent (red). A new practice starts with everyone present: tap **✎ Mark attendance** and untick anyone missing (**All here** / **Nobody yet** set everyone at once). The team's **✅ Attendance** tab adds it up for the season or the last 30 days: practices and games attended, %, how many in a row, the last miss, and a ✓/✗ grid by date. Only players marked present appear in drills. Untick someone later and they come off the drills already run too, so an absent player gets no drill W-L or win rating (a drill where they have recorded plays keeps them).
 3. Tap **🎽 Squads** to check the teams. **⚖ Balance by rating** makes the squads as even as possible; tap a player to move them to the next squad.
 4. Tap **▶ Run a drill** and pick one from the list.
 5. Record the drill:
@@ -1446,7 +1460,8 @@ function gameHead(s,live){
 function gameSetup(s){
   const m=gameMeta(s),G=sport().game,N=m.onField;const dressed=new Set(s.attendance||[]);const starters=new Set(m.starters||[]);
   return gameHead(s)+`<div class="small muted">${m.periods===2?'2 halves':m.periods+' quarters'} of ${m.periodMin} min · ${G.fouls?`foul out at ${m.foulOut} · bonus at ${m.bonusAt}`:`${N} v ${N}`}</div>
-    <h2>Who's dressed? <span class="small muted">tap to toggle</span></h2>
+    <h2>Who's dressed? <span class="pill">${dressed.size} of ${roster().length}</span> <span class="small muted">tap to toggle</span></h2>
+    ${roster().length-dressed.size?`<div class="small" style="color:var(--red);font-weight:800;margin:-4px 0 6px">Not dressed: ${roster().filter(p=>!dressed.has(p.id)).map(p=>esc(p.name)).join(', ')}</div>`:''}
     <div class="chips">${roster().map(p=>`<div class="chip ${dressed.has(p.id)?'':'off'}" onclick="gToggleDressed('${p.id}')"><div class="n">${esc(p.jersey||'–')}</div><div class="nm">${esc(p.name)}</div></div>`).join('')}</div>
     <h2>Starting ${G.lineup} <span class="small muted">${starters.size}/${N}</span></h2>
     <div class="chips">${[...dressed].map(player).filter(Boolean).map(p=>`<div class="chip ${starters.has(p.id)?'sel':''}" onclick="gToggleStarter('${p.id}')">
@@ -1592,7 +1607,7 @@ function vGameSummary(){
   const vidPanel=vid||can('manager')?`<div class="panel row" style="align-items:center"><div style="font-size:22px">🎬</div>
     <div class="grow"><b>Game video</b><div class="small muted">${vid?'Every play opens at its moment in the video':'Link the game video and every play opens at its moment'}</div></div>
     <button class="btn sm" onclick="VID.cur=-1;go('gvideo')">${vid?'Watch plays':'Add video'}</button></div>`:'';
-  return gameHead(s)+vidPanel+`
+  return gameHead(s)+attendancePanel(s)+vidPanel+`
     <div class="panel"><table class="box"><tr><th>Team</th>${st.segs.map(g=>`<th>${esc(g.name)}</th>`).join('')}<th>Final</th></tr>
       <tr><td><b>${esc(team()?team().name:'Us')}</b></td>${st.segs.map(g=>`<td>${(st.byPeriod[g.id]||{}).us||0}</td>`).join('')}<td><b>${st.score.us}</b></td></tr>
       <tr><td>${esc(s.opponent||'Opponent')}</td>${st.segs.map(g=>`<td>${(st.byPeriod[g.id]||{}).opp||0}</td>`).join('')}<td><b>${st.score.opp}</b></td></tr></table></div>
@@ -2374,11 +2389,11 @@ function vTeam(){
   const t=team();if(!t)return vTeams();
   const o=S.orgs.find(x=>x.id===t.org_id);
   const tab=V.tab||'practices';
-  const tabs=[['practices','Practices'],['ratings','Ratings'],['roster','Roster ('+roster().length+')'],['drills','Drills']];
+  const tabs=[['practices','Practices'],['attendance','✅ Attendance'],['ratings','Ratings'],['roster','Roster ('+roster().length+')'],['drills','Drills']];
   if(can('coach'))tabs.push(['camera','📷 Camera']);
   if(MODE==='owner')tabs.push(['people','👥 People']);
   const okTab=tabs.some(x=>x[0]===tab)?tab:'practices';
-  const body={practices:tPractices,ratings:tRatings,roster:tRoster,drills:tDrills,camera:tCamera,people:tPeople}[okTab]();
+  const body={practices:tPractices,attendance:tAttendance,ratings:tRatings,roster:tRoster,drills:tDrills,camera:tCamera,people:tPeople}[okTab]();
   const tsp=sportKey(t.sport),TS=SPORTS[tsp];
   return `<div class="small muted"><a href="#" onclick="go('teams',{sport:'${tsp}'});return false">Teams</a> › <a href="#" onclick="setSportTab('${tsp}');go('teams',{sport:'${tsp}'});return false">${TS.icon} ${esc(TS.label)}</a> › ${esc(o?o.name:'')}</div>
     <div class="row teamhead"><h1 class="grow"><span title="${esc(TS.label)}">${TS.icon}</span> ${esc(t.name)}</h1><span class="pill ${MODE==='owner'?'':'blue'}">${ROLE_LABEL[roleOf()]||''}</span>
@@ -2394,7 +2409,7 @@ function tPractices(){
     ${roster().length?'':'<p class="small muted">Add players to the roster first.</p>'}
     <div class="list" style="margin-top:10px">${list.map(s=>`<div class="item" onclick="openSession('${s.id}')">
       <div style="font-size:20px">${isGame(s)?sport().icon:'🏋'}</div>
-      <div class="grow"><b>${esc(s.title||'Practice')}</b><div class="small muted">${fmtDate(s.date)}${s.location?' · '+esc(s.location):''} · ${(s.attendance||[]).length} ${isGame(s)?'dressed':'present'}</div></div>
+      <div class="grow"><b>${esc(s.title||'Practice')}</b><div class="small muted">${fmtDate(s.date)}${s.location?' · '+esc(s.location):''} · <b class="${(s.attendance||[]).length<roster().length?'':'muted'}">${(s.attendance||[]).length}/${roster().length} ${isGame(s)?'dressed':'present'}</b></div></div>
       <span class="pill ${s.status==='open'?'':'gray'}">${s.status==='open'?'● Live':(isGame(s)?'Final':'Done')}</span>
       ${can('manager')?`<button class="btn ghost sm" style="color:var(--red)" title="Delete this ${isGame(s)?'game':'practice'}" aria-label="Delete" onclick="event.stopPropagation();deleteSession('${s.id}')">🗑</button>`:''}</div>`).join('')||'<div class="empty">No practices or games recorded yet.</div>'}</div>
     ${can('manager')&&TRASH.some(s=>s.team_id===V.teamId)?`<button class="btn ghost sm" style="margin-top:10px" onclick="trashSheet()">🗑 Recently deleted (${TRASH.filter(s=>s.team_id===V.teamId).length})</button>`:''}`;
@@ -2696,8 +2711,8 @@ function vSession(){
   const present=(s.attendance||[]).length;
   return recBanner()+`<div class="small muted m-hide"><a href="#" onclick="go('team',{tab:'practices'});return false">${esc(team()?team().name:'Team')}</a> › ${fmtDate(s.date)}</div>
     <div class="row"><h1 class="grow">${esc(s.title||'Practice')}</h1><span class="pill ${s.status==='open'?'':'gray'}">${s.status==='open'?'● Live':'Done'}</span></div>
+    ${attendancePanel(s)}
     <div class="row" style="margin:8px 0">
-      <button class="btn ghost sm" data-mgr onclick="attendanceSheet()">👥 Present: ${present}</button>
       <button class="btn ghost sm" data-mgr onclick="squadSheet()">🎽 Squads</button>
       <button class="btn ghost sm" data-mgr onclick="sessionForm()">✎ Details</button>
       <button class="btn ghost sm" onclick="go('summary')">📊 Summary</button></div>
@@ -2782,9 +2797,81 @@ function closeSession(){
   put('tm_sessions',Object.assign({},sess(),{status:'closed'}));go('summary');toast('Practice finished');
 }
 function reopenSession(){put('tm_sessions',Object.assign({},sess(),{status:'open'}));render();}
+/* ---------- attendance: who was there, per practice / game, and the season record ---------- */
+/* The panel on every practice and game: "Present 9 of 12", names in green, the absent in red. */
+function attendancePanel(s,opts){
+  opts=opts||{};const game=isGame(s),on=new Set(s.attendance||[]),ros=roster();
+  const here=ros.filter(p=>on.has(p.id)),away=ros.filter(p=>!on.has(p.id));
+  const extra=(s.attendance||[]).filter(id=>!ros.some(p=>p.id===id)).map(player).filter(Boolean);   // since made inactive
+  const all=here.concat(extra),tot=ros.length+extra.length,pc=tot?Math.round(100*all.length/tot):0;
+  const nm=p=>`<span>${esc(p.jersey?'#'+p.jersey+' ':'')}${esc(p.name)}</span>`;
+  return `<div class="panel attp">
+    <div class="row" style="align-items:center"><div class="grow"><b style="font-size:17px">✅ ${game?'Dressed':'Present'}: ${all.length} <span class="muted" style="font-weight:700">of ${tot}</span></b>
+      ${away.length?` · <b style="color:var(--red)">${away.length} absent</b>`:tot?' · <span class="small muted">everyone here</span>':''}</div>
+      ${can('manager')&&opts.edit!==false?`<button class="btn ghost sm" data-mgr onclick="attendanceSheet()">✎ Mark attendance</button>`:''}</div>
+    <div class="attbar" title="${pc}%"><div style="width:${pc}%"></div></div>
+    ${all.length?`<div class="att-names">${all.map(nm).join('')}</div>`:''}
+    ${away.length?`<div class="att-names out"><b class="small">Absent:</b> ${away.map(nm).join('')}</div>`:''}
+    ${!game&&s.status==='open'&&!away.length&&tot>1&&can('manager')?'<div class="small muted" style="margin-top:4px">New practices start with everyone marked present — tap <b>Mark attendance</b> to take off anyone who is missing.</div>':''}</div>`;
+}
+/* Team attendance record. A player counts from the day they were added to the roster. */
+function attendanceData(since,kind){
+  const ros=roster();
+  const ss=S.sessions.filter(s=>s.team_id===V.teamId&&!isDeleted(s)&&(!since||s.date>=since)&&(kind==='all'||(kind==='games'?isGame(s):!isGame(s))))
+    .sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:((a.created||'')<(b.created||'')?-1:1));
+  const joined=p=>p.created?String(p.created).slice(0,10):'';
+  const rows=ros.map(p=>{const r={p,pr:0,prN:0,gm:0,gmN:0,lastMiss:null,streak:0,cells:{}};
+    ss.forEach(s=>{if(joined(p)&&s.date<joined(p)&&!(s.attendance||[]).includes(p.id)){r.cells[s.id]=null;return;}
+      const ok=(s.attendance||[]).includes(p.id);r.cells[s.id]=ok;
+      if(isGame(s)){r.gmN++;if(ok)r.gm++;}else{r.prN++;if(ok)r.pr++;}
+      if(ok)r.streak++;else{r.streak=0;r.lastMiss=s.date;}});
+    r.n=r.prN+r.gmN;r.yes=r.pr+r.gm;r.pct=r.n?Math.round(100*r.yes/r.n):null;return r;});
+  return {ss,rows};
+}
+function tAttendance(){
+  const period=V.attPeriod||'season',kind=V.attKind||'all';
+  const since=period==='30'?new Date(Date.now()-30*864e5).toISOString().slice(0,10):null;
+  const {ss,rows}=attendanceData(since,kind);
+  const counted=rows.filter(r=>r.n),avgPct=counted.length?Math.round(avg(counted.map(r=>r.pct))):null;
+  const nP=ss.filter(s=>!isGame(s)).length,nG=ss.filter(isGame).length;
+  const sk=V.attSort||'pct';
+  const sorters={pct:(a,b)=>(b.pct==null?-1:b.pct)-(a.pct==null?-1:a.pct),low:(a,b)=>(a.pct==null?999:a.pct)-(b.pct==null?999:b.pct),
+    name:(a,b)=>a.p.name.localeCompare(b.p.name),jersey:(a,b)=>(parseInt(a.p.jersey)||999)-(parseInt(b.p.jersey)||999)};
+  rows.sort(sorters[sk]||sorters.pct);
+  const col=pct=>pct==null?'':pct>=90?'var(--green)':pct>=75?'var(--yellow)':'var(--red)';
+  const seg=(v,cur,list)=>`<div class="tabs" style="margin:0">${list.map(([k,l])=>`<button class="${cur===k?'on':''}" onclick="V.${v}='${k}';render()">${l}</button>`).join('')}</div>`;
+  const recent=ss.slice().reverse().slice(0,V.attAll?ss.length:12);
+  const showG=kind!=='practices'&&sport().game,showP=kind!=='games';
+  const empty=!ss.length;
+  return `<div class="row" style="gap:8px;flex-wrap:wrap">${seg('attPeriod',period,[['season','Whole season'],['30','Last 30 days']])}
+      ${sport().game?seg('attKind',kind,[['all','All'],['practices','Practices'],['games','Games']]):''}</div>
+    ${empty?'<div class="empty">No practices'+(sport().game?' or games':'')+' in this period yet.</div>':`
+    <div class="statrow">
+      <div class="stat"><div class="k">Average attendance</div><div class="v" style="color:${col(avgPct)}">${avgPct==null?'–':avgPct+'%'}</div></div>
+      ${showP?`<div class="stat"><div class="k">Practices</div><div class="v">${nP}</div></div>`:''}
+      ${showG?`<div class="stat"><div class="k">Games</div><div class="v">${nG}</div></div>`:''}
+      <div class="stat"><div class="k">Perfect attendance</div><div class="v">${counted.filter(r=>r.pct===100).length}</div></div></div>
+    <div class="row small muted" style="margin:10px 0 4px">Sort: ${[['pct','Best'],['low','Most missed'],['jersey','Jersey'],['name','Name']].map(([k,l])=>
+      `<a href="#" style="margin-left:8px;${sk===k?'font-weight:900;color:var(--accent)':''}" onclick="V.attSort='${k}';render();return false">${l}</a>`).join('')}</div>
+    <div class="panel scroll" style="padding:6px"><table class="box"><tr><th style="text-align:left">Player</th>${showP?'<th>Practices</th>':''}${showG?'<th>Games</th>':''}<th>Attendance</th><th>In a row</th><th>Last missed</th></tr>
+      ${rows.map(r=>`<tr><td style="text-align:left"><b>${esc(pname(r.p))}</b></td>${showP?`<td>${r.prN?r.pr+' / '+r.prN:'–'}</td>`:''}${showG?`<td>${r.gmN?r.gm+' / '+r.gmN:'–'}</td>`:''}
+        <td style="min-width:110px"><div class="row" style="gap:6px;align-items:center;justify-content:flex-end"><div class="attbar sm grow"><div style="width:${r.pct||0}%;background:${col(r.pct)}"></div></div>
+          <b style="color:${col(r.pct)};min-width:40px;text-align:right">${r.pct==null?'–':r.pct+'%'}</b></div></td>
+        <td>${r.n?r.streak:'–'}</td><td>${r.lastMiss?fmtDate(r.lastMiss):r.n?'<span class="small muted">never</span>':'–'}</td></tr>`).join('')}</table></div>
+    <h2>Session by session</h2>
+    <div class="panel scroll" style="padding:6px"><table class="box attgrid"><tr><th style="text-align:left">Player</th>${recent.map(s=>`<th style="cursor:pointer" title="${esc(s.title||(isGame(s)?'Game':'Practice'))}" onclick="openSession('${s.id}')">${isGame(s)?sport().icon:'🏋'}<div class="small">${esc(shortDate(s.date))}</div><div class="small muted">${(s.attendance||[]).length}</div></th>`).join('')}</tr>
+      ${rows.map(r=>`<tr><td style="text-align:left;white-space:nowrap"><b>${esc(pname(r.p))}</b></td>${recent.map(s=>{const c=r.cells[s.id];
+        return c==null?'<td class="na" title="Not on the roster yet">·</td>':c?'<td class="y" title="Present">✓</td>':'<td class="n" title="Absent">✗</td>';}).join('')}</tr>`).join('')}</table></div>
+    ${ss.length>12?`<button class="btn ghost sm" onclick="V.attAll=!V.attAll;render()">${V.attAll?'Show the last 12':'Show all '+ss.length}</button>`:''}
+    <p class="small muted">✓ present · ✗ absent · the number under each date is how many were there. Tap a date to open it. A player only counts from the day they joined the roster.
+      ${sport().game?'For games, “present” means dressed.':''}</p>`}`;
+}
+const shortDate=d=>{try{return new Date(d+'T12:00:00').toLocaleDateString(undefined,{month:'numeric',day:'numeric'});}catch(e){return d;}};
 function attendanceSheet(){
-  const s=sess();const on=new Set(s.attendance||[]);
-  openSheet(`<h2 style="margin-top:0">Who's here?</h2><p class="small muted">Tap to toggle. Only players marked present show up in drills.</p>
+  const s=sess();const on=new Set(s.attendance||[]);const game=isGame(s);
+  openSheet(`<h2 style="margin-top:0">${game?'Who dressed?':'Who\'s here?'} <span class="small muted">${on.size} of ${roster().length}</span></h2>
+    <p class="small muted">Tap a player to mark them ${game?'dressed or not':'present or absent'}. ${game?'':'Only players marked present show up in drills.'}</p>
+    <div class="row" style="margin:6px 0 4px"><button class="btn ghost sm" onclick="setAllAtt(true)">All here</button><button class="btn ghost sm" onclick="setAllAtt(false)">Nobody yet</button></div>
     <div class="chips">${roster().map(p=>`<div class="chip ${on.has(p.id)?'':'off'}" onclick="toggleAtt('${p.id}')"><div class="n">${esc(p.jersey||'–')}</div><div class="nm">${esc(p.name)}</div></div>`).join('')}</div>
     <button class="btn wide" style="margin-top:16px" onclick="closeSheet();render()">Done</button>`);
 }
@@ -2800,6 +2887,12 @@ function toggleAtt(pid){
   else{a.add(pid);const sq=s.squads||[];if(sq.length){const small=sq.slice().sort((x,y)=>(x.players||[]).length-(y.players||[]).length)[0];small.players=(small.players||[]).concat(pid);}}
   put('tm_sessions',Object.assign({},s,{attendance:[...a],squads:s.squads}));attendanceSheet();
   if(moved||kept)toast(pname(player(pid))+' marked absent'+(moved?' · taken off '+moved+' drill'+(moved===1?'':'s')+' already run':'')+(kept?' · still in '+kept+' with recorded plays':''));
+}
+function setAllAtt(on){
+  if(!can('manager'))return toast('Your role is view-only',true);
+  roster().forEach(p=>{if((sess().attendance||[]).includes(p.id)!==on)toggleAtt(p.id);});
+  if(isGame(sess())&&!on)gSave({starters:[]});
+  attendanceSheet();
 }
 const ratingMap=()=>{const o={};if(RCACHE&&RCACHE.teamId===V.teamId)Object.values(RCACHE.r).forEach(r=>o[r.pid]=r.overall);return o;};
 function squadAvg(q){const m=ratingMap();const v=(q.players||[]).map(id=>m[id]).filter(x=>x!=null);return v.length?Math.round(avg(v)):null;}
@@ -2983,7 +3076,8 @@ function vSummary(){
   const teamSegs=segs.filter(g=>g.kind==='team'),indSegs=segs.filter(g=>g.kind!=='team');
   return `<div class="small muted"><a href="#" onclick="go('session');return false">${esc(s.title||'Practice')}</a> › summary</div>
     <h1>${esc(s.title||'Practice')} — ${fmtDate(s.date)}</h1>
-    <div class="small muted">${(s.attendance||[]).length} present · ${segs.length} drill run(s) · ${liveEv(S.events).length} entries recorded</div>
+    <div class="small muted">${segs.length} drill run(s) · ${liveEv(S.events).length} entries recorded</div>
+    ${attendancePanel(s)}
     ${teamSegs.length?`<h2>Team drills</h2><div class="list">${teamSegs.map(segLine).join('')}</div>`:''}
     ${indSegs.length?`<h2>Individual drills</h2>${indSegs.map(g=>indSummary(g)).join('')}`:''}
     <h2>Player box score</h2>
