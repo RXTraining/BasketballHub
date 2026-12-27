@@ -450,7 +450,7 @@ As a coach you can do everything a team manager does, and you also shape what th
 - **Player page**: skill bars against the team average, points and win rating over time, season totals, every practice and every game.
 - **Drill leaders**: the top three in each individual drill, under the ratings table.
 - **⚖ Balance by rating** (in a practice’s Squads) and **✨ Suggest best five** (before a game) both use these ratings.
-- **🧩 Team Builder tab**: a strength map (every player’s skills shaded orange below the team average, green above, with *Best at* and *Work on*), how many strong players each skill has, and suggested 2–4 teams that even out the overall rating *and* each skill so players cover each other’s weak spots (🤝 notes say who covers whom). **⚖ Fairness** suggests a head start for the weaker team or a short-handed one. The **Court** view puts each team on its own court, pitch or track lanes by position; every player shows their jersey, OVR and a mini bar for each skill. Tap a player to see all their skills, then tap another player to swap them, or tap a court or **🪑 Sitting out** to move them (drag works on a computer); averages, 🤝 notes, the ⚠ skill gaps and Fairness update as you go, and **↺ Back to suggestion** undoes your changes. Untick players to leave them out, **🔀 Another option** for a different split, then **Use for today’s practice** (or **▶ Start a practice with these teams**).
+- **🧩 Team Builder tab**: a strength map (every player’s skills shaded orange below the team average, green above, with *Best at* and *Work on*), how many strong players each skill has, and suggested 2–4 teams that even out the overall rating *and* each skill so players cover each other’s weak spots (🤝 notes say who covers whom). **⚖ Fairness** suggests a head start for the weaker team or a short-handed one. The **Court** view puts each team on its own court, pitch or track lanes by position; every player shows their jersey, OVR and a mini bar for each skill. Tap a player to see all their skills, then tap another player to swap them, or tap a court or **🪑 Sitting out** to move them (drag works on a computer); averages, 🤝 notes, the ⚠ skill gaps and Fairness update as you go, and **↺ Back to suggestion** undoes your changes. Your teams are saved as you go, so they are still there after a refresh (for coaches, on their other devices too). Untick players to leave them out, **🔀 Another option** for a different split, then **Use for today’s practice** (or **▶ Start a practice with these teams**).
 
 ## Cameras and the review queue {@m c o}
 
@@ -2549,6 +2549,7 @@ function headStart(gap,weak){
 function tBuilder(){
   const wait=needHistory();if(wait)return wait;
   const R=computeRatings(),SK=skillList(),W=teamWeights();
+  bLoad();
   const op=openPractice();const pool=V.bPool||(op?'here':'all');
   const out=new Set(V.bOut||[]);
   const base=pool==='here'&&op?roster().filter(p=>(op.attendance||[]).includes(p.id)):roster();
@@ -2617,7 +2618,7 @@ function tBuilder(){
         <b>🪑 Sitting out</b> <span class="small muted">${sel&&!out.has(sel)?'— tap here to sit the selected player out':'— tap or drag a player here to leave them out'}</span>
         <div class="row" style="margin-top:6px">${benchIds.map(id=>tokHtml(id,'#9aa592',R,sel,null)).join('')||'<span class="small muted">Nobody</span>'}</div></div>`;
     teamsHtml=`<div class="row" style="margin:4px 0 2px"><div class="tabs" style="margin:0">${[['court',sport().icon+' Court'],['list','☰ List']].map(([k,l])=>`<button class="${view===k?'on':''}" onclick="V.bView='${k}';render()">${l}</button>`).join('')}</div>
-        <div class="grow"></div>${V.bManual&&V.bManual.key===key?`<span class="pill blue">✎ Adjusted</span><button class="btn ghost sm" onclick="V.bManual=null;V.bSel=null;render()">↺ Back to suggestion</button>`:''}</div>
+        <div class="grow"></div>${V.bManual&&V.bManual.key===key?`<span class="pill blue" title="${can('coach')?'Saved for this team — stays after refresh and on your other coaches’ devices':'Saved on this device — stays after refresh'}">✎ Adjusted · saved</span><button class="btn ghost sm" onclick="bSet({bManual:null,bSel:null})">↺ Back to suggestion</button>`:''}</div>
       ${view==='court'?courts:`<div class="board" style="margin-top:6px">${T.map((t,i)=>`<div class="panel" style="margin:0;border-top:6px solid ${nm[i].color==='#ffffff'?'#c9d4bd':nm[i].color}">
         <div class="row"><b class="grow" style="font-size:16px">${nm[i].name}</b><span class="pill" title="Average overall rating">avg ${Math.round(ovrs[i])}</span></div>
         <div class="small muted" style="margin:2px 0 6px">${t.length} players</div>
@@ -2629,19 +2630,37 @@ function tBuilder(){
         ${hs?hs:gap<2?' That is even — no head start needed.':' Close enough to play straight up.'}
         ${short>=0?`<br><b>${nm[short].name}</b> has one fewer player — rotate a player over each game${hs?'':', or give them a small head start'}.`:''}</div></div>
       ${cmp}
-      <div class="row"><button class="btn ghost grow" onclick="V.bSeed=(V.bSeed||0)+1;V.bManual=null;V.bSel=null;render()">🔀 Another option</button>
+      <div class="row"><button class="btn ghost grow" onclick="bSet({bSeed:(V.bSeed||0)+1,bManual:null,bSel:null})">🔀 Another option</button>
         ${can('manager')?(op&&pool==='here'?`<button class="btn grow" onclick="useBuiltTeams()">Use for today's practice</button>`
           :`<button class="btn grow" onclick="startWithTeams()">▶ Start a practice with these teams</button>`):''}</div>
       <p class="small muted">Teams even out the overall rating <b>and</b> each skill, so strong and weak players in a skill are spread across teams, and positions are mixed.
         Players without enough data count as average (50).</p>`;
   }
-  return `<div class="row"><div class="tabs" style="margin:0">${op?[['here',"Who's here today"],['all','Whole roster']].map(([k,l])=>`<button class="${pool===k?'on':''}" onclick="V.bPool='${k}';render()">${l}</button>`).join(''):'<button class="on">Whole roster</button>'}</div>
-      <div class="grow"></div><div class="tabs" style="margin:0">${[2,3,4].map(k=>`<button class="${n===k?'on':''}" onclick="V.bN=${k};V.bSeed=0;V.bManual=null;V.bSel=null;render()">${k} teams</button>`).join('')}</div></div>
+  return `<div class="row"><div class="tabs" style="margin:0">${op?[['here',"Who's here today"],['all','Whole roster']].map(([k,l])=>`<button class="${pool===k?'on':''}" onclick="bSet({bPool:'${k}',bSel:null})">${l}</button>`).join(''):'<button class="on">Whole roster</button>'}</div>
+      <div class="grow"></div><div class="tabs" style="margin:0">${[2,3,4].map(k=>`<button class="${n===k?'on':''}" onclick="bSet({bN:${k},bSeed:0,bManual:null,bSel:null})">${k} teams</button>`).join('')}</div></div>
     ${!anyData?'<div class="empty">No ratings yet — teams below are split by position only. Ratings appear after the first practice with drills.</div>':''}
     <h2>Suggested teams</h2>${teamsHtml}
     <h2>Player strengths</h2>${map}${depth}`;
 }
-function bToggle(id){const o=new Set(V.bOut||[]);o.has(id)?o.delete(id):o.add(id);V.bOut=[...o];render();}
+function bToggle(id){const o=new Set(V.bOut||[]);o.has(id)?o.delete(id):o.add(id);V.bOut=[...o];bSave();render();}
+/* The builder's state (team count, pool, who sits out, hand-made teams) is saved so it survives a refresh:
+   on this device always, and in the team's settings for coaches so their other devices see it too.
+   The newer of the two wins when the tab opens. */
+function bState(){return {n:V.bN||2,pool:V.bPool||null,seed:V.bSeed||0,out:V.bOut||[],manual:V.bManual||null,at:new Date().toISOString()};}
+function bSave(){
+  if(!V.teamId)return;const st=bState();
+  try{localStorage.setItem('tm_builder_'+V.teamId,JSON.stringify(st));}catch(e){}
+  if(can('coach')){const t=team();if(t)put('tm_teams',Object.assign({},t,{settings:Object.assign({},t.settings||{},{builder:st})}));}
+}
+function bLoad(){
+  if(V.bFor===V.teamId)return;V.bFor=V.teamId;
+  let st=null;try{st=JSON.parse(localStorage.getItem('tm_builder_'+V.teamId)||'null');}catch(e){}
+  const ts=((team()||{}).settings||{}).builder;if(ts&&(!st||(ts.at||'')>(st.at||'')))st=ts;
+  st=st||{};const ok=Array.isArray;
+  V.bN=[2,3,4].includes(st.n)?st.n:2;V.bPool=st.pool==='here'||st.pool==='all'?st.pool:null;V.bSeed=st.seed|0;
+  V.bOut=ok(st.out)?st.out:[];V.bManual=st.manual&&ok(st.manual.teams)?st.manual:null;V.bSel=null;
+}
+function bSet(o){Object.assign(V,o);bSave();render();}
 /* ---- court view: players as tokens on a half court / pitch / track, placed by position ---- */
 const barCol=v=>v==null?'#c9d4bd':v>=55?'#4d8000':v<=45?'#c45a00':'#9aa592';
 const COURTS={   // y (0–100, top→bottom) for each position's row; '' = no / unknown position
@@ -2696,7 +2715,7 @@ function bSwap(a,b){
   if(ia>=0&&ib>=0){T[ia][T[ia].indexOf(a)]=b;T[ib][T[ib].indexOf(b)]=a;}
   else if(ia>=0){T[ia][T[ia].indexOf(a)]=b;out.delete(b);out.add(a);}     // b comes off the bench, a sits
   else{T[ib][T[ib].indexOf(b)]=a;out.delete(a);out.add(b);}
-  V.bOut=[...out];V.bSel=null;render();
+  V.bOut=[...out];V.bSel=null;bSave();render();
 }
 function bMoveTo(ti){
   const id=V.bSel;if(!id)return;const T=bEdit(),from=bWhere(T,id);
@@ -2704,7 +2723,7 @@ function bMoveTo(ti){
   const out=new Set(V.bOut||[]);
   if(from>=0)T[from].splice(T[from].indexOf(id),1);else out.delete(id);
   if(ti>=0)T[ti].push(id);else out.add(id);
-  V.bOut=[...out];V.bSel=null;render();
+  V.bOut=[...out];V.bSel=null;bSave();render();
 }
 function bDrag(e,id){V.bSel=id;try{e.dataTransfer.setData('text/plain',id);e.dataTransfer.effectAllowed='move';}catch(x){}}
 function bDrop(e,target,ti){e.preventDefault();const id=V.bSel;if(!id)return;
