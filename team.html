@@ -96,12 +96,12 @@ label.f{display:block;font-size:13px;font-weight:700;color:var(--muted);margin:1
 .court.track{aspect-ratio:1/1.55}
 .court.drop{outline:3px dashed var(--accent);outline-offset:-3px;cursor:pointer}
 .cbg{position:absolute;inset:0;width:100%;height:100%}
-.clab{position:absolute;left:4px;transform:translateY(-50%);font-size:10px;font-weight:900;color:#b0846a}
-.tok{width:64px;display:flex;flex-direction:column;align-items:center;transform:translate(-50%,-50%);cursor:grab;user-select:none;-webkit-user-select:none;z-index:1}
+.clab{position:absolute;left:4px;font-size:10px;font-weight:900;color:#8a7a62;background:rgba(255,255,255,.7);padding:1px 4px;border-radius:4px;z-index:2}
+.tok{width:78px;display:flex;flex-direction:column;align-items:center;transform:translate(-50%,-50%);cursor:grab;user-select:none;-webkit-user-select:none;z-index:1}
 .bench .tok{transform:none;position:relative}
 .tok .tj{position:relative;width:40px;height:40px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:17px;border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.25)}
 .tok .to{position:absolute;right:-12px;top:-7px;min-width:22px;padding:1px 4px;border-radius:999px;background:#fff;color:var(--txt);font-size:11px;font-weight:900;border:1px solid var(--line);text-align:center}
-.tok .tn{font-size:12px;font-weight:800;margin-top:2px;max-width:64px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:rgba(255,255,255,.85);border-radius:6px;padding:0 4px}
+.tok .tn{font-size:12px;font-weight:800;margin-top:2px;max-width:78px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:rgba(255,255,255,.85);border-radius:6px;padding:0 4px}
 .tok .tb{display:flex;align-items:flex-end;gap:1px;height:17px;padding:1px 3px;background:rgba(255,255,255,.85);border-radius:4px;margin-top:1px}
 .tok .tb i{display:block;width:5px;border-radius:1px}
 .tok.on .tj{outline:3px solid var(--accent2);outline-offset:1px;transform:scale(1.12)}
@@ -2667,13 +2667,13 @@ const COURTS={   // y (0–100, top→bottom) for each position's row; '' = no /
   basketball:{G:74,F:46,C:20,'':90},
   soccer:{FWD:16,MID:40,DEF:64,GK:86,'':94},
   track:{SPR:11,MID:30,DIST:49,JMP:68,THR:87,'':95}};
-function courtBg(k){
-  const L='stroke="#c4ad87" stroke-width=".8" fill="none"';
+function courtBg(k,L){
+  const LN='stroke="#c4ad87" stroke-width=".8" fill="none"';
   if(k==='soccer')return `<svg viewBox="0 0 100 100" preserveAspectRatio="none" class="cbg" style="background:#e3f1dc"><g stroke="#fff" stroke-width=".9" fill="none" vector-effect="non-scaling-stroke">
     <rect x="2" y="2" width="96" height="96"/><path d="M36 2 A14 14 0 0 0 64 2"/><rect x="20" y="76" width="60" height="22"/><rect x="36" y="90" width="28" height="8"/><path d="M40 76 A11 9 0 0 1 60 76"/></g></svg>`;
   if(k==='track')return `<svg viewBox="0 0 100 100" preserveAspectRatio="none" class="cbg" style="background:#f7e4d8"><g stroke="#fff" stroke-width="1.2" vector-effect="non-scaling-stroke">
-    ${[2,21,40,59,78,98].map(y=>`<line x1="0" x2="100" y1="${y}" y2="${y}"/>`).join('')}<line x1="92" x2="92" y1="2" y2="98" stroke-dasharray="2 2"/></g></svg>`;
-  return `<svg viewBox="0 0 100 100" preserveAspectRatio="none" class="cbg" style="background:#f6efe2"><g ${L} vector-effect="non-scaling-stroke">
+    ${Array.from({length:(L||5)+1},(_,i)=>i*100/(L||5)).map(y=>`<line x1="0" x2="100" y1="${y}" y2="${y}"/>`).join('')}<line x1="92" x2="92" y1="2" y2="98" stroke-dasharray="2 2"/></g></svg>`;
+  return `<svg viewBox="0 0 100 100" preserveAspectRatio="none" class="cbg" style="background:#f6efe2"><g ${LN} vector-effect="non-scaling-stroke">
     <rect x="2" y="2" width="96" height="96"/><rect x="34" y="2" width="32" height="38"/><path d="M38 40 A12 10 0 0 0 62 40"/><circle cx="50" cy="7" r="2"/><line x1="44" x2="56" y1="4" y2="4"/>
     <path d="M8 2 L8 16 A42 40 0 0 0 92 16 L92 2"/><path d="M38 98 A12 10 0 0 1 62 98"/></g></svg>`;
 }
@@ -2689,11 +2689,14 @@ function courtHtml(t,ti,color,R,sel){
   const k=sportKey(team().sport),Y=COURTS[k]||COURTS.basketball;
   const rowOf=id=>{const ps=(player(id)||{}).position||'';return Y[ps]!=null?ps:'';};
   const rows={};t.forEach(id=>(rows[rowOf(id)]=rows[rowOf(id)]||[]).push(id));
-  const toks=Object.entries(rows).map(([ps,list])=>list.sort((a,b)=>rVal(R,b,'ovr')-rVal(R,a,'ovr')).map((id,j)=>{
-    const per=Math.min(list.length,4),line=Math.floor(j/per),col=j%per,inLine=Math.min(per,list.length-line*per);
-    return tokHtml(id,color,R,sel,[(col+1)*100/(inLine+1),Math.min(95,Y[ps]+line*13)]);}).join('')).join('');
-  const labels=k==='track'?Object.entries(Y).filter(([ps])=>ps).map(([ps,y])=>`<span class="clab" style="top:${y}%">${ps}</span>`).join(''):'';
-  return `<div class="court ${k}${sel&&!t.includes(sel)?' drop':''}" onclick="bMoveTo(${ti})" ondragover="event.preventDefault()" ondrop="bDrop(event,null,${ti})">${courtBg(k)}${labels}${toks}</div>`;
+  // lines of at most 4 players, positions in court order (top → bottom); lines are spread evenly and the
+  // court grows taller when there are many, so tokens and names never sit on top of each other
+  const lines=[];Object.keys(Y).sort((a,b)=>Y[a]-Y[b]).forEach(ps=>{const list=(rows[ps]||[]).sort((a,b)=>rVal(R,b,'ovr')-rVal(R,a,'ovr'));
+    const nL=Math.ceil(list.length/4);for(let i=0;i<nL;i++){const per=Math.ceil(list.length/nL);lines.push({ps,first:i===0,ids:list.slice(i*per,(i+1)*per)});}});
+  const L=Math.max(1,lines.length);
+  const toks=lines.map((ln,i)=>ln.ids.map((id,c)=>tokHtml(id,color,R,sel,[(c+.5)*100/ln.ids.length,(i+.5)*100/L])).join('')).join('');
+  const labels=lines.map((ln,i)=>ln.first&&ln.ps?`<span class="clab" style="top:calc(${i*100/L}% + 3px)">${ln.ps}</span>`:'').join('');
+  return `<div class="court ${k}${sel&&!t.includes(sel)?' drop':''}" style="min-height:${L*90+10}px" onclick="bMoveTo(${ti})" ondragover="event.preventDefault()" ondrop="bDrop(event,null,${ti})">${courtBg(k,L)}${labels}${toks}</div>`;
 }
 /* membership edits: teams stay as the coach left them until ↺ Back to suggestion / another option */
 function bReconcile(teams,ids){
