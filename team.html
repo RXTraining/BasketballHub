@@ -1790,16 +1790,23 @@ function pickStart(raw,dur,apple){
 function videoSheet(){
   if(!can('manager'))return toast('Your role is view-only',true);
   const v=vMeta(sess())||{parts:[]};
-  const links=v.parts.filter(p=>p.kind!=='file').map(p=>p.kind==='yt'?'https://youtu.be/'+p.src:p.src).join('\n');
-  openSheet(`<h2 style="margin-top:0">🎬 Game video</h2>
-    <p class="small muted" style="margin-top:0">Record the whole game from one spot (a GoPro high up at half court is ideal), then use one of these:</p>
+  const links=v.parts.filter(p=>p.kind==='yt'||p.kind==='url').map(p=>p.kind==='yt'?'https://youtu.be/'+p.src:p.src).join('\n');
+  const tl=k=>new Date(partStart(v,k)).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
+  const clipList=v.parts.length?`<div class="panel" style="padding:10px;margin-top:0"><b>Clips on this game</b>
+    ${v.parts.map((p,k)=>`<div class="row small" style="margin:6px 0;${p.hidden?'opacity:.55':''}"><span class="grow">${p.kind==='cloud'?'☁':p.kind==='file'?'💻':'🔗'} ${esc(p.name||p.src||'clip')} · ${tl(k)}${p.dur?' · '+Math.round(p.dur)+'s':''}
+      <span class="muted">${p.kind==='cloud'?'on the team':p.kind==='file'?'this device only':'link'}${p.hidden?' · hidden':''}</span></span>
+      ${can('coach')?`<button class="btn ghost sm" onclick="vHide(${k},${!p.hidden})">${p.hidden?'Restore':'Hide'}</button>`:''}</div>`).join('')}</div>`:'';
+  openSheet(`<h2 style="margin-top:0">🎬 Game video</h2>${clipList}
+    <label class="f" style="margin-top:6px">☁ Upload clips to the team. Private: only people on this team can watch, on any device. ${v.parts.length?'New clips are added to the ones above, each at the time it was recorded.':''}</label>
+    <input type="file" accept="video/*,.mp4,.MP4,.mov" multiple onchange="saveVideoFiles(this.files,{merge:true,upload:true})">
+    <p class="small muted" style="margin-top:12px">Or, without uploading:</p>
     <label class="f">A. Video links. Use YouTube (unlisted is fine) or a direct .mp4 link. If the camera split the game into several files, paste one link per line, in order.</label>
     <textarea id="vLinks" rows="4" placeholder="https://youtu.be/…">${esc(links)}</textarea>
     <button class="btn wide" style="margin-top:8px" onclick="saveVideoLinks()">Use these links</button>
     <label class="f" style="margin-top:18px">B. Or choose the video files on this phone or computer. Nothing is uploaded, and the plays open on this device only.</label>
-    <input type="file" accept="video/*,.mp4,.MP4,.mov" multiple onchange="saveVideoFiles(this.files)">
+    <input type="file" accept="video/*,.mp4,.MP4,.mov" multiple onchange="saveVideoFiles(this.files,{merge:${v.parts.some(p=>p.kind==='cloud')}})">
     <p class="small muted" style="margin-top:12px">Team Master lines the video up with the game by itself. When the camera's clock can't be read, it assumes recording started a minute before tip-off, and you can fine-tune it on the video screen.</p>
-    ${v.parts.length?`<button class="btn ghost wide" style="margin-top:6px;color:#b3261e" onclick="removeVideo()">Remove the video from this game</button>`:''}`);
+    ${v.parts.length&&!v.parts.some(p=>p.kind==='cloud')?`<button class="btn ghost wide" style="margin-top:6px;color:#b3261e" onclick="removeVideo()">Remove the video from this game</button>`:''}`);
 }
 function saveVideoLinks(){
   const lines=$('#vLinks').value.split(/\s*\n\s*/).map(x=>x.trim()).filter(Boolean);
@@ -1817,13 +1824,33 @@ function saveVideoLinks(){
   if(!same)toast('Video added. Check the line-up with one play.');
   vProbe();
 }
-async function saveVideoFiles(fl){
-  const files=[...(fl||[])];if(!files.length)return;
+async function saveVideoFiles(fl,opt){
+  opt=opt||{};let files=[...(fl||[])];if(!files.length)return;
   toast('Reading the video files…');
+  files.forEach(f=>{VID.files[f.name]=f;VID.local[f.name]=URL.createObjectURL(f);});
+  const old=vMeta(sess());
+  if(opt.merge&&old&&old.parts.length){
+    // add to the clips already on this game: each new clip goes at its own recorded time; a file that
+    // is already there (same name) is not added twice
+    const have=new Set(old.parts.map(p=>p.name).filter(Boolean));
+    const fresh=files.filter(f=>!have.has(f.name));
+    const info=await Promise.all(fresh.map(async f=>Object.assign({f},await mp4Info(f))));
+    const ents=old.parts.map((p,k)=>({p:Object.assign({},p),abs:partStart(old,k)}));
+    let lastEnd=Math.max(...ents.map(e=>e.abs+((e.p.dur||0)*1000)));
+    for(const x of info){const dur=x.dur?Math.round(x.dur*10)/10:await mediaDur(VID.local[x.f.name]);
+      let abs=x.created?pickStart(x.created,x.dur,x.apple):null;if(abs==null){abs=lastEnd;}lastEnd=Math.max(lastEnd,abs+(dur||0)*1000);
+      ents.push({p:{kind:'file',name:x.f.name,dur},abs});}
+    ents.sort((a,b)=>a.abs-b.abs);const start=ents[0].abs;
+    const parts=ents.map(e=>Object.assign(e.p,{off:e.abs-start}));
+    saveVideo({parts,start,how:old.how==='guess'&&info.some(x=>x.created)?'camera':old.how});
+    closeSheet();VID.cur=-1;go('gvideo');
+    toast(fresh.length?fresh.length+' clip'+(fresh.length===1?'':'s')+' added':'Those clips are already on this game');
+    if(opt.upload)setTimeout(vUploadToTeam,300);
+    return;
+  }
   const info=await Promise.all(files.map(async f=>Object.assign({f},await mp4Info(f))));
   info.sort((a,b)=>{const ka=goproKey(a.f.name),kb=goproKey(b.f.name);
     if(ka!=null&&kb!=null)return ka-kb;if(a.created&&b.created)return a.created-b.created;return a.f.name.localeCompare(b.f.name);});
-  info.forEach(x=>{VID.local[x.f.name]=URL.createObjectURL(x.f);});
   const parts=[];
   for(const x of info)parts.push({kind:'file',name:x.f.name,dur:x.dur?Math.round(x.dur*10)/10:await mediaDur(VID.local[x.f.name])});
   let start=null,how='guess';
@@ -1836,12 +1863,14 @@ async function saveVideoFiles(fl){
   saveVideo({parts,start,how});
   closeSheet();VID.cur=-1;go('gvideo');
   toast(how==='camera'?'Video lined up from the camera’s clock':'Video added. Check the line-up with one play.');
+  if(opt.upload)setTimeout(vUploadToTeam,300);
 }
-function vRelink(fl){
+function vRelink(fl,thenUpload){
   const v=vMeta(sess());if(!v)return;let n=0;
-  [...(fl||[])].forEach(f=>{if(v.parts.some(p=>p.kind==='file'&&p.name===f.name)){VID.local[f.name]=URL.createObjectURL(f);n++;}});
+  [...(fl||[])].forEach(f=>{if(v.parts.some(p=>p.kind==='file'&&p.name===f.name)){VID.local[f.name]=URL.createObjectURL(f);VID.files[f.name]=f;n++;}});
   toast(n?n+' file(s) matched':'Those are not this game’s files',!n);
   VID.cur=-1;vMount();
+  if(n&&thenUpload)setTimeout(vUploadToTeam,300);
 }
 function removeVideo(){
   if(!confirm('Remove the video from this game? The plays and stats stay; only the link to the video goes.'))return;
@@ -1919,7 +1948,8 @@ function vMount(){
   const v=vMeta(sess());const box=$('#vbox');if(!box)return;
   VID.cur=-1;VID.yt=null;VID.el=null;
   if(!v)box.innerHTML=`<div class="vempty"><div>No video linked to this game yet.${can('manager')?'<br><br><button class="btn sm" onclick="videoSheet()">🎬 Add the game video</button>':''}</div></div>`;
-  else vLoadPart(0,0,false);
+  else if(vNextVisible(v,0)<0)box.innerHTML=`<div class="vempty"><div>Every clip of this game is hidden.${can('coach')?'<br><br><button class="btn sm" onclick="videoSheet()">🎬 Restore a clip</button>':''}</div></div>`;
+  else vLoadPart(vNextVisible(v,0),0,false);
   vSyncBar();vList();
   if(v&&v.parts.some(p=>!p.dur))vProbe();
 }
@@ -1941,10 +1971,17 @@ function vSyncBar(){
   const clips=v.parts.some(p=>p.off!=null);
   const parts=v.parts.length>1?` · ${v.parts.length} ${clips?'clips':'files'}`:'';
   const tl=k=>new Date(partStart(v,k)).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
-  const picker=v.parts.length>1?`<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px"><span class="small muted">${clips?'Clips':'Files'}</span>${v.parts.map((p,k)=>
-    `<button class="btn ${VID.cur===k?'':'ghost'} sm" title="${esc(p.name||'')}" onclick="vLoadPart(${k},0,true)">${k+1} · ${tl(k)}</button>`).join('')}</div>`:'';
+  const vis=v.parts.map((p,k)=>({p,k})).filter(x=>!x.p.hidden);
+  const picker=vis.length>1?`<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px"><span class="small muted">${clips?'Clips':'Files'}</span>${vis.map(({p,k},n)=>
+    `<button class="btn ${VID.cur===k?'':'ghost'} sm" title="${esc((p.name||'')+(p.kind==='cloud'?' · on the team (any device)':p.kind==='file'?' · on this device only':''))}" onclick="vLoadPart(${k},0,true)">${p.kind==='cloud'?'☁ ':''}${n+1} · ${tl(k)}</button>`).join('')}</div>`:'';
+  const local=v.parts.filter(p=>p.kind==='file'&&!p.hidden),cloudN=v.parts.filter(p=>p.kind==='cloud'&&!p.hidden).length;
+  const upRow=can('manager')&&local.length?`<div class="panel" id="vup" style="margin:8px 0 0;padding:10px">${VUP?'':`<div class="row" style="gap:8px"><div class="grow small"><b>${local.length} clip${local.length===1?'':'s'} only on the device that added ${local.length===1?'it':'them'}.</b>
+      Upload to the team so everyone on it can watch on any device (private: team members only).</div>
+      ${local.every(p=>VID.files[p.name])?`<button class="btn sm" onclick="vUploadToTeam()">☁ Upload to team</button>`
+        :`<label class="btn sm" style="cursor:pointer">Choose files, then upload<input type="file" accept="video/*,.mp4,.MP4,.mov" multiple hidden onchange="vRelink(this.files,true)"></label>`}</div>`}</div>`
+    :cloudN?`<div class="small muted" style="margin-top:6px">☁ ${cloudN} clip${cloudN===1?'':'s'} on the team — anyone on it can watch on any device.</div>`:'';
   el.innerHTML=`<div class="row" style="gap:6px;flex-wrap:wrap;align-items:center"><span class="grow" style="font-weight:700;${v.how==='guess'?'color:#9a5b00':''}">${how}${parts}</span>
-    ${can('manager')?`<span class="muted">Plays</span>${[-5,-1,1,5].map(n=>`<button class="btn ghost sm" onclick="vNudge(${n})">${n>0?'+':''}${n}s</button>`).join('')}`:''}</div>${picker}
+    ${can('manager')?`<span class="muted">Plays</span>${[-5,-1,1,5].map(n=>`<button class="btn ghost sm" onclick="vNudge(${n})">${n>0?'+':''}${n}s</button>`).join('')}`:''}</div>${picker}${upRow}
     ${can('manager')?`<div class="muted" style="margin-top:4px">To line it up exactly, pause the video on a play you recorded (tip-off works well), then tap 📍 next to that play. If ▶ lands too early, tap +; if too late, tap −.</div>`:''}`;
 }
 function vNow(){
@@ -1963,13 +2000,16 @@ function vJump(t){
   const n=v.parts.length,end=k=>{const d=v.parts[k].dur;return d?partStart(v,k)+d*1000:(k===n-1?Infinity:partStart(v,k));};
   if(t<partStart(v,0)){toast('This play happened before the video starts',true);return vLoadPart(0,0,true);}
   for(let k=0;k<n;k++){const s=partStart(v,k);
-    if(t>=s&&t<=end(k))return vLoadPart(k,Math.max(0,(t-s)/1000-VLEAD),true);}   // the clip that shows this play, a few seconds early
+    if(!v.parts[k].hidden&&t>=s&&t<=end(k))return vLoadPart(k,Math.max(0,(t-s)/1000-VLEAD),true);}   // the clip that shows this play, a few seconds early
   if(t>end(n-1))return toast('This play is after the end of the video',true);
   toast('No clip shows this play — it happened between clips',true);
   const b=$('#vbox');if(b&&b.getBoundingClientRect().top<0)b.scrollIntoView({block:'start'});
 }
+const vNextVisible=(v,i)=>{for(let k=i;k<v.parts.length;k++)if(!v.parts[k].hidden)return k;return -1;};
 async function vLoadPart(i,sec,play){
-  const v=vMeta(sess());const p=v&&v.parts[i];const box=$('#vbox');if(!p||!box)return;
+  const v=vMeta(sess());if(!v)return;
+  if(v.parts[i]&&v.parts[i].hidden){const k=vNextVisible(v,i);if(k<0)return;i=k;sec=0;}   // hidden clips are skipped
+  const p=v.parts[i];const box=$('#vbox');if(!p||!box)return;
   if(VID.cur===i&&(VID.yt||VID.el)){vSeek(sec,play);return;}
   VID.cur=i;VID.yt=null;VID.el=null;setTimeout(vSyncBar,0);       // highlight the clip now playing
   if(p.kind==='yt'){
@@ -1981,14 +2021,82 @@ async function vLoadPart(i,sec,play){
       events:{onReady:()=>{VID.yt=pl;res();},onStateChange:ev=>{if(ev.data===0&&v.parts[i+1])vLoadPart(i+1,0,true);}}});setTimeout(res,10000);});
     if(VID.yt){vSeek(sec,play);}
   }else{
-    const src=p.kind==='file'?VID.local[p.name]:p.src;
+    let src=p.kind==='file'?VID.local[p.name]:p.kind==='cloud'?null:p.src;
+    if(p.kind==='cloud'){
+      box.innerHTML='<div class="vempty"><div>Loading the team video…</div></div>';
+      src=await vCloudUrl(v,p);if(VID.cur!==i)return;
+      if(!src){box.innerHTML=`<div class="vempty"><div>This clip could not be loaded. Check the connection and try again.<br><br><button class="btn sm" onclick="VID.cur=-1;vLoadPart(${i},0,true)">Try again</button></div></div>`;VID.cur=-1;return;}
+    }
     if(!src){box.innerHTML=`<div class="vempty"><div>This video is a file on the device that recorded it (${esc(p.name)}).<br><br>
       <label class="btn sm" style="cursor:pointer">Choose the game files on this device<input type="file" accept="video/*,.mp4,.MP4,.mov" multiple hidden onchange="vRelink(this.files)"></label></div></div>`;VID.cur=-1;return;}
     box.innerHTML='<video controls playsinline preload="metadata"></video>';
     const el=box.firstChild;VID.el=el;el.src=src;
     el.addEventListener('loadedmetadata',()=>{try{el.currentTime=sec;}catch(e){}if(play)el.play().catch(()=>{});},{once:true});
-    el.addEventListener('ended',()=>{if(v.parts[i+1])vLoadPart(i+1,0,true);});
+    el.addEventListener('ended',()=>{const k=vNextVisible(v,i+1);if(k>=0)vLoadPart(k,0,true);});
   }
+}
+/* ---- team video in the cloud (private Supabase bucket "tm-video", via the tm-video edge function) ----
+   The function checks Team Master's own permission (tm_can) and hands out short-lived signed links:
+   upload for managers and up, watch (1 hour) for anyone on the team. Files are never deleted from here. */
+const VFN=SUPA_URL+'/functions/v1/tm-video';
+VID.signed={};VID.files={};
+async function vCall(body){
+  let bearer=SUPA_KEY;try{const {data}=await supa.auth.getSession();if(data&&data.session)bearer=data.session.access_token;}catch(e){}
+  const h={'content-type':'application/json',apikey:SUPA_KEY,authorization:'Bearer '+bearer};if(TOK)h['x-rx-owner']=TOK;
+  const r=await fetch(VFN,{method:'POST',headers:h,body:JSON.stringify(body)});
+  let j={};try{j=await r.json();}catch(e){}
+  if(!r.ok)throw new Error(j.error||('HTTP '+r.status));
+  return j;
+}
+async function vCloudUrl(v,p){
+  const c=VID.signed[p.path];if(c&&c.exp>Date.now()+60000)return c.url;
+  try{
+    const paths=v.parts.filter(x=>x.kind==='cloud').map(x=>x.path);          // sign the whole game at once
+    const j=await vCall({action:'watch',session_id:sess().id,paths});
+    const exp=Date.now()+((j.expires_in||3600)*1000);
+    Object.entries(j.urls||{}).forEach(([k,u])=>VID.signed[k]={url:u,exp});
+  }catch(e){toast('Video: '+e.message,true);}
+  return VID.signed[p.path]?VID.signed[p.path].url:null;
+}
+/* upload one file with progress (a single PUT to the signed URL; a failed clip can simply be retried) */
+function vPut(url,file,onp){
+  return new Promise((res,rej)=>{const x=new XMLHttpRequest();x.open('PUT',url);
+    x.setRequestHeader('content-type',file.type||'video/quicktime');x.setRequestHeader('x-upsert','false');x.setRequestHeader('apikey',SUPA_KEY);
+    x.upload.onprogress=e=>{if(e.lengthComputable)onp(e.loaded/e.total);};
+    x.onload=()=>x.status<300?res():rej(new Error('upload failed ('+x.status+')'));x.onerror=()=>rej(new Error('connection lost'));x.send(file);});
+}
+let VUP=null;                      // {i, n, name, pct, err} while uploading
+async function vUploadToTeam(){
+  if(!can('manager'))return toast('Your role is view-only',true);
+  const s=sess();let v=vMeta(s);if(!v)return;
+  const todo=v.parts.map((p,k)=>({p,k})).filter(x=>x.p.kind==='file'&&!x.p.hidden);
+  const missing=todo.filter(x=>!VID.files[x.p.name]);
+  if(!todo.length)return toast('Every clip is already on the team');
+  if(missing.length)return toast('Choose this game’s files on this device first ('+missing.map(x=>x.p.name).join(', ')+')',true);
+  if(VUP)return;
+  for(let j=0;j<todo.length;j++){
+    const {p,k}=todo[j];const f=VID.files[p.name];
+    VUP={i:j+1,n:todo.length,name:p.name,pct:0};vUpBar();
+    try{
+      const t=await vCall({action:'upload',session_id:s.id,name:f.name,type:f.type||'video/quicktime',size:f.size});
+      await vPut(t.url,f,x=>{VUP.pct=x;vUpBar();});
+      v=vMeta(sess());const parts=v.parts.slice();
+      parts[k]=Object.assign({},parts[k],{kind:'cloud',path:t.path,size:f.size,by:ME?(ME.email||''):'owner',at:new Date().toISOString()});
+      saveVideo(Object.assign({},v,{parts}));
+    }catch(e){VUP.err=e.message;vUpBar();toast('Upload stopped at '+p.name+': '+e.message+' — tap ☁ Upload to team to continue',true);VUP=null;vSyncBar();return;}
+  }
+  VUP=null;toast('All '+todo.length+' clip'+(todo.length===1?'':'s')+' are on the team — anyone on it can watch now');vSyncBar();
+}
+function vUpBar(){const el=$('#vup');if(!el||!VUP)return;
+  el.innerHTML=`<div class="small" style="font-weight:800">☁ Uploading ${VUP.i} of ${VUP.n}: ${esc(VUP.name)} — ${Math.round(VUP.pct*100)}%</div>
+    <div class="attbar sm" style="margin-top:4px;height:8px"><div style="width:${Math.round(VUP.pct*100)}%"></div></div>`;}
+function vHide(k,on){
+  if(!can('coach'))return toast('Only coaches can hide clips',true);
+  const v=vMeta(sess());if(!v||!v.parts[k])return;const parts=v.parts.slice();
+  parts[k]=Object.assign({},parts[k],{hidden:!!on,hidden_at:on?new Date().toISOString():null});
+  if(!parts.some(p=>!p.hidden)&&on&&!confirm('Hide the last clip? The game will show no video until a clip is restored.'))return;
+  saveVideo(Object.assign({},v,{parts}));toast(on?'Clip hidden — restore it in 🎬 Video settings':'Clip restored');
+  if(V.name==='gvideo'){VID.cur=-1;vMount();}else videoSheet();
 }
 function vSeek(sec,play){
   try{
