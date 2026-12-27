@@ -3051,7 +3051,58 @@ async function claimClientPwd(id,name){
   }
   return '';
 }
+/* ---- Signed-out data (auth plan v2, Phase 3) ---------------------------------------------------
+   Once the tables are locked, the public key reads none of them. A visitor who is not signed in
+   gets the public set from ONE database function instead (public-data.sql): coach profiles
+   without contact or pay, events, locations, approved availability, skills, highlights, public
+   settings, and sessions/registrations reduced to date-time-type-status with each player replaced
+   by an anonymous code, so the landing page's counts and "places left" still add up.
+   On with AUTH_STRICT (Phase 3). Before that, localStorage rx_public_test=1 turns it on in one
+   browser for testing. */
+function publicFetchOn(){
+  if(AUTH_STRICT)return true;
+  try{ return localStorage.getItem('rx_public_test')==='1'; }catch(e){ return false; }
+}
+async function hasAuthSession(){
+  try{ const {data}=await supa.auth.getSession(); return !!(data&&data.session); }catch(e){ return false; }
+}
+async function fetchPublic(){
+  const {data,error}=await supa.rpc('rx_public_data');
+  if(error)throw error;
+  const p=data||{};
+  // same assemble() as a signed-in load; everything private is simply empty
+  return assemble(p.settings||null,p.locations||[],[],[],p.sessions||[],[],[],p.availability||[],
+    p.coaches||[],p.events||[],p.event_regs||[],[],[],p.skills||[],[],p.highlights||[],[],[]);
+}
+/* Signed-out WRITES (the public event form, one-tap email answers, self-signup and its status,
+   personal links) go through the rx-public Edge Function, which does the matching over the
+   customer list on the server and answers with masked names only. The owner keeps the in-browser
+   path: they hold the whole list anyway. */
+function rxPublicMode(){ return publicFetchOn()&&AUTH!=='owner'; }
+async function rxPublic(action,body){
+  if(!supa||!SUPA_OK)return {kind:'error'};
+  try{
+    const {data,error}=await supa.functions.invoke('rx-public',{body:Object.assign({action,lang:LANG},body||{})});
+    if(error)throw error;
+    return data||{kind:'error'};
+  }catch(e){ console.warn('rx-public '+action+':',e&&e.message); return {kind:'error'}; }
+}
+/* After a public write, fetch the public set again so "places left" counts the new place. */
+function rxPublicRefresh(){
+  if(AUTH)return;
+  fetchPublic().then(d=>{ DB=d; try{ localStorage.setItem(DB_KEY,cacheJSON(DB)); }catch(e){} },()=>{});
+}
+/* Right after a sign-in: the data on this device is the public set, so load this person's own
+   before anything looks them up. A no-op while the tables are still open. */
+async function reloadAfterSignIn(){
+  if(!publicFetchOn())return;
+  // cache only — save() would also start an owner sync, pointless right after a fresh load
+  try{ const fresh=await fetchCloud(); DB=fresh; try{lastSig=dataSig(fresh);}catch(e){}
+       try{ localStorage.setItem(DB_KEY,cacheJSON(DB)); }catch(e){} }
+  catch(e){ console.warn('reload after sign-in:',e&&e.message); }
+}
 async function fetchCloud(){
+  if(publicFetchOn()&&!(await hasAuthSession()))return fetchPublic();
   const [st,loc,cus,pkg,ses,exp,cash,avail,coa]=await Promise.all([
     supa.from('settings').select('*').eq('id','main').maybeSingle(),
     supa.from('locations').select('*'), supa.from('customers').select('*'),
@@ -4981,6 +5032,37 @@ function answerFromLink(eid,cid,ans){
          <p class="clienttag" style="margin-top:10px">${t('We will tell you about the next one.')}</p>`,
     `${other}<button class="btn ghost" onclick="closePublicReg()">${t('Done')}</button>`);
 }
+/* The same screen, Phase 3 style: the server checks the token and records the answer
+   (rx-public "answer", a port of setEventAnswer + confirmAnswerToClient). */
+async function answerFromLinkPublic(eid,tok,ans){
+  const ev=eventById(eid); if(!ev)return;
+  if(peBusy)return; peBusy=true;
+  let r; try{ r=await rxPublic('answer',{eventId:eid,token:tok,ans}); } finally{ peBusy=false; }
+  try{ if(/[#&]a=/.test(location.hash))
+    history.replaceState(null,'',location.pathname+location.search+location.hash.replace(/[&#]a=[a-z]+/i,'')); }catch(e){}
+  const when=`<p class="clienttag" style="margin-top:8px">📅 ${eventWhen(ev)}${ev.location?' · 📍 '+escapeHtml(ev.location):''}${ev.price?' · '+money(ev.price):''}</p>`;
+  const done=`<button class="btn" onclick="closePublicReg()">${t('Done')}</button>`;
+  if(r.kind==='nomatch'||r.kind==='gone'||r.kind==='invalid'){
+    return openModal(t('Event not found'),
+      `<p>${t('This link is for an event that is no longer listed — it may have finished or been withdrawn.')}</p>`,done);
+  }
+  if(r.kind==='paid')return openModal(mlText(ev.title),`<p>${t('You have already paid for this place — message us and we will sort it out.')}</p>${when}`,done);
+  if(r.kind==='full')return openModal(mlText(ev.title),`<p>${t('Sorry, this event just filled up')}.</p>${when}`,done);
+  if(r.kind==='past')return openModal(mlText(ev.title),`<p>${t('This event has already taken place')}.</p>${when}`,done);
+  if(r.kind!=='ok')return openModal(mlText(ev.title),
+    `<p>${t('Sorry — we could not save your registration. Please send your coach a message.')}</p>${when}`,done);
+  rxPublicRefresh();
+  const other=ans==='in'
+    ? `<button class="btn ghost" onclick="answerFromLinkPublic('${eid}','${attrEsc(tok)}','out')">${t('Actually, not this week')}</button>`
+    : `<button class="btn" onclick="answerFromLinkPublic('${eid}','${attrEsc(tok)}','in')">${t('Actually, count us in')}</button>`;
+  openModal(mlText(ev.title),
+    ans==='in'
+      ? `<p><b>${escapeHtml(r.name||'')}</b> — ${t('you have a place. See you there!')}</p>${when}
+         ${ev.price?`<p class="clienttag" style="margin-top:10px">${money(ev.price)} ${t('due on the day')}.</p>`:''}`
+      : `<p>${t('Thanks for letting us know — we will not chase you about this one.')}</p>${when}
+         <p class="clienttag" style="margin-top:10px">${t('We will tell you about the next one.')}</p>`,
+    `${other}<button class="btn ghost" onclick="closePublicReg()">${t('Done')}</button>`);
+}
 function closePublicReg(){
   closeModal();
   try{ if(/[#&]e=/.test(location.hash))history.replaceState(null,'',location.pathname+location.search); }catch(e){}
@@ -5031,18 +5113,36 @@ function publicRegKnown(eid){
     show(true);
     return;
   }
+  /* Phase 3: the household is looked up on the server, which answers with masked names only. */
+  if(rxPublicMode()){
+    if(key===peKnownKey)return;                     // same lookup already asked (or answered)
+    peKnownKey=key;
+    const seq=++peKnownSeq;
+    rxPublic('household',{eventId:eid,phone,email}).then(r=>{
+      if(seq!==peKnownSeq||!$('#peKnown'))return;   // a newer lookup, or the form has gone
+      const items=r.house||[];
+      if(!items.length){ box.innerHTML=''; show(true); return; }
+      show(false);
+      box.innerHTML=knownFamilyHtml(eid,items);
+    });
+    return;
+  }
   const house=householdBy(phone,email);
   if(key===peKnownKey&&box.innerHTML&&house.length){ show(false); return; }   // same lookup, nothing to redraw
   peKnownKey=key;
   if(!house.length){ box.innerHTML=''; show(true); return; }
   const ev=eventById(eid); if(!ev){ box.innerHTML=''; show(true); return; }
   show(false);
-  const rows=house.map(c=>`<div class="row" style="justify-content:space-between;align-items:center;gap:10px;margin-top:8px">
-      <b>${escapeHtml(maskName(c.name))}</b>
-      ${myEventReg(eid,c.id)?`<span class="pill green">${t('\u2713 Registered')}</span>`
-        :`<button class="btn sm" onclick="publicRegAsKnown('${eid}','${c.id}')">${t('Register')} ${escapeHtml(maskName(c.name))}</button>`}
+  box.innerHTML=knownFamilyHtml(eid,house.map(c=>({id:c.id,masked:maskName(c.name),registered:!!myEventReg(eid,c.id)})));
+}
+let peKnownSeq=0, peBusy=false;
+function knownFamilyHtml(eid,items){
+  const rows=items.map(c=>`<div class="row" style="justify-content:space-between;align-items:center;gap:10px;margin-top:8px">
+      <b>${escapeHtml(c.masked)}</b>
+      ${c.registered?`<span class="pill green">${t('\u2713 Registered')}</span>`
+        :`<button class="btn sm" onclick="publicRegAsKnown('${eid}','${attrEsc(c.id)}')">${t('Register')} ${escapeHtml(c.masked)}</button>`}
     </div>`).join('');
-  box.innerHTML=`<div class="panel" style="border-color:var(--green);background:var(--a1b);margin-bottom:14px;padding:14px">
+  return`<div class="panel" style="border-color:var(--green);background:var(--a1b);margin-bottom:14px;padding:14px">
       <b style="font-size:15px">\u2713 ${t('KNOWN_FAMILY_TITLE')}</b>
       <div class="clienttag" style="margin-top:4px">${t('KNOWN_FAMILY_SUB')}</div>
       ${rows}
@@ -5053,6 +5153,31 @@ function publicRegKnown(eid){
    have asked is already on their record, so the only thing that can still be missing is a waiver
    — for somebody who has never signed one, or whose acceptance predates a rewording. */
 async function publicRegAsKnown(eid,cid){
+  if(rxPublicMode()){
+    const ev=eventById(eid); if(!ev)return;
+    const val=id=>($('#'+id)&&$('#'+id).value)||'';
+    const agreed=!!(($('#peWv')&&$('#peWv').checked)||(peDraft&&peDraft.waiver));
+    const photo =!!(($('#pePhoto')&&$('#pePhoto').checked)||(peDraft&&peDraft.photo));
+    const phone=(peDraft&&peDraft.phone)||val('pePhone'), email=(peDraft&&peDraft.email)||val('peEmail');
+    if(peBusy)return; peBusy=true;
+    let r; try{ r=await rxPublic('register_known',{eventId:eid,customerId:cid,phone,email,
+      draft:Object.assign({},peDraft||{},{waiver:agreed,photo})}); } finally{ peBusy=false; }
+    if(r.kind==='already')return flash(t('You are already registered for this event'));
+    if(r.kind==='suspended')return flash(t('ASK_COACH_TO_REGISTER'),true);
+    if(r.kind==='full')return flash(t('Sorry, this event just filled up'),true);
+    if(r.kind==='need_waiver')return flash(t('Please read and agree to the liability waiver'),true);
+    if(r.kind==='gone')return flash(t('That event is no longer listed'),true);
+    if(r.kind!=='registered')
+      return flash(t('Sorry — we could not save your registration. Please send your coach a message.'),true);
+    peDraft=null;
+    rxPublicRefresh();
+    closeModal();
+    return openModal(t('You are registered'),
+      `<p><b>${escapeHtml(r.name||'')}</b> ${t('has a place at')} <b>${escapeHtml(mlText(ev.title))}</b>.</p>
+       <p class="clienttag" style="margin-top:8px">📅 ${eventWhen(ev)}${ev.location?' · 📍 '+escapeHtml(ev.location):''}${ev.price?' · '+money(ev.price)+' '+t('due on the day'):''}</p>
+       <p class="clienttag" style="margin-top:10px">${t('We recognised you from your mobile number, so this is on your existing account.')}</p>`,
+      `<button class="btn" onclick="closePublicReg()">${t('Done')}</button>`);
+  }
   const ev=eventById(eid), c=custById(cid);
   if(!ev||!c)return;
   if(ev.active===false)return flash(t('That event is no longer listed'),true);
@@ -5143,6 +5268,29 @@ async function submitPublicReg(eid,opts){
   if(!d.waiver)return flash(t('Please read and agree to the liability waiver'),true);
   if(eventSpotsLeft(ev)<=0)return flash(t('Sorry, this event just filled up'),true);
 
+  /* Phase 3: a signed-out visitor cannot see the customer list any more, so the matching, the
+     writes and the emails happen on the server (rx-public), with the same rules as below. */
+  if(rxPublicMode()){
+    if(peBusy)return; peBusy=true;
+    let r; try{ r=await rxPublic('register',{eventId:eid,draft:d,newChild:!!opts.newChild,joinOnly:!!opts.joinOnly}); }
+    finally{ peBusy=false; }
+    if(r.kind==='sibling')return askWhichPlayer(eid,d,(r.house||[]).map(h=>({id:h.id,name:h.masked})));
+    if(r.kind==='known_joined'){
+      closeModal();
+      return openModal(t('We already have you on file'),
+        `<p>${t('KNOWN_ALREADY_JOINED')}</p>${upcomingPublicHtml()}`,
+        `<button class="btn" onclick="closePublicReg()">${t('Done')}</button>`);
+    }
+    if(r.kind==='already'){ closePublicReg(); return flash(t('You are already registered for this event')); }
+    if(r.kind==='suspended'){ closePublicReg(); return flash(t('ASK_COACH_TO_REGISTER'),true); }
+    if(r.kind==='full')return flash(t('Sorry, this event just filled up'),true);
+    if(r.kind==='past')return flash(t('This event has already taken place'),true);
+    if(r.kind!=='registered'&&r.kind!=='account')
+      return flash(t('Sorry — we could not save your registration. Please send your coach a message.'),true);
+    rxPublicRefresh();
+    return publicRegDone(ev,r.name||name,email,phone,{name:r.name||name,pwd:r.pwd||''},!!r.isNew,r.kind==='registered');
+  }
+
   const wv=waiverRecord(parent,'Parent/guardian',d.photo);
   const found=findCustomerBy(phone,email,name);
   /* Do not quietly invent a second record for a household we already hold. */
@@ -5224,6 +5372,11 @@ async function submitPublicReg(eid,opts){
       .then(()=>{},()=>{}); }catch(e){}
   }
   if(reg){ try{ notifyOwnerEventReg(ev,c,'public registration page — filled in the form'); }catch(e){} }
+  publicRegDone(ev,name,email,phone,c,isNew,!!reg);
+}
+/* The screen after a public registration — shared by the in-browser path above and the server
+   path (rx-public), so both say exactly the same thing. */
+function publicRegDone(ev,name,email,phone,c,isNew,reg){
   closeModal();
   if(!reg){
     /* No place was taken — the event is over. What they get is the account, and the next thing
@@ -5290,7 +5443,15 @@ function initAuth(){
   try{
     const am=location.hash.match(/[#&]a=(in|out|maybe)\b/i);
     const km=location.hash.match(/[#&]c=([a-z0-9]+)/i);
-    if(em&&am&&km){
+    if(em&&am&&km&&rxPublicMode()){
+      /* Phase 3: the token is checked on the server, which records the answer. */
+      const evx=eventById(em[1]);
+      if(evx&&evx.active!==false){
+        linkEventId=null; linkAnswered=true;
+        const tok=km[1], ans=am[1].toLowerCase();
+        setTimeout(()=>{ answerFromLinkPublic(evx.id,tok,ans); },350);
+      }
+    }else if(em&&am&&km){
       const who=(DB.customers||[]).find(x=>x.token===km[1]);
       const evx=eventById(em[1]);
       if(who&&evx&&evx.active!==false){
@@ -5315,7 +5476,10 @@ function initAuth(){
     },500);
   }
   const m=location.hash.match(/[#&]c=([a-z0-9]+)/i);
-  if(m){const c=DB.customers.find(x=>x.token===m[1]);if(c)pendingClient=c.id;}
+  if(m&&rxPublicMode()){
+    /* Phase 3: only the name comes back, to fill in the sign-in box. */
+    rxPublic('link_name',{token:m[1]}).then(r=>{ if(r&&r.name){ pendingClientName=r.name; try{ prefillPendingClient(); }catch(e){} } });
+  }else if(m){const c=DB.customers.find(x=>x.token===m[1]);if(c)pendingClient=c.id;}
   /* "&go=money" (from a payment reminder) opens My Payments once the family is signed in */
   const gm=location.hash.match(/[#&]go=(money)\b/i); if(gm)pendingTab=gm[1].toLowerCase();
   const ss=readSess();
@@ -6402,10 +6566,20 @@ function lpBallCycle(){
     setTimeout(()=>{ node.classList.remove('swap'); },430);
   },2200);
 }
+/* A personal link (#c=token) fills in the sign-in name. Before Phase 3 the name comes from the
+   loaded customer list; after it, from rx-public (pendingClientName). */
+let pendingClientName='';
+function prefillPendingClient(){
+  const pc=pendingClient?custById(pendingClient):null;
+  const nm=pc?pc.name:pendingClientName;
+  if(!nm||!$('#loginClient'))return false;
+  $('#loginClient').value=nm;
+  $('#clientHint').textContent=(LANG==='zh'?('欢迎回来，'+firstName(nm)+' — 请输入密码。'):('Welcome back, '+firstName(nm)+' — enter your password.'));
+  return true;
+}
 function showLogin(){
   AUTH=null;renderWhoami();
-  if(pendingClient){const pc=custById(pendingClient);if(pc){$('#loginClient').value=pc.name;$('#clientHint').textContent=(LANG==='zh'?('欢迎回来，'+firstName(pc.name)+' — 请输入密码。'):('Welcome back, '+firstName(pc.name)+' — enter your password.'));}}
-  else{$('#loginClient').value='';$('#clientHint').textContent=t('Players: enter your name and password (or open your personal link).');}
+  if(!prefillPendingClient()){$('#loginClient').value='';$('#clientHint').textContent=t('Players: enter your name and password (or open your personal link).');}
   $('#ownerHint').textContent='Enter your owner password.';
   $('#loginPwd').value='';if($('#loginClientPwd'))$('#loginClientPwd').value='';
   if($('#loginCoach'))$('#loginCoach').value='';if($('#loginCoachPwd'))$('#loginCoachPwd').value='';
@@ -6488,6 +6662,23 @@ async function saveSignupInner(){
   const wvName=($('#suWvName')?$('#suWvName').value:'').trim();
   if(wvName.length<3)return flash(t('Please type the parent or guardian full name'),true);
   const _ph=($('#suPhone').value||'').trim(), _em=($('#suEmail').value||'').trim();
+  /* Phase 3: the duplicate check and the new record happen on the server (rx-public). */
+  if(rxPublicMode()){
+    const force=signupForce; signupForce=false;
+    const r=await rxPublic('signup',{force,draft:{name,phone:_ph,email:_em,
+      town:($('#suTown').value||'').trim(),parent:($('#suParent').value||'').trim(),
+      age:($('#suAge')?$('#suAge').value:'').trim(),waiver:true,wvName,
+      photo:!!($('#suWvPhoto')&&$('#suWvPhoto').checked)}});
+    if(r.kind==='match'){
+      return openModal(t('We may already have you'),
+        signupDuplicateHtml({exact:r.exact,house:(r.house||[]).map(n=>({name:n}))}),
+        `<button class="btn" onclick="closeModal();showLogin()">${t('Sign in')} →</button>
+         <button class="btn ghost" onclick="signupForce=true;closeModal();saveSignup()">${t('This is a different child')}</button>`);
+    }
+    if(r.kind!=='ok')return flash(t('Sorry — we could not save your registration. Please send your coach a message.'),true);
+    try{localStorage.setItem('rx_signup',JSON.stringify({id:r.id,name:r.name,pwd:r.pwd}));}catch(e){}
+    return showSignupStatus();
+  }
   if(!signupForce){
     const m=signupMatch(name,_ph,_em);
     if(m){
@@ -6533,7 +6724,16 @@ function renderSignupStatus(){
 async function signupPoll(){
   let sg;try{sg=JSON.parse(localStorage.getItem('rx_signup'));}catch(e){}
   if(!sg){clearInterval(signupTimer);signupTimer=null;return;}
-  if(supa&&SUPA_OK){try{
+  if(rxPublicMode()){
+    /* Phase 3: the server says only whether the request exists and is approved; the name and the
+       starting password are the ones this device saved when it signed up. */
+    const r=await rxPublic('signup_status',{id:sg.id});
+    if(r&&r.exists){
+      let c=custById(sg.id);
+      if(!c){ c={id:sg.id,name:sg.name,pwd:sg.pwd||'',approved:!!r.approved,packages:[],creditsTotal:{'1on1':0,'group':0}}; DB.customers.push(c); }
+      else{ c.approved=!!r.approved; c.pwd=c.pwd||sg.pwd||''; }
+    }
+  }else if(supa&&SUPA_OK){try{
     const {data}=await supa.from('customers').select('id,name,approved').eq('id',sg.id).maybeSingle();
     let c=custById(sg.id);
     if(data){ if(!c){c={id:data.id,name:data.name,pwd:sg.pwd||'',approved:data.approved!==false,packages:[],creditsTotal:{'1on1':0,'group':0}};DB.customers.push(c);} else {c.approved=data.approved!==false;c.pwd=c.pwd||sg.pwd||'';} }
@@ -6590,6 +6790,8 @@ async function ownerLogin(){
   try{ await fetchOwnerPwds(); applyPwds(DB); }catch(e){ console.warn('owner passwords:',e&&e.message); }
   // the owner's Supabase Auth account too (Phase 2); setRemember above decides where it is kept
   if(!(await authSignIn('owner','main','',v))&&AUTH_STRICT)return;
+  await reloadAfterSignIn();              // Phase 3: everything, now that the owner is signed in
+  if(publicFetchOn())applyPwds(DB);       // the reload replaced DB; put the passwords back on it
   AUTH='owner';ROLE='owner';mgCoach='all';TAB='booking';
   $('#login').classList.remove('show');closeAuth();renderWhoami();switchTab();startPolling();enterApp();
   if(OWNER_DIRTY)setTimeout(reconnect,800);   // changes left on this device from an earlier visit
@@ -6622,9 +6824,10 @@ async function clientLoginPick(){
   if(c.approved===false)return flash(t('Your account is awaiting owner approval.'),true);
   if(c.suspended)return flash(t('Your account is suspended. Please contact your coach.'),true);
   setRemember(!$('#loginRemember')||$('#loginRemember').checked);
-  if(!custById(c.id))return flash('Signed in, but your account has not loaded yet — please refresh and try again.',true);
   // rx_login matched exactly this player: sign in to their Supabase Auth account too (Phase 2)
   if(!(await authSignIn('client',c.id,name,pwd))&&AUTH_STRICT)return;
+  await reloadAfterSignIn();              // Phase 3: this device only held the public set
+  if(!custById(c.id))return flash('Signed in, but your account has not loaded yet — please refresh and try again.',true);
   loginAsClient(c.id);
   if(c.is_default)flash('Tip: set your own password via “Change password”.');
 }
@@ -6638,10 +6841,11 @@ async function coachLoginPick(){
   if(!r.found)return flash('No active coach found with that name',true);
   const m=(r.matches||[])[0];
   if(!m)return flash('Incorrect password',true);
+  setRemember(!$('#loginRememberCoach')||$('#loginRememberCoach').checked);
+  if(!(await authSignIn('coach',m.id,name,pwd))&&AUTH_STRICT)return;
+  await reloadAfterSignIn();              // Phase 3: this device only held the public set
   const co=coachById(m.id);
   if(!co)return flash('Signed in, but your account has not loaded yet — please refresh and try again.',true);
-  setRemember(!$('#loginRememberCoach')||$('#loginRememberCoach').checked);
-  if(!(await authSignIn('coach',co.id,name,pwd))&&AUTH_STRICT)return;
   loginAsCoach(co.id);
 }
 function loginAsClient(id){
@@ -6695,11 +6899,17 @@ function signOut(){
     (DB.customers||[]).forEach(c=>{c.pwd='';}); (DB.coaches||[]).forEach(c=>{c.pwd='';});
     if(DB.settings){DB.settings.ownerPwd='';DB.settings.defaultClientPwd='';}
   }
-  AUTH=null;ROLE='owner';pendingClient=null;coachAs=null;pickCoach=null;stopPolling();
+  AUTH=null;ROLE='owner';pendingClient=null;pendingClientName='';coachAs=null;pickCoach=null;stopPolling();
   try{sessionStorage.removeItem('rx_sess');}catch(e){}
   forgetDevice();                         // signing out is how you un-remember a shared device
   try{ if('clearAppBadge' in navigator)navigator.clearAppBadge(); document.title='RX.TRAINING'; }catch(e){}
   if(location.hash) history.replaceState(null,'',location.pathname+location.search);
+  /* Phase 3: what this device holds is that person's own data (or everyone's, for the owner).
+     Signing out drops it from memory and the local cache, and the public set takes its place. */
+  if(publicFetchOn()){
+    try{ localStorage.removeItem(DB_KEY); }catch(e){}
+    if(supa&&SUPA_OK)fetchPublic().then(d=>{ DB=d; try{renderLanding();}catch(e){} },e=>console.warn('public load:',e&&e.message));
+  }
   showLogin();
 }
 /* The sign-in details, ready to send. A family who registered through a public link is shown their
@@ -7155,8 +7365,13 @@ $('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal();}
    does, and several entries below exist because a bug was found in production. When you ship a
    change, add an entry here rather than relying on memory.
    ============================================================================ */
-const BUILD='2026-12-26 23:30 UTC';
+const BUILD='2026-12-27 04:20 UTC';
 const CHANGELOG=[
+ {v:'6.61', d:'2026-12-26', t:'Security upgrade, step 3 preparation: signed-out visitors through the server', items:[
+   '<b>Preparation only. Nothing changes on the live site yet.</b> Behind the step-3 switch, a signed-out visitor no longer downloads the full database. They get only public information, with player IDs disguised. Registering for an event, answering from an email link and signing up now run on the server, which returns shortened names only (for example “Lucas W.”).',
+   'Signed-in users and the owner use the app exactly as before. A real test family (registration, the “that’s us” panel, email answers and signup) passed end to end, and every test record was removed.',
+   'Fix: a duplicate escaping helper added in 6.59 escaped quote marks less thoroughly than the original. It is removed.'
+ ]},
  {v:'6.60', d:'2026-12-26', t:'Security upgrade, step 2: secure sign-in accounts', items:[
    '<b>Every sign-in now also opens a Supabase Auth account</b> for that person (owner, coach or player). The name and password are the same, and nothing changes on screen. The existing password check still runs first, with all its rules (players with the same name, approval, suspension).',
    '<b>Passwords stay in step.</b> A password the owner sets, or one a player changes, is written to both places. Customers and coaches added later, and approved self sign-ups, get their account automatically from the owner’s device.',
@@ -18224,7 +18439,6 @@ function starsHtml(n,size){
   n=Math.max(0,Math.min(5,Math.round(+n||0)));
   return `<span class="rv-stars" style="${size?'font-size:'+size+'px':''}" aria-label="${n} / 5">${'★'.repeat(n)}<span class="rv-off">${'★'.repeat(5-n)}</span></span>`;
 }
-function attrEsc(s){ return escapeHtml(s).replace(/"/g,'&quot;'); }
 async function rxPublicExtras(){
   if(!supa||!SUPA_OK)return;
   let vid=''; try{ vid=localStorage.getItem('rx_vid')||''; }catch(e){}
