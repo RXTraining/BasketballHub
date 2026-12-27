@@ -81,6 +81,10 @@ label.f{display:block;font-size:13px;font-weight:700;color:var(--muted);margin:1
 .stat{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
 .stat .k{font-size:12px;font-weight:800;color:var(--muted)} .stat .v{font-size:26px;font-weight:900;line-height:1.15}
 .attgrid th{font-size:12px;min-width:38px} .attgrid td{font-weight:900}
+.attstrip{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px}
+.attstrip>div{min-width:40px;padding:4px 2px;border-radius:8px;text-align:center;cursor:pointer;border:1px solid var(--line)}
+.attstrip>div.y{background:#e8f6ee;color:var(--green)} .attstrip>div.n{background:#fdecee;color:var(--red);border-color:#f3c3c9}
+.attstrip .m{font-weight:900;font-size:15px;line-height:1.1} .attstrip .d{font-size:10px;font-weight:700;color:var(--muted)}
 .attgrid td.y{color:var(--green)} .attgrid td.n{color:var(--red);background:#fdecee} .attgrid td.na{color:var(--muted)}
 .chip.sel{outline:3px solid var(--accent2);outline-offset:1px;border-color:var(--accent)}
 /* scoreboard */
@@ -2518,7 +2522,7 @@ function vPlayer(){
   const head=`<div class="small muted"><a href="#" onclick="go('team',{tab:'ratings'});return false">${esc(team().name)} › Ratings</a></div>
     <div class="row"><div style="font-size:40px;font-weight:900;min-width:56px">${esc(p.jersey||'–')}</div>
       <div class="grow"><h1 style="margin:0">${esc(p.name)}</h1><div class="small muted">${esc(p.position||'')}</div></div></div>`;
-  if(wait)return head+wait;
+  if(wait)return head+playerAttendance(p)+wait;     // attendance needs no history, so it shows at once
   const R=computeRatings()[p.id]||{skills:{}};const hist=playerHistory(p.id);
   const skillBars=skillList().map(s=>{const v=R.skills[s.k];
     return `<div style="margin:9px 0"><div class="row small"><b class="grow">${s.l}</b><b>${v==null?'–':v}</b></div>
@@ -2537,6 +2541,7 @@ function vPlayer(){
       <div style="font-size:44px;font-weight:900;color:var(--accent);line-height:1">${R.overall==null?'–':R.overall}</div>
       <div class="small muted">${SP.game?'':(R.runs||0)+' drill runs · '}${R.apps||0} team drills · win rating ${R.elo||1500}${R.low?' · rating still settling':''}</div></div></div>
       ${skillBars}<div class="small muted">The thin line marks the team average (50).</div></div>
+    ${playerAttendance(p)}
     ${personalBests(p.id)}
     ${SP.game?lineChart('pts',SP.pts.word.replace(/^./,c=>c.toUpperCase())+' per practice',CHARTS.pts):''}
     ${lineChart('elo','Win rating after each practice',CHARTS.elo)}
@@ -2819,8 +2824,8 @@ function attendancePanel(s,opts){
     ${!game&&s.status==='open'&&!all.length&&tot&&can('manager')?'<div class="small" style="margin-top:4px;font-weight:800">Nobody is marked present yet — tap <b>✎ Mark attendance</b> and tap each player who is here.</div>':''}</div>`;
 }
 /* Team attendance record. A player counts from the day they were added to the roster. */
-function attendanceData(since,kind){
-  const ros=roster();
+function attendanceData(since,kind,players){
+  const ros=players||roster();
   const ss=S.sessions.filter(s=>s.team_id===V.teamId&&!isDeleted(s)&&(!since||s.date>=since)&&(kind==='all'||(kind==='games'?isGame(s):!isGame(s))))
     .sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:((a.created||'')<(b.created||'')?-1:1));
   const joined=p=>p.created?String(p.created).slice(0,10):'';
@@ -2858,7 +2863,7 @@ function tAttendance(){
     <div class="row small muted" style="margin:10px 0 4px">Sort: ${[['pct','Best'],['low','Most missed'],['jersey','Jersey'],['name','Name']].map(([k,l])=>
       `<a href="#" style="margin-left:8px;${sk===k?'font-weight:900;color:var(--accent)':''}" onclick="V.attSort='${k}';render();return false">${l}</a>`).join('')}</div>
     <div class="panel scroll" style="padding:6px"><table class="box"><tr><th style="text-align:left">Player</th>${showP?'<th>Practices</th>':''}${showG?'<th>Games</th>':''}<th>Attendance</th><th>In a row</th><th>Last missed</th></tr>
-      ${rows.map(r=>`<tr><td style="text-align:left"><b>${esc(pname(r.p))}</b></td>${showP?`<td>${r.prN?r.pr+' / '+r.prN:'–'}</td>`:''}${showG?`<td>${r.gmN?r.gm+' / '+r.gmN:'–'}</td>`:''}
+      ${rows.map(r=>`<tr style="cursor:pointer" onclick="H.key=null;go('player',{playerId:'${r.p.id}'})"><td style="text-align:left"><b>${esc(pname(r.p))}</b></td>${showP?`<td>${r.prN?r.pr+' / '+r.prN:'–'}</td>`:''}${showG?`<td>${r.gmN?r.gm+' / '+r.gmN:'–'}</td>`:''}
         <td style="min-width:110px"><div class="row" style="gap:6px;align-items:center;justify-content:flex-end"><div class="attbar sm grow"><div style="width:${r.pct||0}%;background:${col(r.pct)}"></div></div>
           <b style="color:${col(r.pct)};min-width:40px;text-align:right">${r.pct==null?'–':r.pct+'%'}</b></div></td>
         <td>${r.n?r.streak:'–'}</td><td>${r.lastMiss?fmtDate(r.lastMiss):r.n?'<span class="small muted">never</span>':'–'}</td></tr>`).join('')}</table></div>
@@ -2869,6 +2874,26 @@ function tAttendance(){
     ${ss.length>12?`<button class="btn ghost sm" onclick="V.attAll=!V.attAll;render()">${V.attAll?'Show the last 12':'Show all '+ss.length}</button>`:''}
     <p class="small muted">✓ present · ✗ absent · the number under each date is how many were there. Tap a date to open it. A player only counts from the day they joined the roster.
       ${sport().game?'For games, “present” means dressed.':''}</p>`}`;
+}
+/* Player page: this player's attendance — season and last 30 days, streak, misses, and the recent ✓/✗ strip. */
+function playerAttendance(p){
+  const since30=new Date(Date.now()-30*864e5).toISOString().slice(0,10);
+  const {ss,rows}=attendanceData(null,'all',[p]),r=rows[0],r30=attendanceData(since30,'all',[p]).rows[0];
+  if(!r||!r.n)return `<h2>Attendance</h2><div class="panel small muted">No practices${sport().game?' or games':''} since ${esc(p.name)} joined the roster.</div>`;
+  const col=pct=>pct==null?'':pct>=90?'var(--green)':pct>=75?'var(--yellow)':'var(--red)';
+  const mine=ss.filter(s=>r.cells[s.id]!=null),misses=mine.filter(s=>r.cells[s.id]===false).reverse();
+  const recent=mine.slice().reverse().slice(0,16);
+  return `<h2>Attendance</h2><div class="panel">
+    <div class="statrow" style="margin:0 0 8px">
+      <div class="stat"><div class="k">Season</div><div class="v" style="color:${col(r.pct)}">${r.pct}%</div><div class="small muted">${r.yes} of ${r.n}</div></div>
+      <div class="stat"><div class="k">Last 30 days</div><div class="v" style="color:${col(r30&&r30.pct)}">${r30&&r30.n?r30.pct+'%':'–'}</div><div class="small muted">${r30&&r30.n?r30.yes+' of '+r30.n:'none'}</div></div>
+      <div class="stat"><div class="k">In a row</div><div class="v">${r.streak}</div><div class="small muted">${r.streak===1?'session':'sessions'}</div></div>
+      <div class="stat"><div class="k">Missed</div><div class="v" style="color:${misses.length?'var(--red)':'var(--green)'}">${misses.length}</div><div class="small muted">${misses.length?'last '+esc(shortDate(misses[0].date)):'never'}</div></div></div>
+    <div class="small"><b>Practices</b> ${r.prN?r.pr+' / '+r.prN:'–'}${sport().game?` · <b>Games</b> ${r.gmN?r.gm+' / '+r.gmN:'–'}`:''}</div>
+    <div class="attstrip">${recent.map(s=>{const ok=r.cells[s.id];return `<div class="${ok?'y':'n'}" onclick="openSession('${s.id}')" title="${esc((isGame(s)?'Game':'Practice')+' · '+fmtDate(s.date)+' · '+(ok?(isGame(s)?'dressed':'present'):'absent'))}">
+      <div class="m">${ok?'✓':'✗'}</div><div class="d">${isGame(s)?sport().icon:''}${esc(shortDate(s.date))}</div></div>`;}).join('')}</div>
+    <div class="small muted" style="margin-top:4px">Newest first${mine.length>recent.length?' · last '+recent.length+' of '+mine.length:''}. Tap one to open it.
+      ${misses.length?`Missed: ${misses.slice(0,6).map(s=>esc(shortDate(s.date))+(isGame(s)?' '+sport().icon:'')).join(', ')}${misses.length>6?'…':''}.`:''}</div></div>`;
 }
 const shortDate=d=>{try{return new Date(d+'T12:00:00').toLocaleDateString(undefined,{month:'numeric',day:'numeric'});}catch(e){return d;}};
 function attendanceSheet(){
