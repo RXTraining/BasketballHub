@@ -1752,16 +1752,25 @@ function goproKey(name){
   return null;
 }
 /* Cameras write the start time in the file, but many (GoPro included) write local time labelled as
-   UTC, and some write the END of the recording. Try each reading and keep the one that puts the start
-   just before tip-off; give up (null) if none is within three hours. */
+   UTC, and some write the END of the recording. Try each reading and keep the one that puts the most
+   recorded plays inside the video — so a short phone clip from the middle of a game lands on its own
+   moment, not a minute before tip-off. Ties (e.g. a whole-game recording) go to the reading that starts
+   just before tip-off. Give up (null) if no reading is near the game at all. */
 function pickStart(raw,dur){
   const d=new Date(raw);
   const asLocal=new Date(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate(),d.getUTCHours(),d.getUTCMinutes(),d.getUTCSeconds()).getTime();
-  const anchor=gameAnchor();if(!anchor)return asLocal;
+  const s=sess();const evs=s?liveEv(S.events.filter(e=>e.session_id===s.id)).map(e=>new Date(e.ts).getTime()):[];
+  if(!evs.length)return asLocal;
+  const anchor=Math.min(...evs),last=Math.max(...evs);
   const c=[raw,asLocal];if(dur){c.push(raw-dur*1000,asLocal-dur*1000);}
-  let best=null,bd=Infinity;
-  c.forEach(x=>{const gap=anchor-x;if(gap<-30000||gap>3*3600000)return;const dd=Math.abs(gap-60000);if(dd<bd){bd=dd;best=x;}});
-  return best;
+  let best=null,bc=-1,bd=Infinity;
+  c.forEach(x=>{
+    if(x<anchor-3*3600000||x>last+30*60000)return;                       // not during (or just before) this game
+    const cover=dur?evs.filter(t=>t>=x&&t<=x+dur*1000).length:0;
+    const gap=anchor-x,dd=gap>=-30000&&gap<=3*3600000?Math.abs(gap-60000):1e12;
+    if(cover>bc||(cover===bc&&dd<bd)){bc=cover;bd=dd;best=x;}
+  });
+  return best!=null&&(bc>0||bd<1e12)?best:null;
 }
 
 /* ---- settings sheet (manager): links, or files on this device ---- */
