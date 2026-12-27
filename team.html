@@ -1498,6 +1498,9 @@ function saveNewGame(){
 function vGame(){
   const s=sess();if(!s)return vTeam();
   const st=gameState();
+  // a finished game with no periods recorded (e.g. added afterwards from a schedule) opens its box score —
+  // that is where its video, attendance and details are — not the pre-game setup
+  if(!st.segs.length&&s.status!=='open')return vGameSummary();
   return st.segs.length?gameLive(s,st):gameSetup(s);
 }
 function gameHead(s,live){
@@ -1656,8 +1659,8 @@ function vGameSummary(){
   const lu=Object.entries(st.lineups).filter(([k,L])=>k&&L.ms>=30000).sort((a,b)=>b[1].ms-a[1].ms).slice(0,8);
   const vid=vMeta(s);
   const vidPanel=vid||can('manager')?`<div class="panel row" style="align-items:center"><div style="font-size:22px">🎬</div>
-    <div class="grow"><b>Game video</b><div class="small muted">${vid?'Every play opens at its moment in the video':'Link the game video and every play opens at its moment'}</div></div>
-    <button class="btn sm" onclick="VID.cur=-1;go('gvideo')">${vid?'Watch plays':'Add video'}</button></div>`:'';
+    <div class="grow"><b>Game video</b><div class="small muted">${vid?(st.segs.length?'Every play opens at its moment in the video':`${vid.parts.length} clip${vid.parts.length===1?'':'s'} · no plays recorded for this game`):'Link the game video and every play opens at its moment'}</div></div>
+    <button class="btn sm" onclick="VID.cur=-1;go('gvideo')">${vid?(st.segs.length?'Watch plays':'▶ Watch video'):'Add video'}</button></div>`:'';
   return gameHead(s)+attendancePanel(s)+vidPanel+`
     <div class="panel"><table class="box"><tr><th>Team</th>${st.segs.map(g=>`<th>${esc(g.name)}</th>`).join('')}<th>Final</th></tr>
       <tr><td><b>${esc(team()?team().name:'Us')}</b></td>${st.segs.map(g=>`<td>${(st.byPeriod[g.id]||{}).us||0}</td>`).join('')}<td><b>${st.score.us}</b></td></tr>
