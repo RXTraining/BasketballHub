@@ -1962,17 +1962,197 @@ function playLabel(e){
   if(e.type==='sub_in')return {w:nm+' checks in',c:''};
   if(e.type==='sub_out')return {w:nm+' comes off',c:''};
   const a=actOf(e.type);
-  return {w:(e.source==='camera'?'📷 ':'')+nm+' · '+(a?a.l:e.type),c:a&&a.c==='good'?'good':a&&a.c==='bad'?'bad':''};
+  return {w:(e.source==='camera'?'📷 ':e.source==='video'?'🎥 ':'')+nm+' · '+(a?a.l:e.type),c:a&&a.c==='good'?'good':a&&a.c==='bad'?'bad':''};
 }
 
 /* ---- the video screen ---- */
+/* =============================================================================================
+   FIND SHOTS IN THE VIDEO — the free detector (shot-engine.js) run on an uploaded game clip.
+   1. A manager pauses on a frame where the basket is clear and taps the rim's left and right edges
+      (a clip that shows both ends gets one mark per basket).
+   2. The detector runs here in the browser, at no cost: it follows the rim, watches the ball pass it,
+      and calls each shot make / miss / not sure. The clip is read frame by frame, so it takes a while.
+   3. What it finds is a SUGGESTION, kept in the game's meta (meta.vshots), not a play. Nothing counts
+      until a person picks the shooter and confirms — then it becomes a normal play (source 'video'),
+      which flows into the box score, the ratings and Player Master like any tapped play.
+   A shot that matches a play already tapped at that moment is shown as "already recorded" and not
+   added twice. The judge is swappable: later a paid vision model can also read the shooter's jersey.
+   ============================================================================================= */
+const VS={mark:null,scan:null};
+function vsShots(){const s=sess();return ((s&&s.meta&&s.meta.vshots)||[]);}
+function vsWrite(fn){const s=sess();if(!s)return;const list=JSON.parse(JSON.stringify(vsShots()));const out=fn(list)||list;
+  put('tm_sessions',Object.assign({},s,{meta:Object.assign({},s.meta||{},{vshots:out})}));}
+function vsEngine(){
+  if(window.ShotEngine)return Promise.resolve();
+  return new Promise((ok,bad)=>{const sc=document.createElement('script');sc.src='/shot-engine.js?v=1';sc.onload=ok;sc.onerror=()=>bad(new Error('detector did not load'));document.head.appendChild(sc);});
+}
+const vsFmt=sec=>{sec=Math.max(0,Math.round(sec));return Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0');};
+/* the panel under the video */
+function vsPanel(){
+  const el=$('#vshots');if(!el)return;const v=vMeta(sess());
+  if(VS.mark&&VS.mark.clip!==VID.cur)VS.mark={clip:VID.cur,taps:[],pt:null};
+  if(VS.mark&&VID.el&&!$('#vsov'))setTimeout(vsOverlay,0);
+  if(!v||MODE==='share'||!can('manager')){el.innerHTML='';return;}
+  const p=v.parts[VID.cur],scanOk=p&&p.kind!=='yt';
+  const list=vsShots(),todo=list.filter(x=>x.status==='new'),clipN=VID.cur+1;
+  let body='';
+  if(VS.scan){const sc=VS.scan;
+    body=`<div class="row"><b class="grow">🔍 Finding shots in clip ${sc.clip+1}… ${sc.pct}%</b><button class="btn ghost sm" onclick="VS.scan.stop=true">Stop</button></div>
+      <div class="pmbar" style="height:10px"><div style="width:${sc.pct}%"></div></div>
+      <div class="small muted" style="margin-top:4px">${sc.found} shot${sc.found===1?'':'s'} so far · keep this tab open and in front (it reads the clip frame by frame).</div>`;
+  }else if(VS.mark){
+    const m=VS.mark;
+    body=`<div class="small"><b>Mark the basket.</b> Pause on a frame where the rim is clear, then tap its <b>left edge</b> and then its <b>right edge</b> on the picture.</div>
+      <div class="small muted" style="margin-top:4px">${m.taps.length?m.taps.length+' basket'+(m.taps.length===1?'':'s')+' marked. ':''}${m.pt?'Now tap the right edge.':'Tap the left edge.'}
+      If the clip shows both ends of the court, scrub to the other basket and mark it too.</div>
+      <div class="row" style="margin-top:8px;flex-wrap:wrap;gap:6px"><button class="btn ghost sm" onclick="vsCancel()">Cancel</button>
+        ${m.taps.length?`<button class="btn sm" onclick="vsScan()">🔍 Find shots in clip ${clipN}</button>`:''}</div>`;
+  }else{
+    body=`<div class="row" style="gap:8px;flex-wrap:wrap"><div class="grow small"><b>🔍 Find shots</b> — the free detector reads this clip and suggests each shot, make or miss.
+        You pick the shooter and confirm; only then does it count.</div>
+      ${scanOk?`<button class="btn sm" onclick="vsStartMark()">Find shots in clip ${clipN}</button>`:'<span class="small muted">YouTube clips can’t be read — upload the file to the team instead.</span>'}</div>`;
+  }
+  el.innerHTML=`<div class="panel" style="margin-top:10px">${body}</div>${list.length?vsList(list,todo):''}`;
+}
+function vsMatch(x){        // a play already tapped near this moment (shots only)
+  const re=sport().game.shot;
+  return gamePlays().map(r=>r.e).filter(e=>re.test(e.type)&&e.source!=='video'&&Math.abs(new Date(e.ts).getTime()-x.ts)<6000)
+    .sort((a,b)=>Math.abs(new Date(a.ts).getTime()-x.ts)-Math.abs(new Date(b.ts).getTime()-x.ts))[0]||null;
+}
+function vsList(list,todo){
+  const s=sess(),dressed=(s.attendance||[]).map(player).filter(Boolean).concat(roster().filter(p=>!(s.attendance||[]).includes(p.id)));
+  const lbl={make:'✓ make',miss:'✗ miss',unsure:'? not sure'};
+  const rows=list.slice().sort((a,b)=>a.clip-b.clip||a.at-b.at).map(x=>{
+    const hit=x.status==='new'?vsMatch(x):null;
+    const conf=x.conf!=null?Math.round(x.conf*100)+'%':'';
+    const watch=`<button class="btn sm" onclick="vsWatch('${x.id}')" aria-label="Watch">▶</button>`;
+    const head=`<span class="t">${x.clip+1} · ${vsFmt(x.at)}</span>`;
+    if(x.status==='added'){const e=S.events.find(y=>y.id===x.ev);
+      return `<div class="pl">${head}<span class="w good grow">${e?esc(playLabel(e).w):'Added'}</span>${watch}<button class="btn ghost sm" title="Undo" onclick="vsUndo('${x.id}')">↶</button></div>`;}
+    if(x.status==='skip')return `<div class="pl" style="opacity:.5">${head}<span class="w grow">Not a shot</span>${watch}<button class="btn ghost sm" title="Undo" onclick="vsSet('${x.id}','new')">↶</button></div>`;
+    if(hit)return `<div class="pl">${head}<span class="w grow">Already recorded: ${esc(playLabel(hit).w)} <span class="small muted">(detector: ${lbl[x.result]})</span></span>${watch}
+      <button class="btn ghost sm" onclick="vsSet('${x.id}','skip')">OK</button></div>`;
+    const guess=x.result==='make'?'fg2_make':x.result==='miss'?'fg2_miss':'';
+    return `<div class="pl" style="flex-wrap:wrap"><span class="t">${x.clip+1} · ${vsFmt(x.at)}</span>
+      <span class="w ${x.result==='make'?'good':x.result==='miss'?'bad':''}">${lbl[x.result]||'?'} <span class="small muted">${conf}</span></span>${watch}
+      <div class="row" style="gap:4px;flex-basis:100%;margin-top:4px">
+        <select id="vsP_${x.id}" style="flex:1;min-width:0"><option value="">Who shot?</option>${dressed.map(p=>`<option value="${p.id}" ${x.pid===p.id?'selected':''}>${esc(pname(p))}</option>`).join('')}</select>
+        <select id="vsT_${x.id}" style="width:96px">${guess||x.type?'':'<option value="">✓ or ✗?</option>'}${[['fg2_make','2 ✓'],['fg2_miss','2 ✗'],['fg3_make','3 ✓'],['fg3_miss','3 ✗'],['ft_make','FT ✓'],['ft_miss','FT ✗']]
+          .map(([k,l])=>`<option value="${k}" ${(x.type||guess)===k?'selected':''}>${l}</option>`).join('')}</select>
+        <button class="btn sm" onclick="vsAdd('${x.id}')">Add</button>
+        <button class="btn ghost sm" title="Not a shot" onclick="vsSet('${x.id}','skip')">✕</button></div></div>`;
+  });
+  const added=list.filter(x=>x.status==='added').length;
+  return `<div class="panel" style="padding:6px 10px"><div class="row small" style="padding:4px 0"><b class="grow">Shots found: ${list.length} · ${todo.length} to check · ${added} added</b>
+      <button class="btn ghost sm" onclick="vsClear()">Clear list</button></div>
+    <div class="small muted" style="padding-bottom:4px">▶ plays the shot from 3 seconds before. Pick who shot, fix the call if needed, then Add. ✕ = not a shot.</div>
+    <div class="plays">${rows.join('')}</div></div>`;
+}
+/* step 1: mark the rim on the paused frame */
+function vsStartMark(){
+  if(!VID.el)return toast('Load the clip first (tap its button above the video)',true);
+  VID.el.pause();VS.mark={clip:VID.cur,taps:[],pt:null};vsOverlay();vsPanel();
+  $('#vbox').scrollIntoView({block:'start',behavior:'smooth'});
+}
+function vsCancel(){VS.mark=null;const o=$('#vsov');o&&o.remove();vsPanel();}
+function vsOverlay(){
+  const box=$('#vbox');if(!box)return;let o=$('#vsov');
+  if(!o){o=document.createElement('div');o.id='vsov';box.style.position='relative';
+    o.style.cssText='position:absolute;inset:0 0 44px 0;cursor:crosshair;z-index:5';box.appendChild(o);o.addEventListener('click',vsTap);}
+  const m=VS.mark,el=VID.el;if(!m||!el)return;
+  const f=vsFrame();o.innerHTML=m.taps.filter(t=>Math.abs(t.t-el.currentTime)<0.6).concat(m.pt?[{left:m.pt}]:[]).map(t=>[t.left,t.right].filter(Boolean).map(q=>{
+    const X=f.ox+q.x*f.s,Y=f.oy+q.y*f.s;return `<div style="position:absolute;left:${X-6}px;top:${Y-6}px;width:12px;height:12px;border-radius:50%;border:2px solid #fff;background:#ff6a00;box-shadow:0 0 0 1px #000"></div>`;}).join('')).join('')
+    +`<div style="position:absolute;left:8px;top:8px;background:rgba(0,0,0,.65);color:#fff;font:700 13px system-ui;padding:4px 8px;border-radius:8px">${m.pt?'Tap the rim’s RIGHT edge':'Tap the rim’s LEFT edge'}</div>`;
+}
+function vsFrame(){          // where the picture sits inside the <video> box (letterboxing)
+  const el=VID.el,r=el.getBoundingClientRect(),vw=el.videoWidth||1,vh=el.videoHeight||1,s=Math.min(r.width/vw,r.height/vh);
+  return {r,s,ox:(r.width-vw*s)/2,oy:(r.height-vh*s)/2,vw,vh};
+}
+function vsTap(ev){
+  const m=VS.mark,el=VID.el;if(!m||!el)return;ev.preventDefault();ev.stopPropagation();
+  if(!el.paused)el.pause();
+  const f=vsFrame(),x=(ev.clientX-f.r.left-f.ox)/f.s,y=(ev.clientY-f.r.top-f.oy)/f.s;
+  if(x<0||y<0||x>f.vw||y>f.vh)return;
+  const q={x:Math.round(x),y:Math.round(y)};
+  if(!m.pt){m.pt=q;}
+  else{const L=m.pt.x<q.x?m.pt:q,R=m.pt.x<q.x?q:m.pt;
+    if(R.x-L.x<8){toast('Those two taps are too close — tap the two ends of the rim',true);m.pt=null;}
+    else{m.taps.push({t:+el.currentTime.toFixed(2),left:{x:L.x,y:Math.round((L.y+R.y)/2)},right:{x:R.x,y:Math.round((L.y+R.y)/2)},rim:m.taps.length});m.pt=null;toast('Basket marked');}}
+  vsOverlay();vsPanel();
+}
+/* step 2: run the detector on its own copy of the clip */
+async function vsScan(){
+  const m=VS.mark,v=vMeta(sess());if(!m||!m.taps.length||!v)return;
+  const k=m.clip,p=v.parts[k];
+  const o=$('#vsov');o&&o.remove();VS.mark=null;
+  VS.scan={clip:k,pct:0,found:0,stop:false};vsPanel();
+  try{
+    await vsEngine();
+    const src=p.kind==='cloud'?await vCloudUrl(v,p):p.kind==='file'?VID.local[p.name]:p.src;
+    if(!src)throw new Error('the clip could not be opened');
+    const vid=document.createElement('video');vid.crossOrigin='anonymous';vid.muted=true;vid.playsInline=true;vid.preload='auto';
+    vid.style.cssText='position:fixed;left:-9999px;top:0;width:320px;height:180px';document.body.appendChild(vid);
+    await new Promise((ok,bad)=>{vid.addEventListener('loadeddata',ok,{once:true});vid.addEventListener('error',()=>bad(new Error('the clip could not be read (video error)')),{once:true});vid.src=src;});
+    const dur=vid.duration||1;let lastPaint=0;
+    const res=await ShotEngine.scanClip(vid,m.taps,{mode:'seek',fps:15,stop:()=>VS.scan&&VS.scan.stop,
+      onFrame:f=>{const now=Date.now();if(now-lastPaint<400)return;lastPaint=now;
+        const rims=new Set(m.taps.map(t=>t.rim)).size,pass=VS.scan.pass||0;
+        if(f.t<VS.scan.lastT)VS.scan.pass=pass+1;VS.scan.lastT=f.t;
+        VS.scan.pct=Math.min(99,Math.round(100*((VS.scan.pass||0)+f.t/dur)/rims));vsPanel();}});
+    vid.remove();
+    const stopped=VS.scan.stop,base=partStart(v,k);
+    vsWrite(list=>{
+      const keep=list.filter(x=>x.clip!==k||x.status!=='new');      // a re-scan replaces unchecked suggestions for this clip
+      res.events.forEach(e=>{if(keep.some(x=>x.clip===k&&Math.abs(x.at-e.t)<1))return;
+        keep.push({id:uid(),clip:k,at:e.t,ts:Math.round(base+e.t*1000),result:e.result,conf:e.confidence,status:'new'});});
+      return keep;});
+    vsWriteScanInfo(k,m.taps,res,stopped);
+    VS.scan=null;vsPanel();vList();
+    toast(`${res.events.length} shot${res.events.length===1?'':'s'} found${stopped?' (stopped early)':''} — check them below`);
+  }catch(e){VS.scan=null;vsPanel();toast('Find shots: '+e.message,true);}
+}
+function vsWriteScanInfo(k,taps,res,stopped){
+  const s=sess(),info=Object.assign({},(s.meta||{}).vscan||{});
+  info[k]={taps,at:new Date().toISOString(),found:res.events.length,frames:res.frames,lost:res.lostFrames,judge:res.judge,stopped:!!stopped};
+  put('tm_sessions',Object.assign({},sess(),{meta:Object.assign({},sess().meta||{},{vscan:info})}));
+}
+/* step 3: review */
+function vsWatch(id){
+  const x=vsShots().find(y=>y.id===id);if(!x)return;
+  vLoadPart(x.clip,Math.max(0,x.at-3),true);const b=$('#vbox');b&&b.getBoundingClientRect().top<0&&b.scrollIntoView({block:'start'});
+}
+function vsSet(id,status){vsWrite(list=>{const x=list.find(y=>y.id===id);if(x)x.status=status;});vsPanel();}
+function vsAdd(id){
+  const x=vsShots().find(y=>y.id===id);if(!x)return;
+  const pid=$('#vsP_'+id).value,type=$('#vsT_'+id).value;if(!pid)return toast('Pick who shot',true);if(!type)return toast('Make or miss?',true);
+  const s=sess(),segs=S.segments.filter(g=>g.session_id===s.id).sort((a,b)=>(a.ord||0)-(b.ord||0));
+  // the period this moment falls in (the last one that had started); a video-only game gets one "Video" period
+  let g=segs.filter(q=>q.started&&new Date(q.started).getTime()<=x.ts).pop()||segs[0];
+  if(!g)g=put('tm_segments',{id:uid(),session_id:s.id,drill_id:null,name:'Video',kind:'game',
+    squads:[{id:'us',name:team()?team().name:'Us',color:'#4d8000',players:s.attendance||[]},{id:'opp',name:s.opponent||'Opponent',color:'#6b7a63',players:[]}],
+    started:new Date(x.ts).toISOString(),ended:new Date(x.ts).toISOString(),ord:0});
+  const e=put('tm_events',{id:uid(),session_id:s.id,segment_id:g.id,team_id:V.teamId,ts:new Date(x.ts).toISOString(),type,player_id:pid,squad:'us',value:1,
+    meta:{detector:{result:x.result,conf:x.conf,clip:x.clip,at:x.at}},source:'video',recorded_by:MODE==='member'&&ME?ME.email:'owner',void:false});
+  vsWrite(list=>{const y=list.find(z=>z.id===id);if(y){y.status='added';y.ev=e.id;y.pid=pid;y.type=type;}});
+  const a=actOf(type);toast(pname(player(pid))+' · '+(a?a.l:type));vsPanel();vList();
+}
+function vsUndo(id){
+  const x=vsShots().find(y=>y.id===id);if(!x)return;
+  const e=x.ev&&S.events.find(y=>y.id===x.ev);if(e)put('tm_events',Object.assign({},e,{void:true}));
+  vsWrite(list=>{const y=list.find(z=>z.id===id);if(y){y.status='new';delete y.ev;}});vsPanel();vList();
+}
+function vsClear(){
+  if(!confirm('Clear the list of shots found? Shots already added stay in the plays.'))return;
+  vsWrite(()=>[]);vsPanel();
+}
+
 function openGameVideo(sid,pid){openSession(sid,true).then(()=>{VID.filter='all';VID.pid=pid||'';VID.cur=-1;go('gvideo');});}
 function vGameVideo(){
   const s=sess();if(!s)return vTeam();
   const dressed=(s.attendance||[]).map(player).filter(Boolean);
   setTimeout(vMount,0);
   return gameHead(s)+`<div class="vgrid"><div><div class="vwrap"><div class="vbox" id="vbox"></div></div>
-      <div class="small" id="vsync" style="margin-top:2px"></div></div>
+      <div class="small" id="vsync" style="margin-top:2px"></div><div id="vshots"></div></div>
     <div><div class="vfil" id="vfil">${PLAY_FILTERS.map(([k,l])=>`<button data-f="${k}" class="${VID.filter===k?'on':''}" onclick="vFilter('${k}')">${l}</button>`).join('')}</div>
       <select onchange="VID.pid=this.value;vList()"><option value="">Everyone</option>${dressed.map(p=>`<option value="${p.id}" ${VID.pid===p.id?'selected':''}>${esc(pname(p))}</option>`).join('')}</select>
       <div class="plays panel" id="vplays" style="padding:4px 10px"></div></div></div>
@@ -1985,7 +2165,7 @@ function vMount(){
   if(!v)box.innerHTML=`<div class="vempty"><div>No video linked to this game yet.${can('manager')?'<br><br><button class="btn sm" onclick="videoSheet()">🎬 Add the game video</button>':''}</div></div>`;
   else if(vNextVisible(v,0)<0)box.innerHTML=`<div class="vempty"><div>Every clip of this game is hidden.${can('coach')?'<br><br><button class="btn sm" onclick="videoSheet()">🎬 Restore a clip</button>':''}</div></div>`;
   else vLoadPart(vNextVisible(v,0),0,false);
-  vSyncBar();vList();
+  vSyncBar();vList();vsPanel();
   if(v&&v.parts.some(p=>!p.dur))vProbe();
 }
 function vFilter(k){VID.filter=k;document.querySelectorAll('#vfil button').forEach(b=>b.classList.toggle('on',b.dataset.f===k));vList();}
@@ -2046,7 +2226,7 @@ async function vLoadPart(i,sec,play){
   if(v.parts[i]&&v.parts[i].hidden){const k=vNextVisible(v,i);if(k<0)return;i=k;sec=0;}   // hidden clips are skipped
   const p=v.parts[i];const box=$('#vbox');if(!p||!box)return;
   if(VID.cur===i&&(VID.yt||VID.el)){vSeek(sec,play);return;}
-  VID.cur=i;VID.yt=null;VID.el=null;setTimeout(vSyncBar,0);       // highlight the clip now playing
+  VID.cur=i;VID.yt=null;VID.el=null;setTimeout(()=>{vSyncBar();vsPanel();},0);       // highlight the clip now playing
   if(p.kind==='yt'){
     box.innerHTML='<div id="vyt"></div>';
     await ytApi();
@@ -4440,7 +4620,7 @@ function evLabel(e){
   const p=player(e.player_id);const a=actOf(e.type);
   const what=a?a.l:e.type==='rating'?('rated '+e.value):e.type==='drill_result'?fmtMeasure(e.value,((drill((seg(e.segment_id)||{}).drill_id))||{}).scoring)
     :(IND_TYPES[e.type]||e.type);
-  return (e.source==='camera'?'📷 ':'')+pname(p)+' · '+what;
+  return (e.source==='camera'?'📷 ':e.source==='video'?'🎥 ':'')+pname(p)+' · '+what;
 }
 function vDrill(){
   const g=seg(V.segmentId);if(!g)return vSession();

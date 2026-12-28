@@ -7377,8 +7377,13 @@ $('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal();}
    does, and several entries below exist because a bug was found in production. When you ship a
    change, add an entry here rather than relying on memory.
    ============================================================================ */
-const BUILD='2026-12-28 01:32 UTC';
+const BUILD='2026-12-28 01:48 UTC';
 const CHANGELOG=[
+ {v:'6.64', d:'2026-12-27', t:'Team Master: Find shots in the game video (free detector)', items:[
+   'On a game\'s video screen, a manager can tap <b>Find shots</b>, mark the rim with two taps (and the other basket too if the clip shows both ends), and a free detector reads the clip in the browser. No AI service and no cost.',
+   'Each shot it finds is a suggestion with its time and a make / miss / not sure call. Watch it, pick who shot and the kind of shot, then Add, or mark it as not a shot. Nothing counts until a person confirms it. Added shots become normal plays (🎥) and flow into the box score, ratings and Player Master. A shot already tapped live at that moment is shown as already recorded, so it is never counted twice.',
+   'Known limits: it cannot tell who shot, it makes false alarms (most from the far basket), it is slow (roughly twice the clip length per basket, with the tab kept open), and YouTube clips cannot be read. A paid AI judge can replace the free one later without changing the screen.'
+ ]},
  {v:'6.63', d:'2026-12-27', t:'Team Master: Player Master, one goal at a time for each player', items:[
    'A new <b>⭐ Player Master</b> tab in Team Master. Each player works on one thing at a time in a Plan, Do, Check, Act loop, built only from the stats Team Master already records. No AI and no cost.',
    '<b>Plan:</b> the player\'s lowest-rated skills suggest a goal (one stat, a target and a date), with matching team drills and a link to book an RX session. <b>Do:</b> practices and games since the goal was set, plus a log of RX sessions, home work and coach notes. <b>Check:</b> the stat session by session against the start and the target, with a chart. <b>Act:</b> reached means set the next goal; otherwise keep going, change it or drop it. Old goals stay in a goal history.',
