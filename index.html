@@ -635,6 +635,13 @@
   .hidden{display:none!important}
   .credit{display:inline-block;font-size:11px;font-weight:800;color:#24310a;background:var(--accent2);
     padding:3px 9px;border-radius:999px}
+  .pm2steps{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:12px}
+  .pm2steps>div{border:1px solid var(--line);border-radius:10px;padding:8px;background:var(--panel2);opacity:.55}
+  .pm2steps>div.on{opacity:1;border-color:var(--blue);box-shadow:0 0 0 2px rgba(18,91,176,.15)}
+  .pm2steps b{font-size:18px;margin-right:6px}.pm2steps span{font-weight:700}.pm2steps small{display:block;color:var(--muted);font-size:11px;margin-top:2px}
+  @media(max-width:560px){.pm2steps{grid-template-columns:repeat(2,1fr)}}
+  .pm2do{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-top:1px solid var(--line)}.pm2do>span:first-child{font-size:18px;min-width:24px}.pm2do .grow{flex:1;min-width:0}
+  .pm2act{margin-top:10px;padding:10px 12px;border-radius:10px;background:#fdf4e3;border:1px solid rgba(138,86,0,.3)}.pm2act.ok{background:#e8f6ee;border-color:rgba(11,122,66,.3)}
   .creditbar{height:8px;background:var(--panel2);border-radius:5px;overflow:hidden;margin-top:6px}
   .creditbar > i{display:block;height:100%;background:linear-gradient(90deg,var(--accent),var(--accent2))}
 
@@ -1271,6 +1278,7 @@
   <section class="view" id="view-past"></section>
   <section class="view" id="view-journey"></section>
   <section class="view" id="view-skills"></section>
+  <section class="view" id="view-pmaster"></section>
   <section class="view" id="view-money"></section>
   <section class="view" id="view-events"></section>
   <section class="view" id="view-customers"></section>
@@ -4533,6 +4541,7 @@ const TABS=[
   {id:'past',label:'Past Sessions'},
   {id:'journey',label:'My Journey'},
   {id:'skills',label:'My Skills'},
+  {id:'pmaster',label:'⭐ Player Master'},
   {id:'money',label:'Payments'},
   {id:'events',label:'Events'},
   {id:'messages',label:'Messages'},
@@ -4550,8 +4559,8 @@ function renderTabs(){
   let allowed;
   // 'past' is intentionally absent: My Journey presents the same completed sessions as a
   // timeline, so a separate Past Sessions list is redundant for clients.
-  if(AUTH==='client') allowed=['booking','journey','skills','money','events','messages'];
-  else if(AUTH==='coach') allowed=['about','booking','availability','money','messages'];   // coach chats with owner only
+  if(AUTH==='client') allowed=['booking','journey','skills','pmaster','money','events','messages'];
+  else if(AUTH==='coach') allowed=['about','booking','pmaster','availability','money','messages'];   // coach chats with owner only
   // client-only views ('past','money','journey','skills') read clientAs, which the owner
   // doesn't have — leaving them in the owner's tab bar produced a bogus "sign in again".
   // The owner reaches a client's journey/skills from their profile instead.
@@ -4680,7 +4689,7 @@ function refreshOwner(){
      then silently drops the selection. Nothing on screen is worth that. */
   if(typeof pickerBusy==='function'&&pickerBusy())return;
   if(AUTH==='owner')try{alertUnfilledGroups();}catch(e){}
-  const f={about:renderAbout,booking:renderBooking,past:renderPast,journey:renderJourney,skills:renderSkills,money:renderMoney,events:renderEvents,messages:renderMessages,customers:renderCustomers,coaches:renderCoaches,locations:renderLocations,availability:renderAvailability,finance:renderFinance,pl:renderPL,activity:renderActivity,admin:renderAdmin}[TAB];if(f)f();if(TAB!=='messages'&&(AUTH==='owner'||AUTH==='client'))renderTabs();if(AUTH==='owner')renderWhoami();}
+  const f={about:renderAbout,booking:renderBooking,past:renderPast,journey:renderJourney,skills:renderSkills,pmaster:renderPM,money:renderMoney,events:renderEvents,messages:renderMessages,customers:renderCustomers,coaches:renderCoaches,locations:renderLocations,availability:renderAvailability,finance:renderFinance,pl:renderPL,activity:renderActivity,admin:renderAdmin}[TAB];if(f)f();if(TAB!=='messages'&&(AUTH==='owner'||AUTH==='client'))renderTabs();if(AUTH==='owner')renderWhoami();}
 
 /* ---------- Auth ---------- */
 function ensureTokens(){let ch=false;DB.customers.forEach(c=>{if(!c.token){c.token=uid()+uid();ch=true;}});if(ch)save();}
@@ -4705,8 +4714,8 @@ function approvalsCount(){
 }
 function renderWhoami(){
   if(AUTH==='owner'){const n=approvalsCount();const appr=n?`<button class="btn sm" style="background:var(--yellow);color:#fff;font-weight:800;border:0" onclick="openApprovals()">⏳ ${n} to approve</button>`:'';
-    $('#whoami').innerHTML=liveHtml()+appr+coachPicker()+'<button class="btn ghost sm" onclick="exportExcel()">⬇ Export</button><a class="btn ghost sm" href="/team#as=owner" title="Record practices: drills, squad scores and player stats">🏀 Team Master</a><a class="btn ghost sm" href="/team#as=owner&pm" title="Player Master: each player\'s goal and improvement plan (Plan, Do, Check, Act)">⭐ Player Master</a><a class="btn ghost sm" href="/game" title="Game Master">🏆 Game Master</a><span class="pill orange">Owner</span><button class="btn ghost sm" onclick="signOut()">Sign out</button>';}
-  else if(AUTH==='coach'){const co=coachById(coachAs);$('#whoami').innerHTML=liveHtml()+'<a class="btn ghost sm" href="/team#as=member" title="Team Master: your school or club team">🏀 Team Master</a><a class="btn ghost sm" href="/team#as=member&pm" title="Player Master: each player\'s goal and improvement plan">⭐ Player Master</a><a class="btn ghost sm" href="/game" title="Game Master">🏆 Game Master</a><span class="pill green" title="RX Training coach (runs RX sessions). School and club team coaches sign in to Team Master instead.">'+coachIcon(co)+' RX coach '+(co?firstName(co.name):'')+'</span><button class="btn ghost sm" onclick="signOut()">Sign out</button>';}
+    $('#whoami').innerHTML=liveHtml()+appr+coachPicker()+'<button class="btn ghost sm" onclick="exportExcel()">⬇ Export</button><a class="btn ghost sm" href="/team#as=owner" title="Record practices: drills, squad scores and player stats">🏀 Team Master</a><a class="btn ghost sm" href="/game" title="Game Master">🏆 Game Master</a><span class="pill orange">Owner</span><button class="btn ghost sm" onclick="signOut()">Sign out</button>';}
+  else if(AUTH==='coach'){const co=coachById(coachAs);$('#whoami').innerHTML=liveHtml()+'<a class="btn ghost sm" href="/team#as=member" title="Team Master: your school or club team">🏀 Team Master</a><a class="btn ghost sm" href="/game" title="Game Master">🏆 Game Master</a><span class="pill green" title="RX Training coach (runs RX sessions). School and club team coaches sign in to Team Master instead.">'+coachIcon(co)+' RX coach '+(co?firstName(co.name):'')+'</span><button class="btn ghost sm" onclick="signOut()">Sign out</button>';}
   else if(AUTH==='client'){const c=custById(clientAs);$('#whoami').innerHTML=liveHtml()+langToggleHtml()+'<span class="pill blue">'+(c?c.name:'Client')+'</span><button class="btn ghost sm" onclick="openChangePwd()">'+t('🔑 Change password')+'</button><button class="btn ghost sm" onclick="signOut()">'+t('Sign out')+'</button>';}
   else $('#whoami').innerHTML='';
 }
@@ -5493,7 +5502,7 @@ function initAuth(){
     rxPublic('link_name',{token:m[1]}).then(r=>{ if(r&&r.name){ pendingClientName=r.name; try{ prefillPendingClient(); }catch(e){} } });
   }else if(m){const c=DB.customers.find(x=>x.token===m[1]);if(c)pendingClient=c.id;}
   /* "&go=money" (from a payment reminder) opens My Payments once the family is signed in */
-  const gm=location.hash.match(/[#&]go=(money)\b/i); if(gm)pendingTab=gm[1].toLowerCase();
+  const gm=location.hash.match(/[#&]go=(money|pmaster)\b/i); if(gm)pendingTab=gm[1].toLowerCase();
   const ss=readSess();
   if(ss&&ss.auth==='owner'&&!OWNER_TOK){ forgetDevice(); try{sessionStorage.removeItem('rx_sess');}catch(e){} showLogin(); toggleOwnerLogin(true); return; }
   if(ss&&ss.auth==='owner'){AUTH='owner';ROLE='owner';mgCoach=ss.mgCoach||'all';TAB=ss.tab||'booking';$('#login').classList.remove('show');closeAuth();renderWhoami();switchTab();startPolling();enterApp();ownerResume();setTimeout(offerLocRateUpdate,2500);return;}
@@ -6375,7 +6384,7 @@ function renderLanding(){
       <a href="#" onclick="lpGo('lpSports');return false">${t('Sports')}</a>
       <a href="#" onclick="lpGo('lpBook');return false">${t('Book')}</a>
       <a href="/team" title="Team Master — for school and club teams: coaches, team managers and players">🏀 Team Master</a>
-      <a href="/team#pm" title="Player Master — each player's goal and improvement plan: Plan, Do, Check, Act">⭐ Player Master</a>
+      <a href="#" onclick="pmOpen();return false" title="Player Master — each player's own improvement plan across all their teams: Plan, Do, Check, Act">⭐ Player Master</a>
       <a href="/game" title="Game Master">🏆 Game Master</a>
     </span>
     <span class="lp-auth">
@@ -6396,7 +6405,7 @@ function renderLanding(){
     ${(RX_PUB&&RX_PUB.reviews||[]).length?`<button onclick="lpGo('lpReviews')">${t('Reviews')}</button>`:''}
     <button onclick="lpGo('lpSports')">${t('Sports')}</button>
     <button onclick="location.href='/team'">🏀 Team Master</button>
-    <button onclick="location.href='/team#pm'">⭐ Player Master</button>
+    <button onclick="pmOpen()">⭐ Player Master</button>
     <button onclick="location.href='/game'">🏆 Game Master</button>
     <button onclick="lpGo('lpBook')">${t('Book')}</button>
   </div>
@@ -7379,8 +7388,14 @@ $('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal();}
    does, and several entries below exist because a bug was found in production. When you ship a
    change, add an entry here rather than relying on memory.
    ============================================================================ */
-const BUILD='2026-12-28 02:07 UTC';
+const BUILD='2026-12-28 04:28 UTC';
 const CHANGELOG=[
+ {v:'6.67', d:'2026-12-27', t:'⭐ Player Master on the main site: the player\'s own plan, across every team', items:[
+   '<b>⭐ Player Master</b> is now a page in the app, for the player, not for a team. A family opens their own child, an RX coach the players they have coached in RX sessions, and the owner everyone. It works the same with no team at all.',
+   '<b>Plan:</b> where the player stands on each number (field goal %, 3-point %, free throws, shooting drills, points, rebounds, assists, steals, turnovers), then one goal: a target and a date, with why and how. A goal can also be your own measure, such as left-hand layups in a row. <b>Do:</b> RX sessions with the coach\'s feedback, every practice and game from linked teams, and home work you log. <b>Check:</b> a chart of the number against the start and the target. <b>Act:</b> reached, two more weeks, change or drop. Old goals stay in the goal history.',
+   '<b>Every team counts.</b> Stats come from each school or club roster linked to the player (Team Master → player → 🔗 Link to RX player), whatever the team, league or season. <b>Log work</b> records home work, RX and team practice with a measured result (for example 34 of 50 free throws), which goes on the Check chart.',
+   'Private by design: goals and logs are in new tables that only the family, the player\'s RX coaches and the owner can read, after the secure sign-in. Team coaches cannot see this page; sharing with a team coach is the next step. A remembered device without the secure sign-in is asked to sign in once.'
+ ]},
  {v:'6.66', d:'2026-12-27', t:'Players first: RX coach and team coach told apart, rosters link to the RX player', items:[
    'Team Master roles now say what they are: <b>Team coach</b>, <b>Team manager</b>, <b>Team viewer</b> (staff of one school or club team for one season) and <b>RX owner</b>. On the main site an RX Training coach shows as <b>RX coach</b>. They are different jobs, and the same person can hold both.',
    'The RX owner can <b>🔗 Link to RX player</b> from a roster player (player page or Edit player): it connects that roster spot to the child\'s own RX Training account. Link the same child on every team they play for, in any league or season. Suggestions come by first name, with search by player, parent or town.',
@@ -9551,6 +9566,375 @@ function renderJourney(){
     </div>
     <div class="jline">${body}</div>`;
 }
+/* ============================================================================
+   PLAYER MASTER — the player's own improvement loop: Plan · Do · Check · Act.
+   Player-first: it belongs to the RX client account, not to a team, so it follows the player
+   across every school or club team, league and season, plus RX sessions and home work.
+   Data (Supabase; the SQL lives outside this public repo, in player-master.sql):
+   • pm_goals, pm_log — one goal at a time and the work done for it. Locked by pm_can(): the
+     owner, the family, and RX coaches who have coached the player. Team coaches only ever read,
+     and only after the family shares (next step).
+   • pm_player(cid) — the player's own numbers from every Team Master roster linked to them
+     (Team Master → player → 🔗 Link to RX player). Families are not team members, so this one
+     function hands back only that player's rows.
+   • RX sessions and coach feedback come from the app's own data.
+   It needs the secure sign-in (or the owner token): a remembered device without one is asked to
+   sign in again, instead of showing an empty page.
+   ============================================================================ */
+const PM2_METRICS=[
+  {k:'fg',l:'Field goal %',pct:true,mk:['fg2_make','fg3_make'],ms:['fg2_miss','fg3_miss'],step:10,unit:'shots'},
+  {k:'tp',l:'3-point %',pct:true,mk:['fg3_make'],ms:['fg3_miss'],step:10,unit:'3-pointers'},
+  {k:'ft',l:'Free throw %',pct:true,mk:['ft_make'],ms:['ft_miss'],step:10,unit:'free throws'},
+  {k:'drill',l:'Shooting drill %',pct:true,mk:['drill_make'],ms:['drill_miss'],step:10,unit:'drill shots'},
+  {k:'pts',l:'Points per session',pts:true,step:2},
+  {k:'reb',l:'Rebounds per session',sum:['oreb','dreb'],step:2},
+  {k:'ast',l:'Assists per session',sum:['ast'],step:1},
+  {k:'stl',l:'Steals per session',sum:['stl'],step:1},
+  {k:'tov',l:'Turnovers per session',sum:['tov'],low:true,step:1},
+  {k:'custom',l:'Own measure',custom:true,step:1}
+];
+const pm2Metric=k=>PM2_METRICS.find(m=>m.k===k);
+const PM2_KINDS={rx:'🏀 RX session',home:'🏠 Home work',team:'👥 Team practice',note:'📝 Note',video:'🎥 Video'};
+const PM2_STEPS=[['P','Plan','Pick one thing and a target'],['D','Do','Train it: RX sessions, team, home'],
+  ['C','Check','Is the number moving?'],['A','Act','Reached: next goal. Not yet: adjust']];
+let PM2={cid:null,data:null,loading:false,err:'',pick:''};
+
+/* who this person can open: a family their own child, an RX coach the players they have coached,
+   the owner everyone (the same rule the database applies) */
+function pm2Players(){
+  const ok=c=>c&&c.approved!==false&&!c.suspended,byName=(a,b)=>(a.name||'').localeCompare(b.name||'');
+  if(AUTH==='client'){const c=custById(clientAs);return c?[c]:[];}
+  if(AUTH==='coach'){const ids=new Set();(DB.sessions||[]).forEach(s=>{if(s.coachId===coachAs)(s.customerIds||[]).forEach(i=>ids.add(i));});
+    return DB.customers.filter(c=>ids.has(c.id)&&ok(c)).sort(byName);}
+  if(AUTH==='owner')return DB.customers.filter(ok).sort(byName);
+  return [];
+}
+function pm2By(){
+  if(AUTH==='client'){const c=custById(clientAs);return {by_role:'family',by_id:clientAs,by_name:c?firstName(c.name):''};}
+  if(AUTH==='coach'){const c=coachById(coachAs);return {by_role:'rx_coach',by_id:coachAs,by_name:c?c.name:''};}
+  return {by_role:'owner',by_id:'owner',by_name:'RX owner'};
+}
+function pm2ByLabel(r){
+  if(!r||!r.by_role)return '';
+  return r.by_role==='family'?'Family':r.by_role==='rx_coach'?'RX coach '+(r.by_name||''):r.by_role==='owner'?'RX owner':r.by_name||'';
+}
+function pmOpen(){
+  if(!AUTH){pendingTab='pmaster';openAuth('client');return;}
+  try{closeHome();}catch(e){}
+  TAB='pmaster';switchTab();
+}
+/* An owner device without a secure sign-in proves itself with the owner token, as Team Master does */
+const pm2H=q=>(AUTH==='owner'&&typeof OWNER_TOK!=='undefined'&&OWNER_TOK&&q.setHeader)?q.setHeader('x-rx-owner',OWNER_TOK):q;
+function pm2Pick(id){PM2.pick=id||'';renderPM();}
+
+async function pm2Load(cid,force){
+  if(!cid)return;
+  if(!force&&PM2.cid===cid&&(PM2.data||PM2.loading||PM2.err))return;
+  PM2.cid=cid;PM2.loading=true;PM2.err='';if(!force)PM2.data=null;
+  if(TAB==='pmaster')renderPM();
+  let data=null,err='';
+  try{
+    if(!supa)throw new Error('Cannot reach the server');
+    if(AUTH!=='owner'&&!(await hasAuthSession()))throw new Error('signin');
+    const [g,l,p]=await Promise.all([
+      pm2H(supa.from('pm_goals').select('*').eq('customer_id',cid).order('created')),
+      pm2H(supa.from('pm_log').select('*').eq('customer_id',cid).order('date')),
+      pm2H(supa.rpc('pm_player',{p_cid:cid}))]);
+    const e=g.error||l.error||p.error;if(e)throw e;
+    data={goals:g.data||[],log:l.data||[],teams:(p.data&&p.data.teams)||[]};
+  }catch(e){err=(e&&e.message)||String(e);if(/not allowed|42501|signin/.test(err))err='signin';}
+  if(PM2.cid!==cid)return;                       // another player was opened meanwhile
+  PM2.loading=false;PM2.err=err;if(data)PM2.data=data;
+  if(TAB==='pmaster')renderPM();
+}
+/* every write goes through here (and the page reloads from the database afterwards) */
+async function pm2Write(table,op,row,id){
+  let q=supa.from(table);
+  q=op==='insert'?q.insert(row):op==='update'?q.update(row).eq('id',id):q.delete().eq('id',id);
+  const {error}=await pm2H(q);if(error)throw error;
+}
+
+/* ---- numbers: one point per team session or measured log entry ---- */
+function pm2Pts(m,g){
+  const D=PM2.data;if(!D||!m)return [];
+  const out=[];
+  if(!m.custom)(D.teams||[]).forEach(T=>(T.sessions||[]).forEach(s=>{
+    const n=s.n||{};if(!s.att&&!Object.keys(n).length)return;
+    const label=(s.kind==='game'?'Game':'Practice')+(s.opponent?' vs '+s.opponent:'')+' · '+T.team.name;
+    if(m.pct){const num=m.mk.reduce((a,k)=>a+(n[k]||0),0),den=num+m.ms.reduce((a,k)=>a+(n[k]||0),0);
+      if(den)out.push({date:s.date,y:Math.round(100*num/den),num,den,src:'team',label});}
+    else out.push({date:s.date,y:m.pts?2*(n.fg2_make||0)+3*(n.fg3_make||0)+(n.ft_make||0):m.sum.reduce((a,k)=>a+(n[k]||0),0),src:'team',label});
+  }));
+  (D.log||[]).forEach(e=>{
+    if(m.custom?!(g&&e.goal_id===g.id&&e.value!=null):e.metric!==m.k)return;
+    const label=PM2_KINDS[e.kind]||e.kind;
+    if(m.pct){if(+e.att>0)out.push({date:e.date,y:Math.round(100*e.made/e.att),num:+e.made,den:+e.att,src:e.kind,label});}
+    else if(e.value!=null)out.push({date:e.date,y:+e.value,src:e.kind,label});
+  });
+  return out.sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:0);
+}
+function pm2Agg(pts,m){
+  if(!pts.length)return null;
+  if(m&&m.pct){const n=pts.reduce((a,p)=>a+p.num,0),d=pts.reduce((a,p)=>a+p.den,0);return d?Math.round(100*n/d):null;}
+  return Math.round(10*pts.reduce((a,p)=>a+p.y,0)/pts.length)/10;
+}
+const pm2Fmt=(v,m)=>v==null||v===''?'–':(m&&m.pct?Math.round(v)+'%':String(+v));
+const pm2Name=(g,m)=>m&&m.custom?(g&&g.label||'Own measure'):m?m.l:(g&&g.metric)||'';
+const pm2Active=()=>PM2.data?PM2.data.goals.find(g=>g.status==='active'):null;
+const pm2AddDays=(d,n)=>{const x=new Date(d+'T12:00:00');x.setDate(x.getDate()+n);return x.toISOString().slice(0,10);};
+function pm2State(g){
+  const m=pm2Metric(g.metric),all=pm2Pts(m,g),after=all.filter(p=>p.date>=g.start);
+  const cur=pm2Agg(after.slice(-3),m),base=g.base!=null?+g.base:(after.length?after[0].y:null),target=+g.target;
+  const better=(a,b)=>m&&m.low?a<=b:a>=b;
+  const reached=after.length>=2&&cur!=null&&better(cur,target);
+  const span=(base!=null&&target!==base&&cur!=null)?(cur-base)/(target-base):0;
+  const prog=reached?100:Math.max(0,Math.min(100,Math.round(100*span)));
+  const due=!!g.by_date&&todayISO()>g.by_date;
+  const stage=reached||due?'A':after.length?'C':'D';
+  const daysLeft=g.by_date?Math.ceil((new Date(g.by_date+'T23:59:59')-Date.now())/864e5):null;
+  return {m,all,after,cur,base,target,reached,prog,due,stage,daysLeft};
+}
+function pm2GoalText(g){const m=pm2Metric(g.metric);
+  return `${escapeHtml(pm2Name(g,m))}: ${g.base!=null?pm2Fmt(g.base,m)+' → ':''}<b>${pm2Fmt(g.target,m)}</b>${g.by_date?' by '+fmtDate(g.by_date):''}`;}
+
+/* ---- the page ---- */
+function renderPM(){
+  const el=$('#view-pmaster');if(!el)return;
+  const list=pm2Players();
+  let cid=AUTH==='client'?clientAs:(list.some(c=>c.id===PM2.pick)?PM2.pick:'');
+  if(!cid&&list.length===1)cid=list[0].id;
+  const c=cid?custById(cid):null;
+  const intro=`<h1 class="page">⭐ ${t('Player Master')}</h1>
+    <div class="sub">${AUTH==='client'?t('Your own improvement plan: one goal at a time, from every team you play on, your RX sessions and your home work.')
+      :t('Each player\'s own improvement plan: one goal at a time, from every team they play on, their RX sessions and home work.')}</div>`;
+  const picker=AUTH==='client'?'':`<div class="panel" style="margin-bottom:14px"><label class="f">${AUTH==='coach'?'Your RX players':'Player'}</label>
+    <select onchange="pm2Pick(this.value)"><option value="">Choose a player…</option>${list.map(x=>`<option value="${x.id}" ${x.id===cid?'selected':''}>${escapeHtml(x.name)}${x.age?' ('+x.age+')':''}</option>`).join('')}</select>
+    ${AUTH==='coach'&&!list.length?'<div class="clienttag" style="margin-top:6px">Players you have coached in an RX session appear here.</div>':''}</div>`;
+  if(!c){el.innerHTML=intro+picker+`<div class="panel"><div class="empty">${AUTH==='client'?t('Please sign in again.'):'Pick a player to open their Plan, Do, Check, Act.'}</div></div>`;return;}
+  if(PM2.cid!==cid){pm2Load(cid);return;}
+  if(PM2.err==='signin'){el.innerHTML=intro+picker+`<div class="panel"><div class="empty">Player Master needs a fresh sign-in on this device.<br><br>
+      <button class="btn" onclick="pendingTab='pmaster';signOut()">Sign out and sign in again</button></div></div>`;return;}
+  if(PM2.err){el.innerHTML=intro+picker+`<div class="panel"><div class="empty">Could not load Player Master: ${escapeHtml(PM2.err)}<br><br>
+      <button class="btn ghost" onclick="pm2Load('${cid}',true)">Try again</button></div></div>`;return;}
+  if(!PM2.data){el.innerHTML=intro+picker+`<div class="panel"><div class="empty">Loading…</div></div>`;return;}
+  const g=pm2Active(),st=g?pm2State(g):null,stage=st?st.stage:'P';
+  el.innerHTML=intro+picker+`
+    <div class="panel" style="margin-bottom:14px">
+      <div class="row" style="justify-content:space-between;align-items:center">
+        <div><h3 style="margin:0">${escapeHtml(c.name)}</h3>
+          <div class="clienttag">${[c.age?c.age+' yrs':'',c.level||'',c.town||''].filter(Boolean).join(' · ')}</div></div>
+        <div class="row" style="gap:8px"><button class="btn ghost sm" onclick="pm2LogSheet()">＋ Log work</button>
+          <button class="btn sm" onclick="pm2GoalSheet()">${g?'Change goal':'Set a goal'}</button></div>
+      </div>
+      <div class="pm2steps">${PM2_STEPS.map(([k,l,d])=>`<div class="${k===stage?'on':''}"><b>${k}</b><span>${l}</span><small>${d}</small></div>`).join('')}</div>
+    </div>
+    ${g?pm2GoalCard(g,st):pm2PlanCard()}
+    ${pm2DoCard(g)}
+    ${pm2TeamsCard()}
+    ${pm2History()}`;
+}
+function pm2GoalCard(g,st){
+  const m=st.m;
+  const act=st.stage==='A'?`<div class="pm2act ${st.reached?'ok':''}">${st.reached
+      ?`<b>🎉 Goal reached.</b> Lock it in and pick the next one.`
+      :`<b>Time is up and the target is not reached yet.</b> Keep going with more time, change the target, or drop it.`}</div>`:'';
+  return `<div class="panel" style="margin-bottom:14px">
+    <div class="row" style="justify-content:space-between;align-items:baseline"><h3 style="margin:0">🎯 ${pm2GoalText(g)}</h3>
+      <span class="clienttag">${st.daysLeft!=null?(st.daysLeft>=0?st.daysLeft+' days left':'ended '+fmtDate(g.by_date)):''}</span></div>
+    ${g.why?`<div class="clienttag" style="margin-top:4px"><b>Why:</b> ${escapeHtml(g.why)}</div>`:''}
+    ${g.how?`<div class="clienttag"><b>How:</b> ${escapeHtml(g.how)}</div>`:''}
+    <div class="stats" style="margin:12px 0 6px">
+      <div class="stat"><div class="k">Started at</div><div class="v">${pm2Fmt(st.base,m)}</div></div>
+      <div class="stat"><div class="k">Now (last 3)</div><div class="v">${pm2Fmt(st.cur,m)}</div><div class="d muted">${st.after.length} since ${fmtDate(g.start)}</div></div>
+      <div class="stat"><div class="k">Target</div><div class="v">${pm2Fmt(st.target,m)}</div></div>
+    </div>
+    <div class="creditbar"><i style="width:${st.prog}%"></i></div>
+    <h4 style="margin:14px 0 4px">✅ Check</h4>
+    ${pm2Chart(st,g)}
+    ${act}
+    <div class="row" style="gap:8px;margin-top:10px">
+      ${st.reached?`<button class="btn sm" onclick="pm2Close('reached')">✓ Reached: set the next goal</button>`:''}
+      <button class="btn ghost sm" onclick="pm2Extend(14)">＋2 weeks</button>
+      ${!st.reached?`<button class="btn ghost sm" onclick="pm2Close('reached')">Mark reached</button>`:''}
+      <button class="btn ghost sm" onclick="pm2Close('dropped')">Drop it</button>
+    </div>
+    <div class="clienttag" style="margin-top:6px">Set by ${escapeHtml(pm2ByLabel(g))} on ${fmtDate(g.start)}.</div>
+  </div>`;
+}
+function pm2Chart(st,g){
+  const pts=st.all.filter(p=>p.date>=pm2AddDays(g.start,-60));
+  if(!pts.length)return `<div class="clienttag">No numbers yet for this goal. Team Master stats from linked teams count automatically; home or RX work counts when you log a measured result (＋ Log work).</div>`;
+  const m=st.m,W=600,H=170,L=34,R=10,T=12,B=22;
+  const ys=pts.map(p=>p.y).concat([st.target]).concat(st.base!=null?[st.base]:[]);
+  let lo=m.pct?0:Math.min(0,...ys),hi=m.pct?100:Math.max(...ys)*1.15||1;
+  const x=i=>L+(pts.length===1?(W-L-R)/2:i*(W-L-R)/(pts.length-1)),y=v=>T+(H-T-B)*(1-(v-lo)/((hi-lo)||1));
+  const col={team:'var(--blue)',home:'var(--green)',rx:'var(--yellow)'};
+  const line=(v,c,d,lab,left)=>`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" stroke="${c}" stroke-dasharray="${d}" stroke-width="1.5"/><text x="${left?L+4:W-R}" y="${y(v)+(left?12:-4)}" text-anchor="${left?'start':'end'}" font-size="10" fill="${c}">${lab}</text>`;
+  const si=pts.findIndex(p=>p.date>=g.start);
+  return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:640px;height:auto;display:block">
+    <line x1="${L}" x2="${L}" y1="${T}" y2="${H-B}" stroke="var(--line)"/><line x1="${L}" x2="${W-R}" y1="${H-B}" y2="${H-B}" stroke="var(--line)"/>
+    <text x="${L-4}" y="${y(hi)+4}" text-anchor="end" font-size="10" fill="var(--muted)">${pm2Fmt(Math.round(hi),m)}</text>
+    <text x="${L-4}" y="${y(lo)}" text-anchor="end" font-size="10" fill="var(--muted)">${pm2Fmt(lo,m)}</text>
+    ${si>0?`<line x1="${x(si)-6}" x2="${x(si)-6}" y1="${T}" y2="${H-B}" stroke="var(--muted)" stroke-dasharray="2 3"/><text x="${x(si)-3}" y="${H-B+14}" font-size="10" fill="var(--muted)">goal set</text>`:''}
+    ${line(st.target,'var(--green)','6 4','target '+pm2Fmt(st.target,m))}
+    ${st.base!=null?line(st.base,'var(--muted)','2 3','start '+pm2Fmt(st.base,m),1):''}
+    <polyline fill="none" stroke="var(--txt)" stroke-opacity=".35" stroke-width="1.5" points="${pts.map((p,i)=>x(i)+','+y(p.y)).join(' ')}"/>
+    ${pts.map((p,i)=>`<circle cx="${x(i)}" cy="${y(p.y)}" r="4.5" fill="${col[p.src]||'var(--muted)'}"><title>${fmtDate(p.date)} · ${escapeHtml(p.label)}: ${pm2Fmt(p.y,m)}${p.den?' ('+p.num+'/'+p.den+')':''}</title></circle>`).join('')}
+  </svg>
+  <div class="clienttag"><span style="color:var(--blue)">●</span> team &nbsp; <span style="color:var(--green)">●</span> home &nbsp; <span style="color:var(--yellow)">●</span> RX session · tap a dot for details</div>`;
+}
+/* Plan: where the player stands on each number, the weakest first, one tap to make it the goal */
+function pm2PlanCard(){
+  const rows=PM2_METRICS.filter(m=>!m.custom).map(m=>{const pts=pm2Pts(m);return {m,n:pts.length,v:pm2Agg(pts.slice(-5),m)};}).filter(r=>r.n);
+  const pctRows=rows.filter(r=>r.m.pct).sort((a,b)=>a.v-b.v);
+  const tip=pctRows[0];
+  return `<div class="panel" style="margin-bottom:14px">
+    <h3 style="margin:0 0 4px">📋 Plan: pick one thing to improve</h3>
+    <div class="clienttag" style="margin-bottom:10px">One goal at a time works best: one number, a target and a date.${tip?` <b>${escapeHtml(tip.m.l)}</b> is the lowest shooting number right now.`:''}</div>
+    ${rows.length?`<div class="tblscroll"><table><tr><th>Number</th><th>Now (last 5)</th><th>Sessions</th><th></th></tr>
+      ${rows.map(r=>`<tr><td>${escapeHtml(r.m.l)}</td><td><b>${pm2Fmt(r.v,r.m)}</b></td><td>${r.n}</td>
+        <td><button class="btn ghost sm" onclick="pm2GoalSheet('${r.m.k}')">Make this the goal</button></td></tr>`).join('')}</table></div>`
+      :`<div class="clienttag">No numbers yet. They arrive from any Team Master team this player is linked to, or from home and RX work you log with a measured result. You can also set a goal on your own measure.</div>`}
+    <button class="btn sm" style="margin-top:10px" onclick="pm2GoalSheet()">Set a goal</button>
+  </div>`;
+}
+/* Do: everything done since the goal started (or the last 6 weeks) */
+function pm2DoCard(g){
+  const from=g?g.start:pm2AddDays(todayISO(),-42),cid=PM2.cid;
+  const items=[];
+  (DB.sessions||[]).filter(s=>(s.customerIds||[]).includes(cid)&&s.status==='completed'&&s.date>=from)
+    .forEach(s=>items.push({date:s.date,icon:'🏀',what:`RX session with ${escapeHtml(coachName(s.coachId))}`,sub:(s.feedback||'').trim()?'📣 '+escapeHtml(s.feedback):'',mins:s.dur}));
+  (PM2.data.teams||[]).forEach(T=>(T.sessions||[]).filter(s=>s.date>=from&&(s.att||Object.keys(s.n||{}).length))
+    .forEach(s=>items.push({date:s.date,icon:s.kind==='game'?'🏆':'👥',what:`${s.kind==='game'?'Game'+(s.opponent?' vs '+escapeHtml(s.opponent):''):'Practice'} · ${escapeHtml(T.team.name)}`,sub:pm2Line(s.n)})));
+  (PM2.data.log||[]).filter(e=>e.date>=from).forEach(e=>{const m=pm2Metric(e.metric);
+    items.push({date:e.date,icon:(PM2_KINDS[e.kind]||'📝').split(' ')[0],what:(PM2_KINDS[e.kind]||e.kind).replace(/^\S+\s/,'')+(e.att>0?` · ${e.made}/${e.att} ${m&&m.unit||''}`:e.value!=null?` · ${escapeHtml(pm2Name(g,m))} ${+e.value}`:''),
+      sub:escapeHtml(e.note||''),mins:e.mins,by:pm2ByLabel(e),del:e.id});});
+  items.sort((a,b)=>a.date<b.date?1:a.date>b.date?-1:0);
+  return `<div class="panel" style="margin-bottom:14px">
+    <div class="row" style="justify-content:space-between;align-items:center"><h3 style="margin:0">💪 Do ${g?'since '+fmtDate(g.start):'· last 6 weeks'}</h3>
+      <button class="btn ghost sm" onclick="pm2LogSheet()">＋ Log work</button></div>
+    ${items.length?`<div style="margin-top:8px">${items.map(i=>`<div class="pm2do"><span>${i.icon}</span><div class="grow"><b>${fmtDate(i.date)}</b> ${i.what}${i.mins?` <span class="clienttag">${i.mins} min</span>`:''}
+        ${i.sub?`<div class="clienttag">${i.sub}</div>`:''}${i.by?`<div class="clienttag">by ${escapeHtml(i.by)}</div>`:''}</div>
+        ${i.del?`<button class="btn ghost sm" title="Remove" onclick="pm2DelLog('${i.del}')">✕</button>`:''}</div>`).join('')}</div>`
+      :`<div class="clienttag" style="margin-top:6px">Nothing yet. RX sessions and linked team practices and games appear here on their own; log home work with ＋ Log work.</div>`}
+  </div>`;
+}
+function pm2Line(n){n=n||{};const pts=2*(n.fg2_make||0)+3*(n.fg3_make||0)+(n.ft_make||0);
+  const fgm=(n.fg2_make||0)+(n.fg3_make||0),fga=fgm+(n.fg2_miss||0)+(n.fg3_miss||0);
+  return [fga||pts?pts+' pts':'',fga?`FG ${fgm}/${fga}`:'',(n.oreb||0)+(n.dreb||0)?((n.oreb||0)+(n.dreb||0))+' reb':'',n.ast?n.ast+' ast':'',n.stl?n.stl+' stl':'',
+    (n.drill_make||0)+(n.drill_miss||0)?`drills ${n.drill_make||0}/${(n.drill_make||0)+(n.drill_miss||0)}`:''].filter(Boolean).join(' · ');}
+function pm2TeamsCard(){
+  const T=PM2.data.teams||[];
+  const fg=pm2Metric('fg');
+  return `<div class="panel" style="margin-bottom:14px">
+    <h3 style="margin:0 0 6px">🏟️ ${AUTH==='client'?'My teams':'Teams'}</h3>
+    ${T.length?T.map(x=>{const ss=(x.sessions||[]).filter(s=>s.att||Object.keys(s.n||{}).length),games=ss.filter(s=>s.kind==='game').length;
+        const pts=[];ss.forEach(s=>{const n=s.n||{},num=(n.fg2_make||0)+(n.fg3_make||0),den=num+(n.fg2_miss||0)+(n.fg3_miss||0);if(den)pts.push({num,den});});
+        return `<div class="pm2do"><span>${x.team.active===false?'📁':'🏀'}</span><div class="grow"><b>${escapeHtml(x.team.name)}</b> ${x.team.season?`<span class="pill">${escapeHtml(x.team.season)}</span>`:''}
+          ${x.player.jersey?`<span class="pill">#${escapeHtml(x.player.jersey)}</span>`:''}
+          <div class="clienttag">${[x.team.org,x.team.league].filter(Boolean).map(escapeHtml).join(' · ')}</div>
+          <div class="clienttag">${ss.length-games} practices, ${games} games recorded${pts.length?' · FG '+pm2Fmt(pm2Agg(pts,fg),fg):''}</div></div></div>`;}).join('')
+      :`<div class="clienttag">Not linked to a team yet. When this player is on a school or club team in Team Master, the RX owner links the roster spot (🔗 Link to RX player) and every team's stats show up here, season after season.</div>`}
+    <div class="clienttag" style="margin-top:6px">🔒 Team coaches cannot see this page. Sharing it with a team coach is the family's choice and comes in the next update.</div>
+  </div>`;
+}
+function pm2History(){
+  const old=(PM2.data.goals||[]).filter(g=>g.status!=='active').sort((a,b)=>(b.closed||b.start||'').localeCompare(a.closed||a.start||''));
+  if(!old.length)return '';
+  const lbl={reached:['green','Reached'],changed:['blue','Changed'],dropped:['','Dropped']};
+  return `<div class="panel"><h3 style="margin:0 0 6px">📚 Goal history</h3>
+    ${old.map(g=>{const m=pm2Metric(g.metric),l=lbl[g.status]||['',g.status];
+      return `<div class="pm2do"><span class="pill ${l[0]}">${l[1]}</span><div class="grow">${pm2GoalText(g)}
+        <div class="clienttag">${fmtDate(g.start)} → ${fmtDate(g.closed)}${g.result!=null?' · ended at '+pm2Fmt(g.result,m):''}</div></div></div>`;}).join('')}</div>`;
+}
+
+/* ---- Plan / Act / Do actions ---- */
+function pm2GoalSheet(k){
+  const cur=pm2Active();
+  const opts=PM2_METRICS.map(m=>{const v=m.custom?null:pm2Agg(pm2Pts(m).slice(-5),m);
+    return `<option value="${m.k}" ${m.k===(k||cur&&cur.metric||'fg')?'selected':''}>${m.l}${v!=null?' (now '+pm2Fmt(v,m)+')':''}</option>`;}).join('');
+  openModal('🎯 '+(cur?'Change the goal':'Set a goal'),`
+    ${cur?`<div class="clienttag" style="margin-bottom:8px">The current goal (${pm2GoalText(cur)}) moves to the goal history as changed.</div>`:''}
+    <div class="field"><label class="f">What to improve</label><select id="pmgM" onchange="pm2GoalHint()">${opts}</select></div>
+    <div class="field" id="pmgLabW"><label class="f">Name your measure (e.g. "Left-hand layups in a row")</label><input id="pmgLab"></div>
+    <div class="row"><div class="field" style="flex:1"><label class="f">Now</label><input id="pmgBase" type="number" step="any"></div>
+      <div class="field" style="flex:1"><label class="f">Target</label><input id="pmgT" type="number" step="any"></div>
+      <div class="field" style="flex:1"><label class="f">By</label><input id="pmgBy" type="date" value="${pm2AddDays(todayISO(),42)}"></div></div>
+    <div class="field"><label class="f">Why this one (optional)</label><input id="pmgWhy" placeholder="e.g. misses easy shots late in games"></div>
+    <div class="field"><label class="f">How: the plan to get there (optional)</label><textarea id="pmgHow" rows="2" placeholder="e.g. 50 free throws 3x a week at home, form work in RX sessions"></textarea></div>
+    <div class="clienttag" id="pmgHint"></div>`,
+    `<button class="btn ghost" onclick="closeModal()">Cancel</button><button class="btn" onclick="pm2SaveGoal()">Save goal</button>`);
+  pm2GoalHint();
+}
+function pm2GoalHint(){
+  const m=pm2Metric($('#pmgM').value);if(!m)return;
+  $('#pmgLabW').style.display=m.custom?'':'none';
+  const v=m.custom?null:pm2Agg(pm2Pts(m).slice(-5),m);
+  $('#pmgBase').value=v!=null?v:'';
+  $('#pmgT').value=v!=null?(m.low?Math.max(0,Math.round((v-m.step)*10)/10):m.pct?Math.min(100,Math.round(v+m.step)):Math.round((v+m.step)*10)/10):'';
+  $('#pmgHint').textContent=m.custom?'Log each try with ＋ Log work and a number; the chart follows it.'
+    :v!=null?`Now = the last 5 sessions${m.pct?' with attempts':''}, from linked teams and logged work.`
+    :'No numbers yet: type where the player is now, or leave it blank and the first result sets it.';
+}
+async function pm2SaveGoal(){
+  const m=pm2Metric($('#pmgM').value),tgt=$('#pmgT').value,by=$('#pmgBy').value,base=$('#pmgBase').value;
+  if(!m)return;
+  if(m.custom&&!$('#pmgLab').value.trim())return flash('Name the measure',true);
+  if(tgt===''||isNaN(+tgt))return flash('Set a target number',true);
+  if(!by||by<=todayISO())return flash('Pick a date in the future',true);
+  const row=Object.assign({customer_id:PM2.cid,metric:m.k,label:m.custom?$('#pmgLab').value.trim():null,target:+tgt,
+    base:base===''?null:+base,start:todayISO(),by_date:by,why:$('#pmgWhy').value.trim()||null,how:$('#pmgHow').value.trim()||null,status:'active'},pm2By());
+  try{
+    const cur=pm2Active();
+    if(cur)await pm2Write('pm_goals','update',{status:'changed',closed:todayISO(),result:pm2State(cur).cur,updated:new Date().toISOString()},cur.id);
+    await pm2Write('pm_goals','insert',row);
+    closeModal();flash('Goal saved');pm2Load(PM2.cid,true);
+  }catch(e){flash('Could not save: '+((e&&e.message)||e),true);}
+}
+async function pm2Close(status){
+  const g=pm2Active();if(!g)return;
+  if(status==='dropped'&&!confirm('Drop this goal? It stays in the goal history.'))return;
+  try{await pm2Write('pm_goals','update',{status,closed:todayISO(),result:pm2State(g).cur,updated:new Date().toISOString()},g.id);
+    flash(status==='reached'?'🎉 Goal reached. Pick the next one.':'Goal closed');pm2Load(PM2.cid,true);
+    if(status==='reached')setTimeout(()=>pm2GoalSheet(),400);
+  }catch(e){flash('Could not save: '+((e&&e.message)||e),true);}
+}
+async function pm2Extend(days){
+  const g=pm2Active();if(!g)return;
+  const from=g.by_date&&g.by_date>todayISO()?g.by_date:todayISO();
+  try{await pm2Write('pm_goals','update',{by_date:pm2AddDays(from,days),updated:new Date().toISOString()},g.id);flash('Two more weeks');pm2Load(PM2.cid,true);}
+  catch(e){flash('Could not save: '+((e&&e.message)||e),true);}
+}
+function pm2LogSheet(){
+  const g=pm2Active(),m=g?pm2Metric(g.metric):null;
+  const kinds=AUTH==='client'?['home','team','rx','note']:['rx','home','team','note'];
+  openModal('＋ Log work',`
+    <div class="row"><div class="field" style="flex:2"><label class="f">What</label><select id="pmlK">${kinds.map(k=>`<option value="${k}">${PM2_KINDS[k]}</option>`).join('')}</select></div>
+      <div class="field" style="flex:1"><label class="f">Date</label><input id="pmlD" type="date" value="${todayISO()}" max="${todayISO()}"></div>
+      <div class="field" style="flex:1"><label class="f">Minutes</label><input id="pmlMin" type="number" min="0" step="5"></div></div>
+    ${m?(m.pct?`<label class="f">Measured: ${escapeHtml(m.l.replace(' %',''))} (optional)</label><div class="row">
+        <div class="field" style="flex:1"><input id="pmlMade" type="number" min="0" placeholder="made"></div>
+        <div class="field" style="flex:1"><input id="pmlAtt" type="number" min="0" placeholder="attempts"></div></div>`
+      :`<div class="field"><label class="f">Measured: ${escapeHtml(pm2Name(g,m))} (optional)</label><input id="pmlVal" type="number" step="any"></div>`):''}
+    <div class="field"><label class="f">Note</label><textarea id="pmlN" rows="2" placeholder="${AUTH==='client'?'e.g. 3 x 50 free throws, worked on the follow-through':'What was worked on'}"></textarea></div>
+    ${m?`<div class="clienttag">A measured result goes on the Check chart for the current goal.</div>`:''}`,
+    `<button class="btn ghost" onclick="closeModal()">Cancel</button><button class="btn" onclick="pm2SaveLog()">Save</button>`);
+}
+async function pm2SaveLog(){
+  const g=pm2Active(),m=g?pm2Metric(g.metric):null,num=id=>{const e=$(id);return e&&e.value!==''?+e.value:null;};
+  const made=num('#pmlMade'),att=num('#pmlAtt'),val=num('#pmlVal'),note=$('#pmlN').value.trim();
+  if(att!=null&&(made==null||made>att||att<=0))return flash('Made must be between 0 and the attempts',true);
+  if(!note&&att==null&&val==null&&num('#pmlMin')==null)return flash('Add a note, the minutes or a result',true);
+  const row=Object.assign({customer_id:PM2.cid,date:$('#pmlD').value||todayISO(),kind:$('#pmlK').value,mins:num('#pmlMin'),
+    metric:m&&(att!=null||val!=null)?m.k:null,made:att!=null?made:null,att,value:val,note:note||null,goal_id:g?g.id:null},pm2By());
+  try{await pm2Write('pm_log','insert',row);closeModal();flash('Logged');pm2Load(PM2.cid,true);}
+  catch(e){flash('Could not save: '+((e&&e.message)||e),true);}
+}
+async function pm2DelLog(id){
+  if(!confirm('Remove this entry?'))return;
+  try{await pm2Write('pm_log','delete',null,id);pm2Load(PM2.cid,true);}catch(e){flash('Could not remove: '+((e&&e.message)||e),true);}
+}
+
 /* ============================================================================
    SKILLS — an owner-managed catalogue plus per-client progress entries.
 
