@@ -7388,8 +7388,13 @@ $('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal();}
    does, and several entries below exist because a bug was found in production. When you ship a
    change, add an entry here rather than relying on memory.
    ============================================================================ */
-const BUILD='2026-12-28 19:16 UTC';
+const BUILD='2026-12-28 20:48 UTC';
 const CHANGELOG=[
+ {v:'6.74', d:'2026-12-28', t:'🏀 Free throws count everywhere: games, practices, home work and videos', items:[
+   '<b>Practice:</b> makes in a Team Master free throw drill now count toward <b>Free throw %</b>, together with free throws in games and scrimmages, instead of being mixed into Shooting drill %. A drill called "Free throws" is recognized by its name; any other makes drill can be set with <b>Counts toward</b> when you edit it. The player page shows free throws for every practice and game.',
+   '<b>Player Master → ＋ Log work:</b> pick what you measured, with free throws first when there is no goal, so 40 of 50 at home can be logged whatever the current goal is. A game that is not on Team Master can be logged too.',
+   '<b>Player Master videos:</b> each shot can be marked as a free throw, field goal, 3-pointer or drill shot when you check it, so a mixed workout counts correctly.'
+ ]},
  {v:'6.73', d:'2026-12-28', t:'🔍 Every uploaded video is analyzed, no button needed', items:[
    'Uploading a video starts the analysis, as before. New: if that start was missed (the connection dropped, or the clip was uploaded before the video server existed), it starts by itself the next time a coach, manager or family member who can edit opens the game or the player.'
  ]},
@@ -9606,7 +9611,7 @@ function renderJourney(){
 const PM2_METRICS=[
   {k:'fg',l:'Field goal %',pct:true,mk:['fg2_make','fg3_make'],ms:['fg2_miss','fg3_miss'],step:10,unit:'shots'},
   {k:'tp',l:'3-point %',pct:true,mk:['fg3_make'],ms:['fg3_miss'],step:10,unit:'3-pointers'},
-  {k:'ft',l:'Free throw %',pct:true,mk:['ft_make'],ms:['ft_miss'],step:10,unit:'free throws'},
+  {k:'ft',l:'Free throw %',pct:true,mk:['ft_make','ftd_make'],ms:['ft_miss','ftd_miss'],step:10,unit:'free throws'},
   {k:'drill',l:'Shooting drill %',pct:true,mk:['drill_make'],ms:['drill_miss'],step:10,unit:'drill shots'},
   {k:'pts',l:'Points per session',pts:true,step:2},
   {k:'reb',l:'Rebounds per session',sum:['oreb','dreb'],step:2},
@@ -9616,7 +9621,7 @@ const PM2_METRICS=[
   {k:'custom',l:'Own measure',custom:true,step:1}
 ];
 const pm2Metric=k=>PM2_METRICS.find(m=>m.k===k);
-const PM2_KINDS={rx:'🏀 RX session',home:'🏠 Home work',team:'👥 Team practice',note:'📝 Note',video:'🎥 Video'};
+const PM2_KINDS={rx:'🏀 RX session',home:'🏠 Home work',team:'👥 Team practice',game:'🏆 Game',note:'📝 Note',video:'🎥 Video'};
 const PM2_STEPS=[['P','Plan','Pick one thing and a target'],['D','Do','Train it: RX sessions, team, home'],
   ['C','Check','Is the number moving?'],['A','Act','Reached: next goal. Not yet: adjust']];
 let PM2={cid:null,data:null,loading:false,err:'',pick:''};
@@ -9698,7 +9703,7 @@ function pm2Pts(m,g){
     else if(e.value!=null)out.push({date:e.date,y:+e.value,src:e.kind,label});
   });
   // the player's own videos: each one is a point once its shots are checked (makes / attempts)
-  if(m.pct)(D.videos||[]).filter(v=>v.metric===m.k).forEach(v=>{const t=pm2VTally(v.id);
+  if(m.pct)(D.videos||[]).forEach(v=>{const t=pm2VTally(v.id,m.k);
     if(t.att)out.push({date:v.taken,y:Math.round(100*t.made/t.att),num:t.made,den:t.att,src:'video',label:'🎥 '+(PM2V_KINDS[v.kind]||'Video')});});
   return out.sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:0);
 }
@@ -9798,7 +9803,7 @@ function pm2Chart(st,g){
   const ys=pts.map(p=>p.y).concat([st.target]).concat(st.base!=null?[st.base]:[]);
   let lo=m.pct?0:Math.min(0,...ys),hi=m.pct?100:Math.max(...ys)*1.15||1;
   const x=i=>L+(pts.length===1?(W-L-R)/2:i*(W-L-R)/(pts.length-1)),y=v=>T+(H-T-B)*(1-(v-lo)/((hi-lo)||1));
-  const col={team:'var(--blue)',home:'var(--green)',rx:'var(--yellow)',video:'#8b5cf6'};
+  const col={team:'var(--blue)',game:'var(--blue)',home:'var(--green)',rx:'var(--yellow)',video:'#8b5cf6'};
   const line=(v,c,d,lab,left)=>`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" stroke="${c}" stroke-dasharray="${d}" stroke-width="1.5"/><text x="${left?L+4:W-R}" y="${y(v)+(left?12:-4)}" text-anchor="${left?'start':'end'}" font-size="10" fill="${c}">${lab}</text>`;
   const si=pts.findIndex(p=>p.date>=g.start);
   return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:640px;height:auto;display:block">
@@ -9840,7 +9845,7 @@ function pm2DoCard(g){
     items.push({date:e.date,icon:(PM2_KINDS[e.kind]||'📝').split(' ')[0],what:(PM2_KINDS[e.kind]||e.kind).replace(/^\S+\s/,'')+(e.att>0?` · ${e.made}/${e.att} ${m&&m.unit||''}`:e.value!=null?` · ${escapeHtml(pm2Name(g,m))} ${+e.value}`:''),
       sub:escapeHtml(e.note||''),mins:e.mins,by:pm2ByLabel(e),del:e.id});});
   (PM2.data.videos||[]).filter(v=>v.taken>=from).forEach(v=>{const t=pm2VTally(v.id),m=pm2Metric(v.metric);
-    items.push({date:v.taken,icon:'🎥',what:`Video · ${escapeHtml(PM2V_KINDS[v.kind]||v.kind)}${t.att?` · ${t.made}/${t.att} ${m&&m.unit||''}`:''}`,sub:t.todo?t.todo+' shots to check':escapeHtml(v.note||''),by:pm2ByLabel(v)});});
+    items.push({date:v.taken,icon:'🎥',what:`Video · ${escapeHtml(PM2V_KINDS[v.kind]||v.kind)}${t.att?' · '+pm2VSplit(v):''}`,sub:t.todo?t.todo+' shots to check':escapeHtml(v.note||''),by:pm2ByLabel(v)});});
   items.sort((a,b)=>a.date<b.date?1:a.date>b.date?-1:0);
   return `<div class="panel" style="margin-bottom:14px">
     <div class="row" style="justify-content:space-between;align-items:center"><h3 style="margin:0">💪 Do ${g?'since '+fmtDate(g.start):'· last 6 weeks'}</h3>
@@ -9853,19 +9858,21 @@ function pm2DoCard(g){
 }
 function pm2Line(n){n=n||{};const pts=2*(n.fg2_make||0)+3*(n.fg3_make||0)+(n.ft_make||0);
   const fgm=(n.fg2_make||0)+(n.fg3_make||0),fga=fgm+(n.fg2_miss||0)+(n.fg3_miss||0);
-  return [fga||pts?pts+' pts':'',fga?`FG ${fgm}/${fga}`:'',(n.oreb||0)+(n.dreb||0)?((n.oreb||0)+(n.dreb||0))+' reb':'',n.ast?n.ast+' ast':'',n.stl?n.stl+' stl':'',
+  return [fga||pts?pts+' pts':'',fga?`FG ${fgm}/${fga}`:'',
+    (n.ft_make||0)+(n.ft_miss||0)?`FT ${n.ft_make||0}/${(n.ft_make||0)+(n.ft_miss||0)}`:'',(n.ftd_make||0)+(n.ftd_miss||0)?`FT drill ${n.ftd_make||0}/${(n.ftd_make||0)+(n.ftd_miss||0)}`:'',(n.oreb||0)+(n.dreb||0)?((n.oreb||0)+(n.dreb||0))+' reb':'',n.ast?n.ast+' ast':'',n.stl?n.stl+' stl':'',
     (n.drill_make||0)+(n.drill_miss||0)?`drills ${n.drill_make||0}/${(n.drill_make||0)+(n.drill_miss||0)}`:''].filter(Boolean).join(' · ');}
 function pm2TeamsCard(){
   const T=PM2.data.teams||[];
-  const fg=pm2Metric('fg');
+  const fg=pm2Metric('fg'),ftM=pm2Metric('ft');
   return `<div class="panel" style="margin-bottom:14px">
     <h3 style="margin:0 0 6px">🏟️ ${AUTH==='client'?'My teams':'Teams'}</h3>
     ${T.length?T.map(x=>{const ss=(x.sessions||[]).filter(s=>s.att||Object.keys(s.n||{}).length),games=ss.filter(s=>s.kind==='game').length;
         const pts=[];ss.forEach(s=>{const n=s.n||{},num=(n.fg2_make||0)+(n.fg3_make||0),den=num+(n.fg2_miss||0)+(n.fg3_miss||0);if(den)pts.push({num,den});});
+        let fm=0,fa=0;ss.forEach(s=>{const n=s.n||{},k=(n.ft_make||0)+(n.ftd_make||0);fm+=k;fa+=k+(n.ft_miss||0)+(n.ftd_miss||0);});
         return `<div class="pm2do"><span>${x.team.active===false?'📁':'🏀'}</span><div class="grow"><b>${escapeHtml(x.team.name)}</b> ${x.team.season?`<span class="pill">${escapeHtml(x.team.season)}</span>`:''}
           ${x.player.jersey?`<span class="pill">#${escapeHtml(x.player.jersey)}</span>`:''}
           <div class="clienttag">${[x.team.org,x.team.league].filter(Boolean).map(escapeHtml).join(' · ')}</div>
-          <div class="clienttag">${ss.length-games} practices, ${games} games recorded${pts.length?' · FG '+pm2Fmt(pm2Agg(pts,fg),fg):''}</div>
+          <div class="clienttag">${ss.length-games} practices, ${games} games recorded${pts.length?' · FG '+pm2Fmt(pm2Agg(pts,fg),fg):''}${fa?` · FT ${pm2Fmt(100*fm/fa,ftM)} (${fm}/${fa})`:''}</div>
           <div class="clienttag" style="margin-top:4px">${x.shared?'👁️ <b>Shared</b> with this team\'s coaches (read only)':'🔒 Not shared with this team\'s coaches'}</div></div>
           ${pm2CanShare()?`<button class="btn ${x.shared?'ghost':''} sm" onclick="pm2ShareSheet('${x.team.id}',${x.shared?1:0})">${x.shared?'Stop sharing':'Share'}</button>`:''}</div>`;}).join('')
       :`<div class="clienttag">Not linked to a team yet. When this player is on a school or club team in Team Master, the RX owner links the roster spot (🔗 Link to RX player) and every team's stats show up here, season after season.</div>`}
@@ -9920,7 +9927,13 @@ function pm2History(){
 const PM2V_KINDS={workout:'Workout',rx_session:'RX session',game:'Game',other:'Other'};
 const PM2V_METRICS=['drill','ft','fg','tp'];
 const pm2CanEdit=()=>AUTH==='client'||AUTH==='coach'||AUTH==='owner';
-function pm2VTally(vid){const s=((PM2.data&&PM2.data.shots)||[]).filter(x=>x.video_id===vid);
+const PM2V_SHORT={ft:'Free throw',fg:'Field goal',tp:'3-pointer',drill:'Drill shot'};
+/* what one shot was: its own tag, or else what the whole video was added as */
+const pm2VShotOf=x=>x.shot||(((PM2.data&&PM2.data.videos)||[]).find(v=>v.id===x.video_id)||{}).metric||'drill';
+/* checked shots of a video written out per kind: "8/10 free throws, 12/20 drill shots" */
+function pm2VSplit(v){return PM2V_METRICS.map(k=>{const t=pm2VTally(v.id,k);return t.att?`${t.made}/${t.att} ${pm2Metric(k).unit}`:'';}).filter(Boolean).join(', ');}
+/* with a number (k): only the shots tagged as that kind */
+function pm2VTally(vid,k){const s=((PM2.data&&PM2.data.shots)||[]).filter(x=>x.video_id===vid&&(!k||pm2VShotOf(x)===k));
   const ok=s.filter(x=>x.status==='ok'&&x.result!=='unsure');
   return {all:s.length,todo:s.filter(x=>x.status==='new').length,made:ok.filter(x=>x.result==='make').length,att:ok.length};}
 async function pm2VCall(body,fn){
@@ -9938,7 +9951,7 @@ function pm2VideosCard(){
       ${ed?`<button class="btn ghost sm" onclick="pm2VAddSheet()">＋ Add a video</button>`:''}</div>
     ${vs.length?`<div style="margin-top:8px">${vs.map(v=>{const t=pm2VTally(v.id),m=pm2Metric(v.metric),j=pm2VJob(v),busy=j&&(j.status==='queued'||j.status==='running');
       return `<div class="pm2do"><span>🎥</span><div class="grow"><b>${fmtDate(v.taken)}</b> ${escapeHtml(PM2V_KINDS[v.kind]||v.kind)} · ${escapeHtml(m?m.l:v.metric)}
-          <div class="clienttag">${t.att?`<b>${t.made}/${t.att}</b> (${Math.round(100*t.made/t.att)}%) checked`:busy?'⏳ finding the shots…':j&&j.status==='failed'?'could not be analyzed':v.scan?'no shots checked yet':'not analyzed yet'}${t.todo?` · <b>${t.todo} to check</b>`:''}${v.note?' · '+escapeHtml(v.note):''}</div>
+          <div class="clienttag">${t.att?`<b>${pm2VSplit(v)}</b> checked`:busy?'⏳ finding the shots…':j&&j.status==='failed'?'could not be analyzed':v.scan?'no shots checked yet':'not analyzed yet'}${t.todo?` · <b>${t.todo} to check</b>`:''}${v.note?' · '+escapeHtml(v.note):''}</div>
           <div class="clienttag">added by ${escapeHtml(pm2ByLabel(v))}</div></div>
         <button class="btn sm" onclick="pm2VOpen('${v.id}')">${t.todo?'🔍 Check':'▶ Open'}</button>
         ${ed?`<button class="btn ghost sm" title="Delete" onclick="pm2VDel('${v.id}')">✕</button>`:''}</div>`;}).join('')}</div>`
@@ -9950,7 +9963,7 @@ function pm2VAddSheet(){
     <div class="field"><label class="f">Video file</label><input type="file" id="pmvF" accept="video/*"></div>
     <div class="row" style="gap:10px"><div class="field grow"><label class="f">Filmed on</label><input type="date" id="pmvD" value="${todayISO()}"></div>
       <div class="field grow"><label class="f">What it is</label><select id="pmvK">${Object.entries(PM2V_KINDS).map(([k,l])=>`<option value="${k}">${l}</option>`).join('')}</select></div></div>
-    <div class="field"><label class="f">The shots in it count as</label><select id="pmvM">${PM2V_METRICS.map(k=>`<option value="${k}" ${pm2Active()&&pm2Active().metric===k?'selected':''}>${pm2Metric(k).l}</option>`).join('')}</select></div>
+    <div class="field"><label class="f">The shots in it are</label><select id="pmvM">${PM2V_METRICS.map(k=>`<option value="${k}" ${pm2Active()&&pm2Active().metric===k?'selected':''}>${PM2V_SHORT[k]}s</option>`).join('')}</select><div class="clienttag">A mix? Pick what most of them are. You can mark single shots as free throws when you check them.</div></div>
     <div class="field"><label class="f">Note (optional)</label><input id="pmvN" placeholder="e.g. Form shooting, 5 spots"></div>
     <div class="clienttag">Best results: phone steady on a tripod, the whole rim in the picture, one shooter. Up to 2 GB. Only people who can open this Player Master can watch it. After the upload, RX.TRAINING’s own video server finds the shots; you can close the page.</div>
     <div id="pmvUp" class="clienttag" style="margin-top:8px"></div>`,
@@ -10009,7 +10022,7 @@ function pm2VPanel(){
   const el=$('#pmvPanel');if(!el||!PMV.id)return;
   const v=(PM2.data.videos||[]).find(x=>x.id===PMV.id);if(!v)return;
   const ed=pm2CanEdit(),shots=(PM2.data.shots||[]).filter(x=>x.video_id===v.id).sort((a,b)=>a.at-b.at),t=pm2VTally(v.id),m=pm2Metric(v.metric);
-  const j=pm2VJob(v),as=`Checked shots count for <b>${escapeHtml(m?m.l:v.metric)}</b>.`;let msg='',btn='';
+  const j=pm2VJob(v),as=`Checked shots count for <b>${escapeHtml(m?m.l:v.metric)}</b>, unless a shot says otherwise.`;let msg='',btn='';
   if(j&&j.status==='queued')msg='⏳ <b>Waiting to be analyzed.</b> You can close this; the shots will be here when you come back.'+(j.note?' ('+escapeHtml(j.note)+')':'');
   else if(j&&j.status==='running')msg='<b>Finding the shots…</b> It takes a few times the length of the video. You can close this; the shots will be here when you come back.';
   else if(j&&j.status==='failed'){msg='This video could not be analyzed: '+escapeHtml(j.error||'unknown reason')+'.';btn='Try again';}
@@ -10019,14 +10032,15 @@ function pm2VPanel(){
       ${btn?`<button class="btn sm" onclick="pm2VFind()">${btn}</button>`:''}</div>`:'';
   const lbl={make:'✓ make',miss:'✗ miss',unsure:'? not sure'};
   const list=shots.length?`<div class="row" style="justify-content:space-between;align-items:center;margin-top:12px">
-      <b>Shots: ${t.att?`${t.made}/${t.att} (${Math.round(100*t.made/t.att)}%) checked`:'none checked yet'}${t.todo?` · ${t.todo} to check`:''}</b>
+      <b>Shots: ${t.att?pm2VSplit(v)+' checked':'none checked yet'}${t.todo?` · ${t.todo} to check`:''}</b>
       ${ed&&shots.some(x=>x.status==='new'&&x.result!=='unsure')?`<button class="btn sm" onclick="pm2VOkAll()">✓ Calls look right: count them</button>`:''}</div>
-    <div class="clienttag">▶ plays from 3 seconds before the shot. Fix a wrong call with ✓ or ✗; ✕ means it was not a shot.</div>
-    <div style="margin-top:6px">${shots.map(x=>`<div class="pm2do" style="align-items:center;${x.status==='skip'?'opacity:.45':''}">
+    <div class="clienttag">▶ plays from 3 seconds before the shot. Fix a wrong call with ✓ or ✗; ✕ means it was not a shot. The list next to a shot says what it was, for example a free throw.</div>
+    <div style="margin-top:6px">${shots.map(x=>`<div class="pm2do" style="align-items:center;flex-wrap:wrap;${x.status==='skip'?'opacity:.45':''}">
       <span style="font-weight:800;min-width:42px">${pm2VFmt(x.at)}</span>
-      <div class="grow"><b style="color:${x.status==='skip'?'inherit':x.result==='make'?'var(--green)':x.result==='miss'?'var(--red)':'inherit'}">${x.status==='skip'?'Not a shot':lbl[x.result]}</b>
+      <div class="grow" style="flex:1 0 140px"><b style="color:${x.status==='skip'?'inherit':x.result==='make'?'var(--green)':x.result==='miss'?'var(--red)':'inherit'}">${x.status==='skip'?'Not a shot':lbl[x.result]}</b>
         <span class="clienttag">${x.status==='ok'?'checked':x.status==='new'?'detector'+(x.conf!=null?' '+Math.round(x.conf*100)+'%':''):''}</span></div>
       <button class="btn ghost sm" onclick="pm2VSeek(${x.at})">▶</button>
+      ${ed&&x.status!=='skip'?`<select aria-label="What this shot was" style="width:auto;padding:4px 6px" onchange="pm2VShot('${x.id}',{shot:this.value})">${PM2V_METRICS.map(k=>`<option value="${k}" ${pm2VShotOf(x)===k?'selected':''}>${PM2V_SHORT[k]}</option>`).join('')}</select>`:pm2VShotOf(x)!==v.metric?`<span class="clienttag">${PM2V_SHORT[pm2VShotOf(x)]}</span>`:''}
       ${ed?(x.status==='skip'?`<button class="btn ghost sm" onclick="pm2VShot('${x.id}',{status:'new'})">↶</button>`
         :`<button class="btn ghost sm" title="Make" onclick="pm2VShot('${x.id}',{result:'make',status:'ok'})">✓</button><button class="btn ghost sm" title="Miss" onclick="pm2VShot('${x.id}',{result:'miss',status:'ok'})">✗</button><button class="btn ghost sm" title="Not a shot" onclick="pm2VShot('${x.id}',{status:'skip'})">✕</button>`):''}
     </div>`).join('')}</div>`
@@ -10166,26 +10180,36 @@ async function pm2Extend(days){
 }
 function pm2LogSheet(){
   const g=pm2Active(),m=g?pm2Metric(g.metric):null;
-  const kinds=AUTH==='client'?['home','team','rx','note']:['rx','home','team','note'];
+  const kinds=AUTH==='client'?['home','team','game','rx','note']:['rx','home','team','game','note'];
+  const ms=PM2_METRICS.filter(x=>!x.custom||(m&&m.custom)),cur=m?m.k:'ft';
   openModal('＋ Log work',`
     <div class="row"><div class="field" style="flex:2"><label class="f">What</label><select id="pmlK">${kinds.map(k=>`<option value="${k}">${PM2_KINDS[k]}</option>`).join('')}</select></div>
       <div class="field" style="flex:1"><label class="f">Date</label><input id="pmlD" type="date" value="${todayISO()}" max="${todayISO()}"></div>
       <div class="field" style="flex:1"><label class="f">Minutes</label><input id="pmlMin" type="number" min="0" step="5"></div></div>
-    ${m?(m.pct?`<label class="f">Measured: ${escapeHtml(m.l.replace(' %',''))} (optional)</label><div class="row">
-        <div class="field" style="flex:1"><input id="pmlMade" type="number" min="0" placeholder="made"></div>
-        <div class="field" style="flex:1"><input id="pmlAtt" type="number" min="0" placeholder="attempts"></div></div>`
-      :`<div class="field"><label class="f">Measured: ${escapeHtml(pm2Name(g,m))} (optional)</label><input id="pmlVal" type="number" step="any"></div>`):''}
+    <label class="f">Measured (optional)</label><div class="row">
+      <div class="field" style="flex:2"><select id="pmlM" onchange="pm2LogSync()">${ms.map(x=>`<option value="${x.k}" ${x.k===cur?'selected':''}>${escapeHtml(x.custom?pm2Name(g,x):x.pct?x.unit.replace(/^./,c=>c.toUpperCase()):x.l.replace(' per session',''))}${m&&x.k===m.k?' (current goal)':''}</option>`).join('')}</select></div>
+      <div class="field pmlP" style="flex:1"><input id="pmlMade" type="number" min="0" placeholder="made"></div>
+      <div class="field pmlP" style="flex:1"><input id="pmlAtt" type="number" min="0" placeholder="attempts"></div>
+      <div class="field pmlV" style="flex:2"><input id="pmlVal" type="number" step="any" placeholder="number"></div></div>
+    <div class="clienttag" id="pmlTeam" style="display:none">Practices and games recorded in Team Master already count here. Log one only if it was not recorded there.</div>
     <div class="field"><label class="f">Note</label><textarea id="pmlN" rows="2" placeholder="${AUTH==='client'?'e.g. 3 x 50 free throws, worked on the follow-through':'What was worked on'}"></textarea></div>
-    ${m?`<div class="clienttag">A measured result goes on the Check chart for the current goal.</div>`:''}`,
+    <div class="clienttag">${m?'A result for the current goal goes on its Check chart. Other numbers show under Plan.':'A measured result shows under Plan, and counts once it becomes a goal.'}</div>`,
     `<button class="btn ghost" onclick="closeModal()">Cancel</button><button class="btn" onclick="pm2SaveLog()">Save</button>`);
+  $('#pmlK').onchange=pm2LogSync;pm2LogSync();
+}
+function pm2LogSync(){
+  const p=!!(pm2Metric($('#pmlM').value)||{}).pct;
+  document.querySelectorAll('.pmlP').forEach(e=>e.style.display=p?'':'none');document.querySelectorAll('.pmlV').forEach(e=>e.style.display=p?'none':'');
+  $('#pmlTeam').style.display=['team','game'].includes($('#pmlK').value)?'':'none';
 }
 async function pm2SaveLog(){
-  const g=pm2Active(),m=g?pm2Metric(g.metric):null,num=id=>{const e=$(id);return e&&e.value!==''?+e.value:null;};
-  const made=num('#pmlMade'),att=num('#pmlAtt'),val=num('#pmlVal'),note=$('#pmlN').value.trim();
-  if(att!=null&&(made==null||made>att||att<=0))return flash('Made must be between 0 and the attempts',true);
+  const g=pm2Active(),m=pm2Metric($('#pmlM').value),num=id=>{const e=$(id);return e&&e.value!==''?+e.value:null;};
+  const made=m.pct?num('#pmlMade'):null,att=m.pct?num('#pmlAtt'):null,val=m.pct?null:num('#pmlVal'),note=$('#pmlN').value.trim();
+  if((att!=null||made!=null)&&(made==null||att==null||made<0||made>att||att<=0))return flash('Made must be between 0 and the attempts',true);
   if(!note&&att==null&&val==null&&num('#pmlMin')==null)return flash('Add a note, the minutes or a result',true);
   const row=Object.assign({customer_id:PM2.cid,date:$('#pmlD').value||todayISO(),kind:$('#pmlK').value,mins:num('#pmlMin'),
-    metric:m&&(att!=null||val!=null)?m.k:null,made:att!=null?made:null,att,value:val,note:note||null,goal_id:g?g.id:null},pm2By());
+    metric:att!=null||val!=null?m.k:null,made:att!=null?made:null,att,value:val,note:note||null,
+    goal_id:g&&(g.metric===m.k||(att==null&&val==null))?g.id:null},pm2By());
   try{await pm2Write('pm_log','insert',row);closeModal();flash('Logged');pm2Load(PM2.cid,true);}
   catch(e){flash('Could not save: '+((e&&e.message)||e),true);}
 }

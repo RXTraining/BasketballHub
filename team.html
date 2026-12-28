@@ -481,7 +481,7 @@ The link is for that one game only. It never shows ratings, player pages, attend
 As a coach you can do everything a team manager does, and you also shape what the team measures and how players are rated.
 
 - **Roster**: **+ Add player**, or **Paste a list** with one player per line — jersey, name, position (for example `12 Sam F`). First name plus jersey is enough. Untick **Active** for a player who leaves; their history stays.
-- **Drills**: a new team starts with eight standard drills (scrimmage, 3-on-3 to 11, shell stops, rebounding war, spot shooting, free throws, 1-minute layups, defensive effort). **+ New drill** adds your own: a *team* drill scored in points, optionally to a target; or an *individual* drill scored by makes out of attempts, a count, or a 1–5 rating.
+- **Drills**: a new team starts with eight standard drills (scrimmage, 3-on-3 to 11, shell stops, rebounding war, spot shooting, free throws, 1-minute layups, defensive effort). **+ New drill** adds your own: a *team* drill scored in points, optionally to a target; or an *individual* drill scored by makes out of attempts, a count, or a 1–5 rating. A makes drill can count toward **Free throw %** (Counts toward): its makes then join the game free throws in Player Master and on the player page.
 - **Ratings tab**: every player on seven skills plus an overall (OVR), where 50 is the team average. Tap a column to sort, a player for their page; switch between the whole season and the last 30 days. A “few drills” tag means fewer than 3 team drills so far.
 - **⚙ Weights**: decide how much each skill counts toward OVR for your team (default shooting 20; scoring, rebounding, playmaking, defense and winning 15 each; coach rating 5).
 - **Player page**: skill bars against the team average, points and win rating over time, season totals, every practice and every game.
@@ -607,7 +607,7 @@ const SPORTS={
       {name:'Shell drill — stops',kind:'team',scoring:{type:'points',target:5},notes:'+1 to the defence for every stop'},
       {name:'Rebounding war',kind:'team',scoring:{type:'points',target:7},notes:'+1 for every board'},
       {name:'Spot shooting (5 spots × 5)',kind:'individual',scoring:{type:'makes',attempts:25}},
-      {name:'Free throws (10)',kind:'individual',scoring:{type:'makes',attempts:10}},
+      {name:'Free throws (10)',kind:'individual',scoring:{type:'makes',attempts:10,shot:'ft'}},
       {name:'1-minute layups',kind:'individual',scoring:{type:'count'}},
       {name:'Defensive slides — effort',kind:'individual',scoring:{type:'rating',max:5}}],
     skills:[
@@ -1095,6 +1095,14 @@ const sess=()=>S.sessions.find(s=>s.id===V.sessionId);
 const seg=id=>S.segments.find(g=>g.id===id);
 const player=id=>S.players.find(p=>p.id===id);
 const drill=id=>S.drills.find(d=>d.id===id);
+/* Free throw drills count toward Free throw %, not Shooting drill %. A drill says so itself
+   (scoring.shot); one made before that existed is known by its name. pm_player() in the database uses
+   the same rule and returns these makes as ftd_make / ftd_miss. */
+const isFtDrill=d=>!!d&&((d.scoring||{}).shot?d.scoring.shot==='ft':/free[ -]?throw|foul shot/i.test(d.name||''));
+function ftSplit(evs){            // counts by type, with free throw drill makes under their own name
+  const seg={};H.segments.forEach(g=>seg[g.id]=g);
+  return counts(evs.map(e=>/^drill_(make|miss)$/.test(e.type)&&isFtDrill(drill((seg[e.segment_id]||{}).drill_id))?{type:e.type.replace('drill_','ftd_')}:e));
+}
 const sport=()=>SPORTS[sportKey(team()&&team().sport)];
 const actOf=k=>sport().actions.find(a=>a.k===k);
 const pname=p=>p?((p.jersey?'#'+p.jersey+' ':'')+p.name):'?';
@@ -1316,8 +1324,8 @@ function playerHistory(pid){
       const sc=(g.squads||[]).map(x=>H.events.filter(e=>!e.void&&e.segment_id===g.id&&e.squad===x.id).reduce((a,e)=>a+evPts(e),0));
       const mine=sc[(g.squads||[]).indexOf(q)],top=Math.max(...sc);
       if(top>0){if(mine===top&&sc.filter(v=>v===top).length===1)w++;else if(mine<top)l++;}});
-    const c=t=>ev.filter(e=>e.type===t).length;
-    rows.push({s,n:counts(ev),pts:ev.reduce((a,e)=>a+evPts(e),0),fgm:c('fg2_make')+c('fg3_make'),fga:c('fg2_make')+c('fg3_make')+c('fg2_miss')+c('fg3_miss'),
+    const c=t=>ev.filter(e=>e.type===t).length,f=ftSplit(ev);
+    rows.push({s,n:counts(ev),ftm:(f.ft_make||0)+(f.ftd_make||0),fta:(f.ft_make||0)+(f.ft_miss||0)+(f.ftd_make||0)+(f.ftd_miss||0),pts:ev.reduce((a,e)=>a+evPts(e),0),fgm:c('fg2_make')+c('fg3_make'),fga:c('fg2_make')+c('fg3_make')+c('fg2_miss')+c('fg3_miss'),
       reb:c('oreb')+c('dreb'),ast:c('ast'),stl:c('stl'),blk:c('blk'),tov:c('tov'),w,l});
   });
   // Elo after each practice: recompute with the history cut at that date
@@ -3855,7 +3863,7 @@ function vPlayer(){
     :h.pts+' pts, '+h.fgm+'-'+h.fga+' FG, '+h.reb+' reb, '+h.ast+' ast')}));
   const totN={};hist.forEach(h=>Object.entries(h.n).forEach(([k,v])=>totN[k]=(totN[k]||0)+v));
   CHARTS.elo=hist.map(h=>({x:lab(h.s),y:h.elo,tip:fmtDate(h.s.date)+': win rating '+h.elo+' (team drills '+h.w+'-'+h.l+')'}));
-  const tot=hist.reduce((a,h)=>{['pts','fgm','fga','reb','ast','stl','blk','tov','w','l'].forEach(k=>a[k]=(a[k]||0)+h[k]);return a;},{});
+  const tot=hist.reduce((a,h)=>{['pts','fgm','fga','ftm','fta','reb','ast','stl','blk','tov','w','l'].forEach(k=>a[k]=(a[k]||0)+h[k]);return a;},{});
   return head+pmLink+`
     <div class="panel"><div class="row"><div class="grow"><div class="small muted">Overall</div>
       <div style="font-size:44px;font-weight:900;color:var(--accent);line-height:1">${R.overall==null?'–':R.overall}</div>
@@ -3869,10 +3877,10 @@ function vPlayer(){
       <tr><td>${hist.length}</td>${colCells(totN)}<td>${tot.w||0}-${tot.l||0}</td></tr></table></div>
     <h2>Practice by practice</h2><div class="panel scroll" style="padding:6px"><table class="box"><tr><th>Date</th>${colHeads()}<th>W-L</th></tr>
       ${hist.slice().reverse().map(h=>`<tr style="cursor:pointer" onclick="openSession('${h.s.id}')"><td>${fmtDate(h.s.date)}</td>${colCells(h.n)}<td>${h.w}-${h.l}</td></tr>`).join('')}</table></div>`
-    :`<h2>Season</h2><div class="panel scroll" style="padding:6px"><table class="box"><tr><th>Practices</th><th>PTS</th><th>FG</th><th>REB</th><th>AST</th><th>STL</th><th>BLK</th><th>TO</th><th>Drills W-L</th></tr>
-      <tr><td>${hist.length}</td><td>${tot.pts||0}</td><td>${tot.fgm||0}-${tot.fga||0}</td><td>${tot.reb||0}</td><td>${tot.ast||0}</td><td>${tot.stl||0}</td><td>${tot.blk||0}</td><td>${tot.tov||0}</td><td>${tot.w||0}-${tot.l||0}</td></tr></table></div>
-    <h2>Practice by practice</h2><div class="panel scroll" style="padding:6px"><table class="box"><tr><th>Date</th><th>PTS</th><th>FG</th><th>REB</th><th>AST</th><th>STL</th><th>TO</th><th>W-L</th></tr>
-      ${hist.slice().reverse().map(h=>`<tr style="cursor:pointer" onclick="openSession('${h.s.id}')"><td>${fmtDate(h.s.date)}</td><td><b>${h.pts}</b></td><td>${h.fgm}-${h.fga}</td><td>${h.reb}</td><td>${h.ast}</td><td>${h.stl}</td><td>${h.tov}</td><td>${h.w}-${h.l}</td></tr>`).join('')}</table></div>`}
+    :`<h2>Season</h2><div class="panel scroll" style="padding:6px"><table class="box"><tr><th>Practices</th><th>PTS</th><th>FG</th><th title="Free throws, in play and in free throw drills">FT</th><th>REB</th><th>AST</th><th>STL</th><th>BLK</th><th>TO</th><th>Drills W-L</th></tr>
+      <tr><td>${hist.length}</td><td>${tot.pts||0}</td><td>${tot.fgm||0}-${tot.fga||0}</td><td>${tot.ftm||0}-${tot.fta||0}</td><td>${tot.reb||0}</td><td>${tot.ast||0}</td><td>${tot.stl||0}</td><td>${tot.blk||0}</td><td>${tot.tov||0}</td><td>${tot.w||0}-${tot.l||0}</td></tr></table></div>
+    <h2>Practice by practice</h2><div class="panel scroll" style="padding:6px"><table class="box"><tr><th>Date</th><th>PTS</th><th>FG</th><th>FT</th><th>REB</th><th>AST</th><th>STL</th><th>TO</th><th>W-L</th></tr>
+      ${hist.slice().reverse().map(h=>`<tr style="cursor:pointer" onclick="openSession('${h.s.id}')"><td>${fmtDate(h.s.date)}</td><td><b>${h.pts}</b></td><td>${h.fgm}-${h.fga}</td><td>${h.ftm}-${h.fta}</td><td>${h.reb}</td><td>${h.ast}</td><td>${h.stl}</td><td>${h.tov}</td><td>${h.w}-${h.l}</td></tr>`).join('')}</table></div>`}
     ${playerGamesHtml(p.id)}
     ${can('coach')?`<button class="btn ghost wide" onclick="playerForm('${p.id}')">Edit player</button>`:''}`;
 }
@@ -3905,13 +3913,13 @@ function playerGamesHtml(pid){
     V.sessionId=s.id;S.segments=H.segments.filter(g=>g.session_id===s.id);S.events=H.events.filter(e=>e.session_id===s.id);
     if(!S.segments.length||!(s.attendance||[]).includes(pid))return;
     const st=gameState(new Date((S.segments[S.segments.length-1].ended)||Date.now()).getTime());
-    const b=st.box[pid]||{};rows.push({s,min:st.min[pid]||0,pts:b.pts||0,pm:st.pm[pid]||0,pf:b.foul||0,res:st.score.us+'-'+st.score.opp+(st.score.us>st.score.opp?' W':st.score.us<st.score.opp?' L':'')});
+    const b=st.box[pid]||{};rows.push({s,min:st.min[pid]||0,pts:b.pts||0,ftm:b.ft_make||0,fta:(b.ft_make||0)+(b.ft_miss||0),pm:st.pm[pid]||0,pf:b.foul||0,res:st.score.us+'-'+st.score.opp+(st.score.us>st.score.opp?' W':st.score.us<st.score.opp?' L':'')});
   });
   V.sessionId=keep.sid;S.segments=keep.segs;S.events=keep.evs;
   if(!rows.length)return '';
-  const fl=sport().game.fouls;
-  return `<h2>Games</h2><div class="panel scroll" style="padding:6px"><table class="box"><tr><th>Game</th><th>Result</th><th>MIN</th><th>${sport().pts.h}</th>${fl?'<th>PF</th>':''}<th>+/−</th><th>Video</th></tr>
-    ${rows.map(r=>`<tr style="cursor:pointer" onclick="openSession('${r.s.id}')"><td>${fmtDate(r.s.date)} vs ${esc(r.s.opponent||'')}</td><td>${r.res}</td><td>${fmtClock(r.min)}</td><td><b>${r.pts}</b></td>${fl?`<td>${r.pf}</td>`:''}<td><b>${r.pm>0?'+':''}${r.pm}</b></td>
+  const fl=sport().game.fouls,hasFt=sport().actions.some(a=>a.k==='ft_make');
+  return `<h2>Games</h2><div class="panel scroll" style="padding:6px"><table class="box"><tr><th>Game</th><th>Result</th><th>MIN</th><th>${sport().pts.h}</th>${hasFt?'<th>FT</th>':''}${fl?'<th>PF</th>':''}<th>+/−</th><th>Video</th></tr>
+    ${rows.map(r=>`<tr style="cursor:pointer" onclick="openSession('${r.s.id}')"><td>${fmtDate(r.s.date)} vs ${esc(r.s.opponent||'')}</td><td>${r.res}</td><td>${fmtClock(r.min)}</td><td><b>${r.pts}</b></td>${hasFt?`<td>${r.ftm}-${r.fta}</td>`:''}${fl?`<td>${r.pf}</td>`:''}<td><b>${r.pm>0?'+':''}${r.pm}</b></td>
       <td>${vMeta(r.s)?`<button class="btn sm" title="This player's plays in the game video" onclick="event.stopPropagation();openGameVideo('${r.s.id}','${pid}')">▶ Plays</button>`:''}</td></tr>`).join('')}</table></div>`;
 }
 
@@ -3926,7 +3934,7 @@ function playerGamesHtml(pid){
    else. Video analysis (free detector now, an AI model later) plugs in as one more source for Plan/Check.
    ============================================================================================= */
 const PM_KINDS={rx:'🏀 RX session',home:'🏠 Home work',extra:'👥 Extra team work',note:'📝 Coach note'};
-const PM_SKILL_METRIC={shooting:['fg','drill'],scoring:['pts'],rebounding:['reb'],playmaking:['n_ast','n_key_pass'],
+const PM_SKILL_METRIC={shooting:['fg','ft','drill'],scoring:['pts'],rebounding:['reb'],playmaking:['n_ast','n_key_pass'],
   defense:['n_stl','n_tackle','n_intc'],winning:['pts'],effort:['drill']};
 const PM_SKILL_DRILL={shooting:/shoot|free throw|spot|layup|finish|penalt/i,scoring:/shoot|layup|finish|1-on-1|scrimmage/i,
   rebounding:/rebound|board/i,playmaking:/pass|rondo|3-on-3|small-sided|scrimmage/i,defense:/defen|slide|shell|stop|1v1/i,
@@ -3937,7 +3945,7 @@ function pmMetrics(){
   if(has('fg2_make')){
     out.push({k:'fg',l:'Field goal %',pct:true,mk:['fg2_make','fg3_make'],ms:['fg2_miss','fg3_miss']});
     out.push({k:'tp',l:'3-point %',pct:true,mk:['fg3_make'],ms:['fg3_miss']});
-    out.push({k:'ft',l:'Free throw %',pct:true,mk:['ft_make'],ms:['ft_miss']});
+    out.push({k:'ft',l:'Free throw %',pct:true,mk:['ft_make','ftd_make'],ms:['ft_miss','ftd_miss']});
   }
   out.push({k:'drill',l:'Drill makes %',pct:true,mk:['drill_make'],ms:['drill_miss']});
   if(SP.pts)out.push({k:'pts',l:SP.pts.word.replace(/^./,c=>c.toUpperCase())+' per session'});
@@ -3959,7 +3967,7 @@ function pmSeries(pid,m){
   const by={};H.events.forEach(e=>{if(!e.void&&e.player_id===pid)(by[e.session_id]=by[e.session_id]||[]).push(e);});
   return S.sessions.filter(s=>s.team_id===V.teamId&&rec.has(s.id)&&((s.attendance||[]).includes(pid)||by[s.id]))
     .sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:0).map(s=>{
-      const ev=by[s.id]||[],n=counts(ev);
+      const ev=by[s.id]||[],n=ftSplit(ev);
       if(m.pct){const num=m.mk.reduce((a,k)=>a+(n[k]||0),0),den=num+m.ms.reduce((a,k)=>a+(n[k]||0),0);
         return den?{s,y:Math.round(100*num/den),num,den,game:isGame(s)}:null;}
       const y=m.sum?m.sum.reduce((a,k)=>a+(n[k]||0),0):ev.reduce((a,e)=>a+evPts(e),0);
@@ -4046,10 +4054,10 @@ function pmxShared(){                  // RLS hands a coach only the shares made
   return (PMXS[tid]||{}).set||new Set();
 }
 const PMX_M={fg:{l:'Field goal %',pct:1,mk:['fg2_make','fg3_make'],ms:['fg2_miss','fg3_miss']},tp:{l:'3-point %',pct:1,mk:['fg3_make'],ms:['fg3_miss']},
-  ft:{l:'Free throw %',pct:1,mk:['ft_make'],ms:['ft_miss']},drill:{l:'Shooting drill %',pct:1,mk:['drill_make'],ms:['drill_miss']},
+  ft:{l:'Free throw %',pct:1,mk:['ft_make','ftd_make'],ms:['ft_miss','ftd_miss']},drill:{l:'Shooting drill %',pct:1,mk:['drill_make'],ms:['drill_miss']},
   pts:{l:'Points per session',pts:1},reb:{l:'Rebounds per session',sum:['oreb','dreb']},ast:{l:'Assists per session',sum:['ast']},
   stl:{l:'Steals per session',sum:['stl']},tov:{l:'Turnovers per session',sum:['tov'],low:1},custom:{l:'Own measure',custom:1}};
-const PMX_K={rx:'🏀 RX session',home:'🏠 Home work',team:'👥 Team practice',note:'📝 Note',video:'🎥 Video'};
+const PMX_K={rx:'🏀 RX session',home:'🏠 Home work',team:'👥 Team practice',game:'🏆 Game',note:'📝 Note',video:'🎥 Video'};
 async function pmxLoad(cid){
   const c=PMX[cid]=Object.assign(PMX[cid]||{},{loading:true});
   try{
@@ -4105,7 +4113,7 @@ function pmxPanel(p){
   const old=D.goals.filter(x=>x.status!=='active').sort((a,b)=>(b.closed||'').localeCompare(a.closed||'')).slice(0,3);
   return box(`${goal}
     ${log.length?`<div class="small" style="margin-top:10px"><b>Recent work</b></div><div class="list">${log.map(x=>{const m=PMX_M[x.metric];
-      return `<div class="item" style="cursor:default"><div class="grow"><b>${PMX_K[x.kind]||esc(x.kind)}</b>${x.att>0?` · ${x.made}/${x.att}`:x.value!=null?' · '+esc(String(x.value)):''}${x.mins?` · ${Number(x.mins)} min`:''}
+      return `<div class="item" style="cursor:default"><div class="grow"><b>${PMX_K[x.kind]||esc(x.kind)}</b>${x.att>0?` · ${x.made}/${x.att}${m?' '+esc(m.l.replace(' %','').toLowerCase()):''}`:x.value!=null?' · '+esc(String(x.value)):''}${x.mins?` · ${Number(x.mins)} min`:''}
         <div class="small muted">${fmtDate(x.date)}${x.note?' — '+esc(x.note):''}${x.by_role?' · by '+esc(pmxBy(x)):''}</div></div></div>`;}).join('')}</div>`:''}
     ${old.length?`<div class="small" style="margin-top:8px"><b>Earlier goals:</b> ${old.map(x=>`${pmxGoal(x)} <span class="muted">(${esc(x.status)})</span>`).join(' · ')}</div>`:''}
     <div class="small muted" style="margin-top:8px">${MODE==='owner'?(shared?'Shared with this team\'s coaches.':'Not shared with this team; its coaches do not see this.')
@@ -4426,7 +4434,7 @@ function drillDesc(d){
 function drillForm(id){
   const d=id?drill(id):null;const s=(d&&d.scoring)||{};
   openSheet(`<h2 style="margin-top:0">${d?'Edit drill':'New drill'}</h2>
-    <label class="f">Name</label><input id="dN" value="${esc(d?d.name:'')}" placeholder="4-on-4 shell">
+    <label class="f">Name</label><input id="dN" ${s.shot?'':`oninput="const q=$('#dSh');if(q&&!q.dataset.set)q.value=isFtDrill({name:this.value})?'ft':'drill'"`} value="${esc(d?d.name:'')}" placeholder="4-on-4 shell">
     <label class="f">Type</label><select id="dK" onchange="drillFormSync()"><option value="team" ${!d||d.kind==='team'?'selected':''}>Team — squads compete for points</option>
       <option value="individual" ${d&&d.kind==='individual'?'selected':''}>Individual — each player scored</option></select>
     <div id="dTeam"><label class="f">Play to (optional)</label><input id="dT" inputmode="numeric" value="${esc(s.target||'')}" placeholder="e.g. 11"></div>
@@ -4436,7 +4444,8 @@ function drillForm(id){
       <option value="rating" ${s.type==='rating'?'selected':''}>Coach rating 1–5</option>
       <option value="time" ${s.type==='time'?'selected':''}>Time (sprints, runs) — fastest counts</option>
       <option value="distance" ${s.type==='distance'?'selected':''}>Distance (jumps, throws) — longest counts</option></select>
-      <div id="dAwrap"><label class="f">Attempts each</label><input id="dA" inputmode="numeric" value="${esc(s.attempts||'')}" placeholder="10"></div>
+      <div id="dAwrap"><label class="f">Attempts each</label><input id="dA" inputmode="numeric" value="${esc(s.attempts||'')}" placeholder="10">
+        ${sport().actions.some(a=>a.k==='ft_make')?`<label class="f">Counts toward</label><select id="dSh" onchange="this.dataset.set=1"><option value="drill">Shooting drill %</option><option value="ft" ${isFtDrill(d)?'selected':''}>Free throw %</option></select>`:''}</div>
       <div id="dUwrap"><label class="f">Measured in</label><select id="dU"><option value="ft" ${s.unit!=='m'?'selected':''}>Feet</option><option value="m" ${s.unit==='m'?'selected':''}>Metres</option></select></div>
       ${sport().measureSkills?`<div id="dSkwrap"><label class="f">Counts toward</label><select id="dSk">${sport().measureSkills.map(([k,l])=>
         `<option value="${k}" ${(d?measureSkill(d):'speed')===k?'selected':''}>${l}</option>`).join('')}</select></div>`:''}</div>
@@ -4457,7 +4466,7 @@ function saveDrill(id){
   const name=$('#dN').value.trim();if(!name)return toast('Enter a name',true);
   const kind=$('#dK').value;let scoring;
   if(kind==='team'){scoring={type:'points'};const t=parseInt($('#dT').value);if(t>0)scoring.target=t;}
-  else{scoring={type:$('#dS').value};if(scoring.type==='makes'){const a=parseInt($('#dA').value);if(a>0)scoring.attempts=a;}if(scoring.type==='rating')scoring.max=5;
+  else{scoring={type:$('#dS').value};if(scoring.type==='makes'){const a=parseInt($('#dA').value);if(a>0)scoring.attempts=a;if($('#dSh'))scoring.shot=$('#dSh').value;}if(scoring.type==='rating')scoring.max=5;
     if(scoring.type==='distance')scoring.unit=$('#dU').value;
     if(isMeasure(scoring)&&$('#dSk'))scoring.skill=$('#dSk').value;}
   const ex=id?drill(id):null;
