@@ -309,6 +309,14 @@ h3.g3{font-size:16px;margin:16px 0 6px;scroll-margin-top:64px}
 /* read-only (viewer) on practice / drill / game screens: no recording controls */
 body.share #sync, body.share #signout, body.share #guideBtn, body.share [data-mgr]{display:none!important}
 body.ro .pad, body.ro .sticky-bottom, body.ro .sq button, body.ro .ind button, body.ro [data-mgr]{display:none!important}
+.pmsteps{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:12px 0 4px}
+.pmsteps>div{border:1px solid var(--line);border-radius:12px;padding:8px;background:var(--panel);display:flex;flex-direction:column;gap:2px;opacity:.6}
+.pmsteps>div.on{opacity:1;border-color:var(--accent);background:#f1f7e8;box-shadow:0 0 0 2px rgba(77,128,0,.15)}
+.pmsteps b{font-size:20px;color:var(--accent);line-height:1} .pmsteps span{font-weight:800;font-size:13px} .pmsteps small{font-size:11px;color:var(--muted)}
+@media (max-width:520px){.pmsteps small{display:none}}
+.pmbar{position:relative;height:8px;background:var(--panel2);border-radius:5px;margin-top:4px;overflow:hidden}
+.pmbar>div{position:absolute;left:0;top:0;bottom:0;background:var(--accent);border-radius:5px}
+.pmgoal{border-color:var(--accent)}
 </style>
 </head>
 <body>
@@ -2604,7 +2612,7 @@ function render(){
     const f={share:vShare,gvideo:vGameVideo,sharegone:vShareGone}[V.name]||vShare;
     bTipHide();$('#app').innerHTML=f();$('#guideBtn').style.display='none';return;
   }
-  const f={login:vLogin,teams:vTeams,team:vTeam,session:vSession,drill:vDrill,summary:vSummary,player:vPlayer,game:vGame,gsummary:vGameSummary,gvideo:vGameVideo,guide:vGuide,board:vBoard}[V.name]||vTeams;
+  const f={login:vLogin,teams:vTeams,team:vTeam,session:vSession,drill:vDrill,summary:vSummary,player:vPlayer,pm:vPM,game:vGame,gsummary:vGameSummary,gvideo:vGameVideo,guide:vGuide,board:vBoard}[V.name]||vTeams;
   document.body.classList.toggle('ro',['session','drill','game'].includes(V.name)&&!!V.teamId&&!can('manager'));
   // live recording screens get the one-screen phone layout (see body.live in the CSS)
   document.body.classList.toggle('live',V.name==='drill'||V.name==='game');
@@ -2719,18 +2727,18 @@ function vTeam(){
   const t=team();if(!t)return vTeams();
   const o=S.orgs.find(x=>x.id===t.org_id);
   const tab=V.tab||'practices';
-  const tabs=[['practices','Practices'],['attendance','✅ Attendance'],['ratings','Ratings'],['builder','🧩 Team Builder'],['roster','Roster ('+roster().length+')'],['drills','Drills']];
+  const tabs=[['practices','Practices'],['attendance','✅ Attendance'],['ratings','Ratings'],['pmaster','⭐ Player Master'],['builder','🧩 Team Builder'],['roster','Roster ('+roster().length+')'],['drills','Drills']];
   if(sport().game)tabs.push(['board','🎯 Play Board']);
   if(can('coach'))tabs.push(['camera','📷 Camera']);
   if(MODE==='owner')tabs.push(['people','👥 People']);
   const okTab=tabs.some(x=>x[0]===tab)?tab:'practices';
-  const body={practices:tPractices,attendance:tAttendance,ratings:tRatings,builder:tBuilder,roster:tRoster,drills:tDrills,camera:tCamera,people:tPeople}[okTab]();
+  const body={practices:tPractices,attendance:tAttendance,ratings:tRatings,pmaster:tPlayerMaster,builder:tBuilder,roster:tRoster,drills:tDrills,camera:tCamera,people:tPeople}[okTab]();
   const tsp=sportKey(t.sport),TS=SPORTS[tsp];
   return `<div class="small muted"><a href="#" onclick="go('teams',{sport:'${tsp}'});return false">Teams</a> › <a href="#" onclick="setSportTab('${tsp}');go('teams',{sport:'${tsp}'});return false">${TS.icon} ${esc(TS.label)}</a> › ${esc(o?o.name:'')}</div>
     <div class="row teamhead"><h1 class="grow"><span title="${esc(TS.label)}">${TS.icon}</span> ${esc(t.name)}</h1><span class="pill ${MODE==='owner'?'':'blue'}">${ROLE_LABEL[roleOf()]||''}</span>
       ${MODE==='owner'?`<button class="btn ghost sm" onclick="teamForm('${t.id}')">Edit</button>`:''}</div>
     <div class="small muted">${esc([o&&o.league,t.level,t.season].filter(Boolean).join(' · '))}</div>
-    <div class="tabs">${tabs.map(([k,l])=>`<button class="${okTab===k?'on':''}" onclick="${k==='board'?'openBoard()':(k==='ratings'||k==='builder'?'H.key=null;':'')+`go('team',{tab:'${k}'})`}">${l}</button>`).join('')}</div>
+    <div class="tabs">${tabs.map(([k,l])=>`<button class="${okTab===k?'on':''}" onclick="${k==='board'?'openBoard()':(k==='ratings'||k==='builder'||k==='pmaster'?'H.key=null;':'')+`go('team',{tab:'${k}'})`}">${l}</button>`).join('')}</div>
     ${body}`;
 }
 function tPractices(){
@@ -3633,7 +3641,8 @@ function vPlayer(){
   const head=`<div class="small muted"><a href="#" onclick="go('team',{tab:'ratings'});return false">${esc(team().name)} › Ratings</a></div>
     <div class="row"><div style="font-size:40px;font-weight:900;min-width:56px">${esc(p.jersey||'–')}</div>
       <div class="grow"><h1 style="margin:0">${esc(p.name)}</h1><div class="small muted">${esc(p.position||'')}</div></div></div>`;
-  if(wait)return head+playerAttendance(p)+wait;     // attendance needs no history, so it shows at once
+  const pmLink=`<button class="btn ghost wide" style="margin-top:8px" onclick="go('pm',{playerId:'${p.id}'})">⭐ Player Master — goal &amp; improvement plan</button>`;
+  if(wait)return head+pmLink+playerAttendance(p)+wait;     // attendance needs no history, so it shows at once
   const R=computeRatings()[p.id]||{skills:{}};const hist=playerHistory(p.id);
   const skillBars=skillList().map(s=>{const v=R.skills[s.k];
     return `<div style="margin:9px 0"><div class="row small"><b class="grow">${s.l}</b><b>${v==null?'–':v}</b></div>
@@ -3647,7 +3656,7 @@ function vPlayer(){
   const totN={};hist.forEach(h=>Object.entries(h.n).forEach(([k,v])=>totN[k]=(totN[k]||0)+v));
   CHARTS.elo=hist.map(h=>({x:lab(h.s),y:h.elo,tip:fmtDate(h.s.date)+': win rating '+h.elo+' (team drills '+h.w+'-'+h.l+')'}));
   const tot=hist.reduce((a,h)=>{['pts','fgm','fga','reb','ast','stl','blk','tov','w','l'].forEach(k=>a[k]=(a[k]||0)+h[k]);return a;},{});
-  return head+`
+  return head+pmLink+`
     <div class="panel"><div class="row"><div class="grow"><div class="small muted">Overall</div>
       <div style="font-size:44px;font-weight:900;color:var(--accent);line-height:1">${R.overall==null?'–':R.overall}</div>
       <div class="small muted">${SP.game?'':(R.runs||0)+' drill runs · '}${R.apps||0} team drills · win rating ${R.elo||1500}${R.low?' · rating still settling':''}</div></div></div>
@@ -3704,6 +3713,297 @@ function playerGamesHtml(pid){
   return `<h2>Games</h2><div class="panel scroll" style="padding:6px"><table class="box"><tr><th>Game</th><th>Result</th><th>MIN</th><th>${sport().pts.h}</th>${fl?'<th>PF</th>':''}<th>+/−</th><th>Video</th></tr>
     ${rows.map(r=>`<tr style="cursor:pointer" onclick="openSession('${r.s.id}')"><td>${fmtDate(r.s.date)} vs ${esc(r.s.opponent||'')}</td><td>${r.res}</td><td>${fmtClock(r.min)}</td><td><b>${r.pts}</b></td>${fl?`<td>${r.pf}</td>`:''}<td><b>${r.pm>0?'+':''}${r.pm}</b></td>
       <td>${vMeta(r.s)?`<button class="btn sm" title="This player's plays in the game video" onclick="event.stopPropagation();openGameVideo('${r.s.id}','${pid}')">▶ Plays</button>`:''}</td></tr>`).join('')}</table></div>`;
+}
+
+/* =============================================================================================
+   PLAYER MASTER — one player's improvement loop (Plan · Do · Check · Act), built only from data
+   Team Master already records. No AI and no new table:
+   • Plan  — the player's lowest-rated skills suggest a goal: one stat, a target and a date, plus drills.
+   • Do    — practices and games since the goal started, and a log of extra work (RX sessions, home work).
+   • Check — that stat session by session, against where the player started and the target.
+   • Act   — reached → set the next goal; not yet → keep going, change it, or drop it. Old goals stay.
+   Saved in the player's own row (tm_players.meta.pm), so it syncs and works offline like everything
+   else. Video analysis (free detector now, an AI model later) plugs in as one more source for Plan/Check.
+   ============================================================================================= */
+const PM_KINDS={rx:'🏀 RX session',home:'🏠 Home work',extra:'👥 Extra team work',note:'📝 Coach note'};
+const PM_SKILL_METRIC={shooting:['fg','drill'],scoring:['pts'],rebounding:['reb'],playmaking:['n_ast','n_key_pass'],
+  defense:['n_stl','n_tackle','n_intc'],winning:['pts'],effort:['drill']};
+const PM_SKILL_DRILL={shooting:/shoot|free throw|spot|layup|finish|penalt/i,scoring:/shoot|layup|finish|1-on-1|scrimmage/i,
+  rebounding:/rebound|board/i,playmaking:/pass|rondo|3-on-3|small-sided|scrimmage/i,defense:/defen|slide|shell|stop|1v1/i,
+  winning:/scrimmage|3-on-3|small-sided|to \d/i,effort:/effort|slide|defen/i};
+const addDays=(d,n)=>{const x=new Date(d+'T12:00:00');x.setDate(x.getDate()+n);return x.toISOString().slice(0,10);};
+function pmMetrics(){
+  const SP=sport(),A=SP.actions,has=k=>A.some(a=>a.k===k),out=[];
+  if(has('fg2_make')){
+    out.push({k:'fg',l:'Field goal %',pct:true,mk:['fg2_make','fg3_make'],ms:['fg2_miss','fg3_miss']});
+    out.push({k:'tp',l:'3-point %',pct:true,mk:['fg3_make'],ms:['fg3_miss']});
+    out.push({k:'ft',l:'Free throw %',pct:true,mk:['ft_make'],ms:['ft_miss']});
+  }
+  out.push({k:'drill',l:'Drill makes %',pct:true,mk:['drill_make'],ms:['drill_miss']});
+  if(SP.pts)out.push({k:'pts',l:SP.pts.word.replace(/^./,c=>c.toUpperCase())+' per session'});
+  if(has('oreb')&&has('dreb'))out.push({k:'reb',l:'Rebounds per session',sum:['oreb','dreb']});
+  A.filter(a=>!a.pts&&!/_miss$/.test(a.k)).forEach(a=>out.push({k:'n_'+a.k,l:a.l.replace(/[✓✗⚽]/g,'').trim()+' per session',sum:[a.k],low:a.c==='bad'}));
+  return out;
+}
+const pmMetric=k=>pmMetrics().find(m=>m.k===k);
+function pmData(p){const m=(p&&p.meta&&p.meta.pm)||{};return {goals:m.goals||[],log:m.log||[]};}
+function pmSave(pid,fn){
+  const p=player(pid);if(!p)return;const d=JSON.parse(JSON.stringify(pmData(p)));fn(d);
+  put('tm_players',Object.assign({},p,{meta:Object.assign({},p.meta||{},{pm:d})}));
+}
+const pmActive=p=>pmData(p).goals.find(g=>g.status==='active');
+/* one point per recorded session the player took part in: {s, y, num, den, game} */
+function pmSeries(pid,m){
+  if(!m)return [];
+  const rec=new Set(H.events.map(e=>e.session_id));        // sessions where anything was recorded at all
+  const by={};H.events.forEach(e=>{if(!e.void&&e.player_id===pid)(by[e.session_id]=by[e.session_id]||[]).push(e);});
+  return S.sessions.filter(s=>s.team_id===V.teamId&&rec.has(s.id)&&((s.attendance||[]).includes(pid)||by[s.id]))
+    .sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:0).map(s=>{
+      const ev=by[s.id]||[],n=counts(ev);
+      if(m.pct){const num=m.mk.reduce((a,k)=>a+(n[k]||0),0),den=num+m.ms.reduce((a,k)=>a+(n[k]||0),0);
+        return den?{s,y:Math.round(100*num/den),num,den,game:isGame(s)}:null;}
+      const y=m.sum?m.sum.reduce((a,k)=>a+(n[k]||0),0):ev.reduce((a,e)=>a+evPts(e),0);
+      return {s,y,game:isGame(s)};
+    }).filter(Boolean);
+}
+function pmAgg(pts,m){            // percentages pool the attempts; counts average per session
+  if(!pts.length)return null;
+  if(m&&m.pct){const n=pts.reduce((a,p)=>a+p.num,0),d=pts.reduce((a,p)=>a+p.den,0);return d?Math.round(100*n/d):null;}
+  return Math.round(10*avg(pts.map(p=>p.y)))/10;
+}
+const pmFmt=(v,m)=>v==null?'–':(m&&m.pct?v+'%':String(v));
+function pmBaseline(pid,m,upto){const pts=pmSeries(pid,m).filter(p=>p.s.date<=(upto||today()));return pmAgg(pts.slice(-5),m);}
+/* where a goal stands: numbers for Check, and which PDCA step the player is on */
+function pmState(pid,g){
+  const m=pmMetric(g.metric);const all=pmSeries(pid,m),after=all.filter(p=>p.s.date>=g.start);
+  const cur=pmAgg(after.slice(-3),m),base=g.base!=null?g.base:(after.length?after[0].y:null);
+  const better=(a,b)=>m&&m.low?a<=b:a>=b;
+  const reached=after.length>=2&&cur!=null&&better(cur,g.target);
+  const span=(base!=null&&g.target!==base)?(cur==null?0:(cur-base)/(g.target-base)):0;
+  const prog=Math.max(0,Math.min(100,Math.round(100*span)));
+  const days=Math.max(1,(new Date(g.by)-new Date(g.start))/864e5),gone=Math.max(0,(Date.now()-new Date(g.start+'T00:00:00'))/864e5);
+  const due=today()>g.by;
+  const stage=reached||due?'A':after.length?'C':'D';
+  const pace=prog>=Math.min(100,100*gone/days)-10;
+  return {m,all,after,cur,base,reached,prog,due,stage,pace,daysLeft:Math.ceil((new Date(g.by+'T23:59:59')-Date.now())/864e5)};
+}
+const PM_STEPS=[['P','Plan','Pick one thing to improve and a target'],['D','Do','Train it: practices, RX sessions, home work'],
+  ['C','Check','Is the number moving?'],['A','Act','Reached → next goal. Not yet → adjust']];
+function pmStepper(stage){
+  return `<div class="pmsteps">${PM_STEPS.map(([k,l,d])=>`<div class="${k===stage?'on':''}"><b>${k}</b><span>${l}</span><small>${d}</small></div>`).join('')}</div>`;
+}
+/* ---- team tab: every player and where they are in the loop ---- */
+function tPlayerMaster(){
+  const wait=needHistory();if(wait)return wait;
+  const R=computeRatings();
+  const rows=roster().map(p=>{const g=pmActive(p),st=g?pmState(p.id,g):null;return {p,g,st,r:R[p.id]||{}};});
+  const lbl={P:'Plan',D:'Do',C:'Check',A:'Act'};
+  return `<div class="panel small"><b>⭐ Player Master</b> — each player works on one thing at a time:
+      <b>Plan</b> a goal from their stats, <b>Do</b> the training, <b>Check</b> the numbers, <b>Act</b> on what they show. Then round again.
+      ${can('coach')?'Tap a player to set or review their goal.':'Tap a player to see their plan.'}</div>
+    <div class="list" style="margin-top:10px">${rows.map(({p,g,st,r})=>{
+      const stage=st?st.stage:'P';
+      return `<div class="item" onclick="go('pm',{playerId:'${p.id}'})">
+        <div style="font-size:22px;font-weight:900;min-width:44px;text-align:center">${esc(p.jersey||'–')}</div>
+        <div class="grow"><b>${esc(p.name)}</b>
+          <div class="small muted">${g?esc(pmGoalText(g,st.m)):'No goal yet'+(r.overall!=null?' · overall '+r.overall:'')}</div>
+          ${g?`<div class="pmbar"><div style="width:${st.prog}%"></div></div>`:''}</div>
+        <span class="pill ${stage==='A'?(st&&st.reached?'':'red'):stage==='P'?'gray':'blue'}">${lbl[stage]}${st&&st.reached?' ✓':''}</span></div>`;}).join('')
+      ||'<div class="empty">No players on the roster yet.</div>'}</div>`;
+}
+function pmGoalText(g,m){m=m||pmMetric(g.metric);
+  return `${m?m.l:g.metric}: ${g.base!=null?pmFmt(g.base,m)+' → ':''}${pmFmt(g.target,m)} by ${shortDate(g.by)}`;}
+/* ---- the player's PDCA page ---- */
+function vPM(){
+  const p=player(V.playerId);if(!p)return vTeam();
+  const head=`<div class="small muted"><a href="#" onclick="go('team',{tab:'pmaster'});return false">${esc(team().name)} › ⭐ Player Master</a> ·
+      <a href="#" onclick="go('player',{playerId:'${p.id}'});return false">Stats page</a></div>
+    <div class="row"><div style="font-size:40px;font-weight:900;min-width:56px">${esc(p.jersey||'–')}</div>
+      <div class="grow"><h1 style="margin:0">${esc(p.name)}</h1><div class="small muted">${esc(p.position||'')} · Player Master</div></div></div>`;
+  const wait=needHistory();if(wait)return head+wait;
+  const ed=can('coach'),d=pmData(p),g=pmActive(p),st=g?pmState(p.id,g):null;
+  return head+pmStepper(st?st.stage:'P')+pmPlan(p,g,st,ed)+pmDo(p,g,d,ed)+pmCheck(p,g,st)+pmAct(p,g,st,d,ed);
+}
+function pmPlan(p,g,st,ed){
+  const R=computeRatings()[p.id]||{skills:{}};
+  const sk=skillList().map(s=>({s,v:R.skills[s.k]})).filter(x=>x.v!=null).sort((a,b)=>a.v-b.v);
+  const weak=sk.slice(0,3),strong=sk.slice(-2).reverse();
+  const metricFor=k=>(PM_SKILL_METRIC[k]||[]).find(x=>pmMetric(x))||pmMetrics()[0].k;
+  const drills=(k)=>S.drills.filter(d=>(!d.team_id||d.team_id===V.teamId)&&d.active!==false&&PM_SKILL_DRILL[k]&&PM_SKILL_DRILL[k].test(d.name||'')).slice(0,4);
+  const focusK=g?(Object.entries(PM_SKILL_METRIC).find(([k,v])=>v.includes(g.metric))||[])[0]:(weak[0]&&weak[0].s.k);
+  const dr=focusK?drills(focusK):[];
+  return `<h2>P · Plan</h2>
+    ${g?`<div class="panel pmgoal"><div class="small muted">Current goal · set ${shortDate(g.start)}</div>
+        <div style="font-size:20px;font-weight:900;margin:2px 0">${esc(pmGoalText(g,st.m))}</div>
+        ${g.why?`<div class="small"><b>Why:</b> ${esc(g.why)}</div>`:''}
+        ${g.drills?`<div class="small"><b>How:</b> ${esc(g.drills)}</div>`:''}
+        ${ed?`<button class="btn ghost sm" style="margin-top:8px" onclick="pmGoalSheet('${p.id}','${g.id}')">Edit goal</button>`:''}</div>`
+      :`<div class="panel small muted">No goal yet. ${ed?'Pick one of the areas below, or set your own.':'The coach sets the first goal.'}
+        ${ed?`<div style="margin-top:8px"><button class="btn sm" onclick="pmGoalSheet('${p.id}')">+ Set a goal</button></div>`:''}</div>`}
+    ${sk.length?`<div class="panel"><b>Where the numbers say to look</b>
+      <div class="small muted">From practice ratings (50 = team average). Lowest first.</div>
+      ${weak.map(({s,v})=>`<div class="row" style="margin:8px 0;align-items:center">
+        <div class="grow"><div class="row small"><b class="grow">${s.l}</b><b>${v}</b></div>
+          <div class="pmbar"><div style="width:${v}%;background:${v<45?'var(--red)':v<55?'var(--yellow)':'var(--accent)'}"></div></div></div>
+        ${ed&&!g?`<button class="btn ghost sm" onclick="pmGoalSheet('${p.id}',null,'${metricFor(s.k)}','${esc(s.l)}')">Goal for this</button>`:''}</div>`).join('')}
+      ${strong.length?`<div class="small" style="margin-top:6px">💪 <b>Strengths to keep:</b> ${strong.map(x=>x.s.l+' '+x.v).join(' · ')}</div>`:''}</div>`
+      :'<div class="panel small muted">Ratings appear after a few practices with drills.</div>'}
+    <div class="panel"><b>Training for it</b>
+      ${dr.length?`<div class="small" style="margin-top:4px">Team drills that work on ${esc((skillList().find(s=>s.k===focusK)||{}).l||'this')}: ${dr.map(d=>'<b>'+esc(d.name)+'</b>').join(' · ')}</div>`:''}
+      <div class="small" style="margin-top:6px">🏀 <b>RX Training 1-on-1 or small group</b> — share this page with the RX coach and book a session on the focus area.</div>
+      <div class="row" style="margin-top:8px"><a class="btn ghost sm" href="/" target="_blank" rel="noopener">Book an RX session ↗</a>
+        <button class="btn ghost sm" onclick="pmCopy('${p.id}')">📋 Copy progress for the coach / parents</button></div></div>`;
+}
+function pmDo(p,g,d,ed){
+  const since=g?g.start:addDays(today(),-30);
+  const ss=S.sessions.filter(s=>s.team_id===V.teamId&&s.date>=since&&s.date<=today()&&(s.attendance||[]).length);
+  const pr=ss.filter(s=>!isGame(s)),gm=ss.filter(isGame),inn=a=>a.filter(s=>(s.attendance||[]).includes(p.id)).length;
+  const log=d.log.filter(x=>x.date>=since).sort((a,b)=>a.date<b.date?1:-1);
+  const mins=log.filter(x=>x.kind!=='note').reduce((a,x)=>a+(Number(x.mins)||0),0),rx=log.filter(x=>x.kind==='rx').length;
+  return `<h2>D · Do</h2><div class="panel">
+    <div class="small muted">${g?'Since the goal was set ('+shortDate(g.start)+')':'Last 30 days'}</div>
+    <div class="statrow" style="margin:6px 0 8px">
+      <div class="stat"><div class="k">Practices</div><div class="v">${inn(pr)}/${pr.length}</div></div>
+      ${sport().game?`<div class="stat"><div class="k">Games</div><div class="v">${inn(gm)}/${gm.length}</div></div>`:''}
+      <div class="stat"><div class="k">RX sessions</div><div class="v">${rx}</div></div>
+      <div class="stat"><div class="k">Extra minutes</div><div class="v">${mins}</div></div></div>
+    ${log.length?`<div class="list">${log.slice(0,12).map(x=>`<div class="item" style="cursor:default">
+        <div class="grow"><b>${PM_KINDS[x.kind]||esc(x.kind)}</b>${x.mins?` · ${Number(x.mins)} min`:''}<div class="small muted">${fmtDate(x.date)}${x.note?' — '+esc(x.note):''}</div></div>
+        ${ed?`<button class="btn ghost sm" onclick="event.stopPropagation();pmDelLog('${p.id}','${x.id}')" title="Remove">✕</button>`:''}</div>`).join('')}</div>`
+      :'<div class="small muted">Nothing logged yet. Team practices and games count on their own; log the extra work here.</div>'}
+    ${ed?`<button class="btn ghost wide" style="margin-top:8px" onclick="pmLogSheet('${p.id}')">+ Log training or a note</button>`:''}</div>`;
+}
+function pmCheck(p,g,st){
+  if(!g)return `<h2>C · Check</h2><div class="panel small muted">Once a goal is set, its number is tracked here practice by practice.</div>`;
+  const m=st.m,shown=st.all.filter(x=>x.s.date>=addDays(g.start,-60));
+  const msg=!st.after.length?'Waiting for the first practice with this stat recorded.'
+    :st.reached?'🎉 Target reached over the last sessions.'
+    :st.due?'The date has passed without reaching the target — time to act.'
+    :st.pace?`On track · ${st.daysLeft} day${st.daysLeft===1?'':'s'} left.`:`Behind pace · ${st.daysLeft} day${st.daysLeft===1?'':'s'} left.`;
+  return `<h2>C · Check</h2><div class="panel">
+    <div class="statrow" style="margin:0 0 8px">
+      <div class="stat"><div class="k">Started at</div><div class="v">${pmFmt(st.base,m)}</div></div>
+      <div class="stat"><div class="k">Now (last 3)</div><div class="v" style="color:${st.reached?'var(--green)':'var(--txt)'}">${pmFmt(st.cur,m)}</div></div>
+      <div class="stat"><div class="k">Target</div><div class="v">${pmFmt(g.target,m)}</div></div>
+      <div class="stat"><div class="k">Progress</div><div class="v">${st.prog}%</div></div></div>
+    <div class="pmbar" style="height:12px"><div style="width:${st.prog}%"></div></div>
+    <div class="small" style="margin-top:6px;font-weight:800">${msg}</div>
+    ${pmChart(shown,g,m)}</div>`;
+}
+function pmChart(pts,g,m){
+  if(pts.length<2)return '<div class="small muted" style="margin-top:6px">The chart appears after two sessions with this stat.</div>';
+  const W=340,Hh=150,pl=34,pr=14,pt=12,pb=22;
+  const ys=pts.map(p=>p.y).concat([g.target]).concat(g.base!=null?[g.base]:[]);
+  let lo=Math.min(...ys),hi=Math.max(...ys);if(hi-lo<2){hi+=1;lo-=1;}const pad=(hi-lo)*.12;lo-=pad;hi+=pad;
+  const X=i=>pl+(W-pl-pr)*i/(pts.length-1),Y=v=>pt+(Hh-pt-pb)*(1-(v-lo)/(hi-lo));
+  const si=pts.findIndex(p=>p.s.date>=g.start),every=Math.ceil(pts.length/8);
+  return `<svg viewBox="0 0 ${W} ${Hh}" style="width:100%;max-width:520px;height:auto;display:block;margin-top:8px" role="img" aria-label="${esc(m?m.l:'')} by session">
+    ${si>0?`<rect x="${X(si)-((W-pl-pr)/(pts.length-1))/2}" y="${pt}" width="${W-pr-X(si)+((W-pl-pr)/(pts.length-1))/2}" height="${Hh-pt-pb}" fill="#f1f7e8"/>
+      <text x="${X(si)}" y="${pt+9}" font-size="9" fill="#4d8000" text-anchor="middle">goal set</text>`:''}
+    <line x1="${pl}" x2="${W-pr}" y1="${Y(g.target)}" y2="${Y(g.target)}" stroke="#0b7a42" stroke-dasharray="5 4" stroke-width="1.5"/>
+    <text x="${W-pr}" y="${Y(g.target)-4}" font-size="10" fill="#0b7a42" text-anchor="end">target ${pmFmt(g.target,m)}</text>
+    ${g.base!=null?`<line x1="${pl}" x2="${W-pr}" y1="${Y(g.base)}" y2="${Y(g.base)}" stroke="#6b7a63" stroke-dasharray="2 3" stroke-width="1"/>
+      <text x="${pl+2}" y="${Y(g.base)-4}" font-size="9" fill="#6b7a63">start ${pmFmt(g.base,m)}</text>`:''}
+    <polyline fill="none" stroke="#4d8000" stroke-width="2" stroke-linejoin="round" points="${pts.map((p,i)=>X(i)+','+Y(p.y)).join(' ')}"/>
+    ${pts.map((p,i)=>`<circle cx="${X(i)}" cy="${Y(p.y)}" r="4" fill="${p.game?'#125bb0':'#4d8000'}" stroke="#fff" stroke-width="2"><title>${esc(fmtDate(p.s.date)+(p.game?' · game vs '+(p.s.opponent||''):' · practice')+': '+pmFmt(p.y,m)+(p.den?' ('+p.num+'/'+p.den+')':''))}</title></circle>`).join('')}
+    ${pts.map((p,i)=>i%every&&i!==pts.length-1?'':`<text x="${X(i)}" y="${Hh-6}" text-anchor="middle" font-size="9" fill="#6b7a63">${esc(shortDate(p.s.date))}</text>`).join('')}
+    <text x="${pl-6}" y="${Y(hi-pad)+4}" text-anchor="end" font-size="10" fill="#6b7a63">${Math.round(hi-pad)}</text>
+    <text x="${pl-6}" y="${Y(lo+pad)+4}" text-anchor="end" font-size="10" fill="#6b7a63">${Math.round(lo+pad)}</text></svg>
+  <div class="small muted">● green = practice, <span style="color:#125bb0">●</span> blue = game. Hover or tap a dot for the detail.</div>`;
+}
+function pmAct(p,g,st,d,ed){
+  const past=d.goals.filter(x=>x.status!=='active').sort((a,b)=>(a.closed||'')<(b.closed||'')?1:-1);
+  const lbl={reached:'✓ Reached',changed:'↻ Changed',dropped:'✕ Dropped'};
+  let now='';
+  if(g&&ed){
+    now=st.reached
+      ?`<div class="small" style="font-weight:800">Goal reached — lock it in and pick the next thing.</div>
+        <div class="row" style="margin-top:8px"><button class="btn grow" onclick="pmClose('${p.id}','reached',true)">✓ Next goal</button></div>`
+      :`<div class="small">${st.due?'<b>Review time.</b> ':''}What next?</div>
+        <div class="row" style="margin-top:8px;flex-wrap:wrap;gap:6px">
+          <button class="btn ghost sm" onclick="pmExtend('${p.id}')">Keep going · +3 weeks</button>
+          <button class="btn ghost sm" onclick="pmGoalSheet('${p.id}','${g.id}')">Change target or date</button>
+          <button class="btn ghost sm" onclick="pmClose('${p.id}','reached',true)">Mark reached</button>
+          <button class="btn ghost sm" onclick="pmClose('${p.id}','changed',true)">Swap for a new goal</button>
+          <button class="btn ghost sm" onclick="pmClose('${p.id}','dropped',false)">Drop it</button></div>`;
+  } else if(!g)now='<div class="small muted">Nothing to act on yet — start with a plan.</div>';
+  else now='<div class="small muted">The coach decides the next step with the player.</div>';
+  return `<h2>A · Act</h2><div class="panel">${now}</div>
+    ${past.length?`<h2>Goal history</h2><div class="panel scroll" style="padding:6px"><table class="box"><tr><th style="text-align:left">Goal</th><th>Start</th><th>End</th><th>Result</th><th>When</th></tr>
+      ${past.map(x=>{const m=pmMetric(x.metric);return `<tr><td style="text-align:left">${esc(m?m.l:x.metric)} → ${pmFmt(x.target,m)}</td><td>${pmFmt(x.base,m)}</td><td>${pmFmt(x.result,m)}</td>
+        <td>${lbl[x.status]||esc(x.status)}</td><td>${x.closed?shortDate(x.closed):''}</td></tr>`;}).join('')}</table></div>`:''}`;
+}
+/* ---- editing (coach and owner) ---- */
+function pmGoalSheet(pid,gid,metric,why){
+  const p=player(pid),g=gid?pmData(p).goals.find(x=>x.id===gid):null,ms=pmMetrics();
+  const mk=g?g.metric:(metric||ms[0].k);
+  openSheet(`<h2 style="margin-top:0">${g?'Change goal':'New goal'} — ${esc(p.name)}</h2>
+    <p class="small muted">One stat Team Master already records, a target, and a date. Short goals (3–6 weeks) work best.</p>
+    <label class="f">What to improve</label><select id="pmM" onchange="pmHint('${pid}')">${ms.map(m=>`<option value="${m.k}" ${m.k===mk?'selected':''}>${esc(m.l)}${m.low?' (lower is better)':''}</option>`).join('')}</select>
+    <div id="pmHint" class="small muted" style="margin-top:4px"></div>
+    <div class="row"><div class="grow"><label class="f">Target</label><input id="pmT" inputmode="decimal" value="${g?g.target:''}"></div>
+      <div class="grow"><label class="f">By</label><input id="pmB" type="date" value="${g?g.by:addDays(today(),42)}"></div></div>
+    <label class="f">Why this one</label><input id="pmW" value="${esc(g?g.why||'':why?why+' is one of the lowest-rated skills':'')}" placeholder="e.g. misses a lot of open shots">
+    <label class="f">How — drills and sessions</label><input id="pmD" value="${esc(g?g.drills||'':'')}" placeholder="e.g. spot shooting every practice + 2 RX 1-on-1s">
+    <div class="row" style="margin-top:16px"><button class="btn ghost grow" onclick="closeSheet()">Cancel</button>
+      <button class="btn grow" onclick="pmSaveGoal('${pid}','${gid||''}')">Save goal</button></div>`);
+  pmHint(pid);
+}
+function pmHint(pid){
+  const m=pmMetric($('#pmM').value),b=pmBaseline(pid,m),n=pmSeries(pid,m).length;
+  $('#pmHint').innerHTML=b==null?'No recorded sessions with this stat yet — the first sessions after the goal will set the starting point.'
+    :`Right now: <b>${pmFmt(b,m)}</b> over the last ${Math.min(5,n)} session${Math.min(5,n)===1?'':'s'}${m.low?'. Lower is better.':''}`;
+  const t=$('#pmT');if(t&&!t.value&&b!=null)t.placeholder='e.g. '+(m.low?Math.max(0,Math.round(b*.7*10)/10):m.pct?Math.min(100,b+7):Math.round(b*1.3*10)/10);
+}
+function pmSaveGoal(pid,gid){
+  const metric=$('#pmM').value,target=Number($('#pmT').value),by=$('#pmB').value;
+  if(!isFinite(target)||$('#pmT').value.trim()==='')return toast('Enter a target number',true);
+  if(!by)return toast('Pick a date',true);
+  const why=$('#pmW').value.trim(),drills=$('#pmD').value.trim();
+  pmSave(pid,d=>{
+    const g=gid&&d.goals.find(x=>x.id===gid);
+    if(g){if(g.metric!==metric){g.metric=metric;g.base=pmBaseline(pid,pmMetric(metric));}Object.assign(g,{target,by,why,drills});}
+    else{d.goals.forEach(x=>{if(x.status==='active'){x.status='changed';x.closed=today();}});
+      d.goals.push({id:uid(),metric,target,by,why,drills,start:today(),base:pmBaseline(pid,pmMetric(metric)),status:'active',created:new Date().toISOString()});}
+  });
+  closeSheet();toast('Goal saved');render();
+}
+function pmExtend(pid){pmSave(pid,d=>{const g=d.goals.find(x=>x.status==='active');if(g)g.by=addDays(g.by<today()?today():g.by,21);});toast('3 more weeks');render();}
+function pmClose(pid,status,next){
+  const p=player(pid),g=pmActive(p);if(!g)return;const st=pmState(pid,g);
+  if(status==='dropped'&&!confirm('Drop this goal? It stays in the goal history.'))return;
+  pmSave(pid,d=>{const x=d.goals.find(y=>y.id===g.id);Object.assign(x,{status,closed:today(),result:st.cur});});
+  render();if(next)pmGoalSheet(pid);
+}
+function pmLogSheet(pid){
+  openSheet(`<h2 style="margin-top:0">Log — ${esc(player(pid).name)}</h2>
+    <label class="f">What</label><select id="pmK">${Object.entries(PM_KINDS).map(([k,l])=>`<option value="${k}">${l}</option>`).join('')}</select>
+    <div class="row"><div class="grow"><label class="f">Date</label><input id="pmLD" type="date" value="${today()}"></div>
+      <div style="width:110px"><label class="f">Minutes</label><input id="pmLM" inputmode="numeric" placeholder="45"></div></div>
+    <label class="f">Note</label><input id="pmLN" placeholder="e.g. 150 form shots, 62 made from the elbow">
+    <div class="row" style="margin-top:16px"><button class="btn ghost grow" onclick="closeSheet()">Cancel</button>
+      <button class="btn grow" onclick="pmSaveLog('${pid}')">Save</button></div>`);
+}
+function pmSaveLog(pid){
+  const kind=$('#pmK').value,date=$('#pmLD').value||today(),mins=parseInt($('#pmLM').value)||0,note=$('#pmLN').value.trim();
+  if(kind==='note'&&!note)return toast('Write the note',true);
+  const g=pmActive(player(pid));
+  pmSave(pid,d=>d.log.push({id:uid(),kind,date,mins,note,goal:g?g.id:null}));closeSheet();toast('Logged');render();
+}
+function pmDelLog(pid,id){if(!confirm('Remove this entry?'))return;pmSave(pid,d=>d.log=d.log.filter(x=>x.id!==id));render();}
+function pmCopy(pid){
+  const p=player(pid),g=pmActive(p),st=g?pmState(pid,g):null,d=pmData(p);
+  const R=computeRatings()[pid]||{skills:{}};
+  const sk=skillList().map(s=>s.l+' '+(R.skills[s.k]==null?'–':R.skills[s.k])).join(', ');
+  const since=g?g.start:addDays(today(),-30),log=d.log.filter(x=>x.date>=since);
+  const txt=[`${p.name} — Player Master (${fmtDate(today())})`,
+    g?`Goal: ${pmGoalText(g,st.m)}`:'Goal: not set yet',
+    g?`Now: ${pmFmt(st.cur,st.m)} (started ${pmFmt(st.base,st.m)}) · ${st.prog}% of the way${st.reached?' · REACHED':''}`:'',
+    g&&g.drills?`Plan: ${g.drills}`:'',
+    `Ratings (50 = team average): ${sk}`,
+    log.length?`Extra work: ${log.filter(x=>x.kind!=='note').length} entries, ${log.reduce((a,x)=>a+(Number(x.mins)||0),0)} min, ${log.filter(x=>x.kind==='rx').length} RX sessions`:''
+  ].filter(Boolean).join('\n');
+  (navigator.clipboard?navigator.clipboard.writeText(txt):Promise.reject()).then(()=>toast('Copied — paste it into a message'),()=>{openSheet(`<h2 style="margin-top:0">Progress summary</h2><textarea style="width:100%;height:200px">${esc(txt)}</textarea><button class="btn wide" style="margin-top:10px" onclick="closeSheet()">Done</button>`);});
 }
 
 function tRoster(){

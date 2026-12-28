@@ -7377,8 +7377,13 @@ $('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal();}
    does, and several entries below exist because a bug was found in production. When you ship a
    change, add an entry here rather than relying on memory.
    ============================================================================ */
-const BUILD='2026-12-27 15:51 UTC';
+const BUILD='2026-12-28 01:32 UTC';
 const CHANGELOG=[
+ {v:'6.63', d:'2026-12-27', t:'Team Master: Player Master, one goal at a time for each player', items:[
+   'A new <b>⭐ Player Master</b> tab in Team Master. Each player works on one thing at a time in a Plan, Do, Check, Act loop, built only from the stats Team Master already records. No AI and no cost.',
+   '<b>Plan:</b> the player\'s lowest-rated skills suggest a goal (one stat, a target and a date), with matching team drills and a link to book an RX session. <b>Do:</b> practices and games since the goal was set, plus a log of RX sessions, home work and coach notes. <b>Check:</b> the stat session by session against the start and the target, with a chart. <b>Act:</b> reached means set the next goal; otherwise keep going, change it or drop it. Old goals stay in a goal history.',
+   'Coaches and the owner set and change goals; managers and viewers can look. "Copy progress" makes a short summary to send to parents or the RX coach. Plans are stored in the player\'s own record, so no database change was needed.'
+ ]},
  {v:'6.62', d:'2026-12-27', t:'Security upgrade, step 3: app emails can only reach the right people', items:[
    'The email service no longer sends to any address it is given. The owner can still email anyone. A coach or family can email only the owner, themselves and the people in their own sessions. A signed-out visitor can email only the owner and a family that has just registered.',
    'Notices to the owner (signups, cancellations, requests, event registrations) still reach the owner when a device cannot read the notify addresses: they go to “@owner” and the server fills in the real addresses. This prepares for the step that hides those addresses from families and coaches.',
