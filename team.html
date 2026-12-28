@@ -2048,11 +2048,16 @@ function vsSameShirt(a,b){
 function vsWho(x){
   if(!x.num)return {pid:x.pid||'',why:''};
   const s=sess(),is=p=>p&&String(p.jersey==null?'':p.jersey).trim()===x.num;
-  const here=(s.attendance||[]).map(player).filter(is),m=here.length?here:roster().filter(is);
-  if(m.length!==1)return {pid:x.pid||'',why:m.length?'read #'+x.num+': two players have it':'read #'+x.num+': not on this roster, probably the other team'};
+  const here0=(s.attendance||[]).map(player).filter(Boolean),here=here0.filter(is),m=here.length?here:roster().filter(is);
   // shots already confirmed show what our shirts look like
   const ours=x.shirt?vsShots().filter(y=>y.status==='added'&&y.shirt&&y.num&&(player(y.pid)||{}).jersey!=null&&String(player(y.pid).jersey).trim()===y.num):[];
-  if(ours.length&&!ours.some(y=>vsSameShirt(y.shirt,x.shirt)))return {pid:x.pid||'',why:'read #'+x.num+' on another shirt color, probably the other team'};
+  const other=ours.length&&!ours.some(y=>vsSameShirt(y.shirt,x.shirt));
+  if(m.length>1)return {pid:x.pid||'',why:'read #'+x.num+': two players have it'};
+  if(!m.length){           // one digit can be half of a number (a 1 from an 11): say so, and leave the player to the coach
+    const part=other||x.num.length>1?[]:[...new Set((here0.length?here0:roster()).map(p=>String(p.jersey==null?'':p.jersey).trim()).filter(n=>n.length===2&&n.includes(x.num)))].sort((a,b)=>a-b);
+    return {pid:x.pid||'',why:part.length?'read only a '+x.num+': could be '+part.map(n=>'#'+n).join(', ')+', or the other team':'read #'+x.num+': not on this roster, probably the other team'};
+  }
+  if(other)return {pid:x.pid||'',why:'read #'+x.num+' on another shirt color, probably the other team'};
   return {pid:x.pid||m[0].id,why:'read #'+x.num+' on the shirt'};
 }
 /* the panel under the video */

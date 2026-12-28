@@ -7388,8 +7388,11 @@ $('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal();}
    does, and several entries below exist because a bug was found in production. When you ship a
    change, add an entry here rather than relying on memory.
    ============================================================================ */
-const BUILD='2026-12-28 19:01 UTC';
+const BUILD='2026-12-28 19:11 UTC';
 const CHANGELOG=[
+ {v:'6.72', d:'2026-12-28', t:'🔍 Half-read jersey numbers are no longer blamed on the other team', items:[
+   'When the video server can read only one digit of a shirt (a 1 from an 11), Team Master now says so and lists the roster numbers it could be. Before, it said the shot was probably the other team\'s. You still pick the player.'
+ ]},
  {v:'6.71', d:'2026-12-28', t:'🔍 Shots are found by themselves after an upload', items:[
    '<b>No more marking the basket, and no page to keep open.</b> When a game clip (Team Master) or a Player Master video finishes uploading, RX.TRAINING\'s own video server analyzes it in the background: it finds the baskets, the shots, and each make or miss. The list is waiting the next time a coach, manager or family member who can edit opens the video.',
    '<b>Team Master reads the shooter\'s jersey number</b> when it can be seen, and picks that player for you. When the number is not on the roster, or the shirt is another color, it says it is probably the other team. When it cannot be read, you pick the player. As before, nothing counts until someone checks the shot and taps Add.',
