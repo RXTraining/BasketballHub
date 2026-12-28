@@ -814,6 +814,7 @@ function buzz(){try{navigator.vibrate&&navigator.vibrate(12);}catch(e){}}
    • member  — a coach / manager / viewer with their own Supabase account (email + password),
                joined to teams with invite codes; the database limits them to those teams and roles. */
 let MODE='', ME=null, ROLES={};
+let PM_WANT=false;             // arrived from the main site's ⭐ Player Master link
 const RANK={viewer:1,manager:2,coach:3,owner:4};
 const ROLE_LABEL={viewer:'Viewer',manager:'Manager',coach:'Coach',owner:'Owner'};
 function roleOf(teamId){return MODE==='owner'?'owner':(ROLES[teamId||V.teamId]||null);}
@@ -859,6 +860,8 @@ async function boot(){
   const code=inviteFromHash()||(()=>{try{return localStorage.getItem('tm_pending_invite')||'';}catch(e){return '';}})();
   // the main site links here with #as=owner (owner bar) or #as=member (coach bar) so the right sign-in opens first
   const asHint=((location.hash||'').match(/as=(owner|member|join)/)||[])[1];
+  // the main site's ⭐ Player Master menu links here with #pm: open the team straight on that tab
+  if(/(^#|&)pm\b/.test(location.hash||'')){PM_WANT=true;if(!code)history.replaceState(null,'',location.pathname);}
   if(asHint&&!code)history.replaceState(null,'',location.pathname);
   if(!MODE)return go('login',{ltab:code?'join':(asHint||'member'),invite:code});
   $('#signout').style.display='';
@@ -866,6 +869,9 @@ async function boot(){
   await loadRoles();
   await loadTeams();
   let last=null;try{last=JSON.parse(localStorage.getItem('tm_view')||'null');}catch(e){}
+  if(PM_WANT){const tid=(last&&last.teamId&&S.teams.find(t=>t.id===last.teamId))?last.teamId:(S.teams.length===1?S.teams[0].id:null);
+    if(tid){PM_WANT=false;await openTeam(tid,true);H.key=null;return go('team',{tab:'pmaster'});}
+    return go('teams');}            // several teams: the one they open lands on Player Master (see vTeam)
   if(last&&last.teamId&&S.teams.find(t=>t.id===last.teamId)){
     await openTeam(last.teamId,true);
     if(last.sessionId&&S.sessions.find(s=>s.id===last.sessionId)){await openSession(last.sessionId,true);
@@ -2906,6 +2912,7 @@ function saveTeam(id){
 function vTeam(){
   const t=team();if(!t)return vTeams();
   const o=S.orgs.find(x=>x.id===t.org_id);
+  if(PM_WANT){PM_WANT=false;V.tab='pmaster';H.key=null;}
   const tab=V.tab||'practices';
   const tabs=[['practices','Practices'],['attendance','✅ Attendance'],['ratings','Ratings'],['pmaster','⭐ Player Master'],['builder','🧩 Team Builder'],['roster','Roster ('+roster().length+')'],['drills','Drills']];
   if(sport().game)tabs.push(['board','🎯 Play Board']);
