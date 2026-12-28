@@ -4013,7 +4013,10 @@ function vPM(){
       <div class="grow"><h1 style="margin:0">${esc(p.name)}</h1><div class="small muted">${esc(p.position||'')} · Player Master</div></div></div>`;
   const wait=needHistory();if(wait)return head+wait;
   const ed=can('coach'),d=pmData(p),g=pmActive(p),st=g?pmState(p.id,g):null;
-  return head+pmxPanel(p)+pmStepper(st?st.stage:'P')+pmPlan(p,g,st,ed)+pmDo(p,g,d,ed)+pmCheck(p,g,st)+pmAct(p,g,st,d,ed);
+  const mv=MODE==='owner'&&p.customer_id&&(d.goals.length||d.log.length)?`<div class="panel small row" style="align-items:center;gap:8px">
+      <div class="grow">This team plan (${d.goals.length} goal${d.goals.length===1?'':'s'}, ${d.log.length} log entr${d.log.length===1?'y':'ies'}) is still on the roster. ${esc(String(p.name||'').split(' ')[0])} has their own Player Master now.</div>
+      <button class="btn sm" onclick="pmMove('${p.id}')">Move to their Player Master</button></div>`:'';
+  return head+pmxPanel(p)+mv+pmStepper(st?st.stage:'P')+pmPlan(p,g,st,ed)+pmDo(p,g,d,ed)+pmCheck(p,g,st)+pmAct(p,g,st,d,ed);
 }
 /* ---- the family's own Player Master (main site), read only ----
    A roster player linked to an RX player account (🔗) has their own Player Master on rxtraining.org,
@@ -4062,7 +4065,7 @@ function pmxPts(D,m,g){
 const pmxAgg=(pts,m)=>{if(!pts.length)return null;if(m.pct){const n=pts.reduce((a,p)=>a+p.num,0),d=pts.reduce((a,p)=>a+p.den,0);return d?Math.round(100*n/d):null;}
   return Math.round(10*pts.reduce((a,p)=>a+p.y,0)/pts.length)/10;};
 const pmxFmt=(v,m)=>v==null||v===''?'–':(m&&m.pct?Math.round(v)+'%':String(+v));
-const pmxBy=r=>!r||!r.by_role?'':r.by_role==='family'?'the family':r.by_role==='rx_coach'?'RX coach '+(r.by_name||''):r.by_role==='owner'?'RX owner':r.by_name||'';
+const pmxBy=r=>!r||!r.by_role?'':r.by_role==='family'?'the family':r.by_role==='rx_coach'?'RX coach '+(r.by_name||''):r.by_role==='owner'?'RX owner':r.by_role==='team_coach'?'Team coach · '+(r.by_name||''):r.by_name||'';
 function pmxGoal(g){const m=PMX_M[g.metric]||{l:g.metric};
   return `${esc(m.custom?(g.label||m.l):m.l)}: ${g.base!=null?pmxFmt(g.base,m)+' → ':''}<b>${pmxFmt(g.target,m)}</b>${g.by_date?' by '+shortDate(g.by_date):''}`;}
 function pmxPanel(p){
@@ -4355,6 +4358,25 @@ function rxLinkSave(pid,cid){
   const p=player(pid);if(!p)return;
   put('tm_players',Object.assign({},p,{customer_id:cid||null}));
   closeSheet();toast(cid?'Linked to '+(custName(cid)||'RX player'):'Unlinked');render();
+  const d=pmData(player(pid));if(cid&&MODE==='owner'&&(d.goals.length||d.log.length))pmMove(pid);
+}
+/* Step 5: a plan kept on the roster (meta.pm) belongs in the player's own Player Master once the
+   roster spot is linked. The database moves it in one step (pm_move_team_plan, owner only) and
+   leaves meta.pm_moved as the record of what moved. The roster row must be saved first, so this
+   waits for the queue; afterwards the local copy is updated WITHOUT queueing it, because a queued
+   copy still holding meta.pm would put the old plan straight back. */
+async function pmMove(pid){
+  if(MODE!=='owner')return toast('Only the RX owner can move a plan',true);
+  for(let i=0;i<20&&QUEUE.some(q=>q.table==='tm_players'&&q.row.id===pid);i++){await flush();await new Promise(r=>setTimeout(r,500));}
+  if(QUEUE.some(q=>q.table==='tm_players'&&q.row.id===pid))return toast('Not moved yet: the roster change is not saved. Try again when online',true);
+  const {data,error}=await supa.rpc('pm_move_team_plan',{p_player:pid});
+  if(error)return toast('Plan not moved: '+error.message,true);
+  const p=player(pid);
+  if(p){const old=(p.meta||{}).pm,meta=Object.assign({},p.meta||{});delete meta.pm;
+    meta.pm_moved={at:new Date().toISOString(),to:p.customer_id,goals:data.goals,log:data.log,data:old};p.meta=meta;
+    try{snapMerge('players',[p]);}catch(e){}}
+  if(data.goals||data.log)toast(`Moved ${data.goals} goal${data.goals===1?'':'s'} and ${data.log} log entr${data.log===1?'y':'ies'} to their own Player Master`);
+  render();
 }
 function savePlayer(id){
   const name=$('#fN').value.trim();if(!name)return toast('Enter a name',true);

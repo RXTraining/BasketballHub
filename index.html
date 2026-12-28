@@ -7388,8 +7388,11 @@ $('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal();}
    does, and several entries below exist because a bug was found in production. When you ship a
    change, add an entry here rather than relying on memory.
    ============================================================================ */
-const BUILD='2026-12-28 06:11 UTC';
+const BUILD='2026-12-28 06:18 UTC';
 const CHANGELOG=[
+ {v:'6.70', d:'2026-12-28', t:'⭐ Team plans move into the player\'s own Player Master', items:[
+   'When the RX owner links a Team Master roster spot to an RX player (🔗 Link to RX player), any goals and log a team coach kept on that roster move into the player\'s own Player Master, in one step. They show as set by <b>Team coach · team name</b>. If the family already has a current goal, theirs stays current and the team\'s goes into the goal history. A team plan added to a linked player later gets a <b>Move to their Player Master</b> button for the owner. The roster keeps a record of what moved.'
+ ]},
  {v:'6.69', d:'2026-12-28', t:'🎥 Player Master: your own videos, shots counted for you', items:[
    '<b>⭐ Player Master → 🎥 My videos</b>: add a training video (a shooting workout, a 1-on-1, an RX session) to the player\'s own page. The family, the player\'s RX coaches and the owner can add and remove videos; a team coach the family shared with can watch. Files are private (up to 2 GB) and only open through a link that lasts an hour.',
    '<b>🔍 Find shots</b> runs the free detector on the video, here on your device: tap the two ends of the rim once and it finds each shot and calls it make or miss. It is the player\'s own video, so there is no \'who shot?\' step: check the calls (▶ replays each one, ✓ / ✗ fixes it, ✕ means not a shot) or tap <b>Calls look right: count them</b>. Checked shots count: each video becomes a point on the Check chart for the number it is tagged with (shooting drill %, free throw %, field goal % or 3-point %).'
@@ -9624,7 +9627,7 @@ function pm2By(){
 }
 function pm2ByLabel(r){
   if(!r||!r.by_role)return '';
-  return r.by_role==='family'?'Family':r.by_role==='rx_coach'?'RX coach '+(r.by_name||''):r.by_role==='owner'?'RX owner':r.by_name||'';
+  return r.by_role==='family'?'Family':r.by_role==='rx_coach'?'RX coach '+(r.by_name||''):r.by_role==='owner'?'RX owner':r.by_role==='team_coach'?'Team coach · '+(r.by_name||''):r.by_name||'';
 }
 function pmOpen(){
   if(!AUTH){pendingTab='pmaster';openAuth('client');return;}
