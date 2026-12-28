@@ -7388,8 +7388,11 @@ $('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal();}
    does, and several entries below exist because a bug was found in production. When you ship a
    change, add an entry here rather than relying on memory.
    ============================================================================ */
-const BUILD='2026-12-28 19:11 UTC';
+const BUILD='2026-12-28 19:16 UTC';
 const CHANGELOG=[
+ {v:'6.73', d:'2026-12-28', t:'🔍 Every uploaded video is analyzed, no button needed', items:[
+   'Uploading a video starts the analysis, as before. New: if that start was missed (the connection dropped, or the clip was uploaded before the video server existed), it starts by itself the next time a coach, manager or family member who can edit opens the game or the player.'
+ ]},
  {v:'6.72', d:'2026-12-28', t:'🔍 Half-read jersey numbers are no longer blamed on the other team', items:[
    'When the video server can read only one digit of a shirt (a 1 from an 11), Team Master now says so and lists the roster numbers it could be. Before, it said the shot was probably the other team\'s. You still pick the player.'
  ]},
@@ -9663,12 +9666,12 @@ async function pm2Load(cid,force){
       pm2H(supa.from('pm_shots').select('*').eq('customer_id',cid).order('at')),
       pm2H(supa.from('video_jobs').select('path,status,error,analyzer,result,created,started,finished').eq('customer_id',cid))]);
     const e=g.error||l.error||p.error||v.error||s.error;if(e)throw e;
-    data={goals:g.data||[],log:l.data||[],teams:(p.data&&p.data.teams)||[],videos:v.data||[],shots:s.data||[],jobs:j.data||[]};
+    data={goals:g.data||[],log:l.data||[],teams:(p.data&&p.data.teams)||[],videos:v.data||[],shots:s.data||[],jobs:j.data||[],jobsOk:!j.error};
   }catch(e){err=(e&&e.message)||String(e);if(/not allowed|42501|signin/.test(err))err='signin';}
   if(PM2.cid!==cid)return;                       // another player was opened meanwhile
   PM2.loading=false;PM2.err=err;if(data)PM2.data=data;
   if(TAB==='pmaster')renderPM();
-  if(data){pm2VWatch();pm2VImport(cid);}
+  if(data){pm2VWatch();pm2VImport(cid);pm2VAuto(cid);}
 }
 /* every write goes through here (and the page reloads from the database afterwards) */
 async function pm2Write(table,op,row,id){
@@ -10057,7 +10060,17 @@ async function pm2VFind(){
   try{await pm2VAsk(v.path);}catch(e){flash('Find shots: '+((e&&e.message)||e),true);}
   pm2VPanel();
 }
-let pm2VTimer=null,pm2VBusy=false;const pm2VKicked={},pm2VTried=new Set();
+let pm2VTimer=null,pm2VBusy=false;const pm2VKicked={},pm2VTried=new Set(),pm2VAutoed=new Set();
+/* a video nobody asked about (its upload lost the connection) is analyzed when someone who can edit opens the player */
+async function pm2VAuto(cid){
+  if(!pm2CanEdit()||PM2.cid!==cid||!PM2.data||!PM2.data.jobsOk)return;           // list not read: a finished video would look new
+  for(const v of (PM2.data.videos||[]).slice()){
+    if(PM2.cid!==cid||!PM2.data)return;
+    if(!v.path||pm2VJob(v)||(v.scan&&v.scan.run)||pm2VAutoed.has(v.path))continue;
+    pm2VAutoed.add(v.path);
+    try{await pm2VAsk(v.path,cid);if(PMV.id)pm2VPanel();}catch(e){return;}      // the Find shots button is still there
+  }
+}
 /* while a video waits or runs, look again every 20 seconds; stop when nothing is pending */
 function pm2VWatch(){
   clearTimeout(pm2VTimer);const cid=PM2.cid,js=(PM2.data&&PM2.data.jobs)||[];

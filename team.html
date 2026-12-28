@@ -1988,7 +1988,7 @@ function playLabel(e){
    A shot that matches a play already tapped at that moment is shown as "already recorded" and not
    added twice. Both teams can have the same number, so the shirt colour is compared too (vsWho).
    ============================================================================================= */
-const VS={sid:null,jobs:{},note:'',timer:null,kicked:false};
+const VS={sid:null,jobs:{},note:'',timer:null,kicked:false,auto:new Set()};
 function vsShots(){const s=sess();return ((s&&s.meta&&s.meta.vshots)||[]);}
 function vsWrite(fn){const s=sess();if(!s)return;const list=JSON.parse(JSON.stringify(vsShots()));const out=fn(list)||list;
   put('tm_sessions',Object.assign({},s,{meta:Object.assign({},s.meta||{},{vshots:out})}));}
@@ -2009,6 +2009,18 @@ async function vsLoad(){
   const js=Object.values(VS.jobs),wait=js.find(j=>j.status==='queued'&&Date.now()-new Date(j.created).getTime()>120000);
   if(wait&&!VS.kicked&&!js.some(j=>j.status==='running')){VS.kicked=true;vsAsk(wait.path,sid).catch(()=>{});}
   if(js.some(j=>j.status==='queued'||j.status==='running')&&V.name==='gvideo')VS.timer=setTimeout(vsLoad,20000);
+  vsAuto();
+}
+/* every clip on the team gets analyzed without anyone asking: the upload asks for it, and this catches a
+   clip that was never asked for (connection lost, or uploaded before 6.71). Once per clip and visit. */
+async function vsAuto(){
+  const s=sess(),v=vMeta(s);if(!v||VS.sid!==s.id)return;
+  for(const p of v.parts){
+    if(p.kind!=='cloud'||p.hidden||VS.jobs[p.path]||VS.auto.has(p.path))continue;
+    VS.auto.add(p.path);
+    try{await vsAsk(p.path,s.id);}catch(e){return;}      // the Find shots button is still there
+    if(VS.sid!==s.id)return;
+  }
 }
 async function vsAsk(path,sid){
   const r=await vCall({action:'analyze',scope:'game',session_id:sid,path},'video-jobs');
