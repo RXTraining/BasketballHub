@@ -343,7 +343,7 @@ You need one invite message from the owner; it holds a link and an 8-character c
 
 1. Open the link in the invite message on your phone. The code fills in by itself.
 2. Enter your name, your email and a password of at least 8 characters, then tap **Create account and join**.
-3. You land on your team. Next time, go to rxtraining.org and tap **🏀 Team Master** (or open rxtraining.org/team), choose **Coach / manager** and sign in with your email and password.
+3. You land on your team. Next time, go to rxtraining.org and tap **🏀 Team Master** (or open rxtraining.org/team), choose **Team coach / manager** and sign in with your email and password.
 4. Add it to your home screen (Share → Add to Home Screen) so it opens like an app at courtside. {@m c}
 4. Add it to your home screen (Share → Add to Home Screen) so it opens like an app. {@v}
 
@@ -351,7 +351,7 @@ You need one invite message from the owner; it holds a link and an 8-character c
 | --- | --- | --- |
 | Home page top bar | 🏀 Team Master | Team Master sign-in |
 | The RX.TRAINING sign-in card | School or club team? Open Team Master | Team Master sign-in |
-| Coach’s top bar, signed in to RX.TRAINING | 🏀 Team Master | The Coach / manager sign-in | {@c m}
+| Coach’s top bar, signed in to RX.TRAINING | 🏀 Team Master | The Team coach / manager sign-in | {@c m}
 | An invite message | The link in it | Join with a code, with the code filled in |
 
 Team Master has its own accounts, created from invites, so an RX.TRAINING player password does not sign in to it. Already have an account and got a second invite? Sign in, then tap **+ Join another team with a code** on the Teams screen.
@@ -816,7 +816,9 @@ function buzz(){try{navigator.vibrate&&navigator.vibrate(12);}catch(e){}}
 let MODE='', ME=null, ROLES={};
 let PM_WANT=false;             // arrived from the main site's ⭐ Player Master link
 const RANK={viewer:1,manager:2,coach:3,owner:4};
-const ROLE_LABEL={viewer:'Viewer',manager:'Manager',coach:'Coach',owner:'Owner'};
+/* Team roles are per team (one school or club team, one season) and are NOT RX Training's own coaches,
+   who run RX training sessions and sign in on the main site. The labels say "Team …" so the two never blur. */
+const ROLE_LABEL={viewer:'Team viewer',manager:'Team manager',coach:'Team coach',owner:'RX owner'};
 function roleOf(teamId){return MODE==='owner'?'owner':(ROLES[teamId||V.teamId]||null);}
 function can(need,teamId){return (RANK[roleOf(teamId)]||0)>=RANK[need];}
 function readTok(){try{return sessionStorage.getItem('rx_otok')||localStorage.getItem('rx_otok')||'';}catch(e){return '';}}
@@ -2466,13 +2468,13 @@ const HELP={
       'Game: pick the starting five, <b>▶ Tip off</b>, and stop the clock at every whistle. Minutes and +/− count only while it runs.',
       'No signal is fine: entries wait on the phone and send by themselves. The badge at the top shows anything waiting.',
       'After the game, add the video on the box score and check one play with 📍.']},
-  coach:{label:'Coach',
+  coach:{label:'Team coach',
     tips:['Keep the roster current: jersey, name and position. Cameras and video match players by jersey.',
       'Set <b>⚙ Weights</b> on the Ratings tab to what you value; every rating and suggestion uses them.',
       '<b>⚖ Balance by rating</b> makes even practice squads; <b>✨ Suggest best five</b> picks a starting lineup.',
       'Game suggestions always give a reason. <b>Do it</b> makes the substitution in one tap.',
       'Use game video to show a player their own plays: filter by player and by turnovers or defense.']},
-  owner:{label:'Owner',
+  owner:{label:'RX owner',
     tips:['Create the team with <b>+ New team</b>, then paste the roster.',
       'Open the team, then <b>👥 People → + Invite someone</b>: one code per coach, manager and player, each with its role.',
       'Each person sees this guide, cut to their own role, the first time they sign in, and any time from 📘 Guide.',
@@ -2586,8 +2588,9 @@ async function loadPeople(){
 function tPeople(){
   if(PEOPLE.teamId!==V.teamId){loadPeople();return '<div class="empty">Loading…</div>';}
   const open=PEOPLE.invites.filter(x=>!x.used_by&&new Date(x.expires)>new Date());
-  return `<p class="small muted" style="margin-top:0"><b>Viewer</b> reads everything · <b>Manager</b> also records practices and games ·
-      <b>Coach</b> also edits the roster, drills, rating weights and cameras.</p>
+  return `<p class="small muted" style="margin-top:0"><b>Team viewer</b> reads everything · <b>Team manager</b> also records practices and games ·
+      <b>Team coach</b> also edits the roster, drills, rating weights and cameras.
+      These are this team's own staff for this season — not RX Training coaches, who run RX sessions.</p>
     <button class="btn wide" onclick="inviteSheet()">+ Invite someone</button>
     <h2>On this team</h2>
     <div class="list">${PEOPLE.members.map(m=>`<div class="item" style="cursor:default"><div class="grow"><b>${esc(m.name||m.email)}</b><div class="small muted">${esc(m.email)}</div></div>
@@ -2824,11 +2827,11 @@ function vLogin(){
       <label class="f">Email</label><input id="jE" type="email" autocomplete="email">
       <label class="f">Choose a password (8+ characters)</label><input id="jP" type="password" autocomplete="new-password">
       <button class="btn wide" id="jBtn" style="margin-top:12px" onclick="memberJoin()">Create account and join</button>
-      <p class="small muted">Already have an account? Sign in under <b>Coach / manager</b> — the code is applied automatically.</p>`}[tab];
+      <p class="small muted">Already have an account? Sign in under <b>Team coach / manager</b> — the code is applied automatically.</p>`}[tab];
   if(V.invite)try{localStorage.setItem('tm_pending_invite',V.invite);}catch(e){}
   return `<div class="hero"><div style="font-size:22px;font-weight:900">Team Master</div>
     <div style="margin-top:6px;opacity:.95">Record practices and games, rate players, build lineups. <b>Each person sees only their own teams.</b></div></div>
-    <div class="tabs">${[['member','Coach / manager'],['join','Join with a code'],['owner','Owner']].map(([k,l])=>`<button class="${tab===k?'on':''}" onclick="go('login',{ltab:'${k}'})">${l}</button>`).join('')}</div>
+    <div class="tabs">${[['member','Team coach / manager'],['join','Join with a code'],['owner','RX owner']].map(([k,l])=>`<button class="${tab===k?'on':''}" onclick="go('login',{ltab:'${k}'})">${l}</button>`).join('')}</div>
     <div class="panel">${body}</div>
     ${tab==='owner'?`<p class="small"><a href="#" onclick="helpSheet();return false">📘 New to Team Master? See what it does</a></p>`:''}
     <p class="small muted"><a href="/">← Back to RX.TRAINING</a></p>`;
@@ -3827,7 +3830,8 @@ function vPlayer(){
   const wait=needHistory();
   const head=`<div class="small muted"><a href="#" onclick="go('team',{tab:'ratings'});return false">${esc(team().name)} › Ratings</a></div>
     <div class="row"><div style="font-size:40px;font-weight:900;min-width:56px">${esc(p.jersey||'–')}</div>
-      <div class="grow"><h1 style="margin:0">${esc(p.name)}</h1><div class="small muted">${esc(p.position||'')}</div></div></div>`;
+      <div class="grow"><h1 style="margin:0">${esc(p.name)}</h1><div class="small muted">${esc(p.position||'')}${rxBadge(p)}</div></div></div>
+    ${MODE==='owner'?`<button class="btn ghost sm" style="margin-top:6px" onclick="rxLinkSheet('${p.id}')">🔗 ${p.customer_id?'RX player link':'Link to RX player'}</button>`:''}`;
   const pmLink=`<button class="btn ghost wide" style="margin-top:8px" onclick="go('pm',{playerId:'${p.id}'})">⭐ Player Master — goal &amp; improvement plan</button>`;
   if(wait)return head+pmLink+playerAttendance(p)+wait;     // attendance needs no history, so it shows at once
   const R=computeRatings()[p.id]||{skills:{}};const hist=playerHistory(p.id);
@@ -4199,7 +4203,7 @@ function tRoster(){
   return `${ed?`<div class="row"><button class="btn grow" onclick="playerForm()">+ Add player</button><button class="btn ghost" onclick="bulkForm()">Paste a list</button></div>`:''}
     <div class="list" style="margin-top:10px">${ps.map(p=>`<div class="item" onclick="${ed?`playerForm('${p.id}')`:`H.key=null;go('player',{playerId:'${p.id}'})`}" style="${p.active===false?'opacity:.5':''}">
       <div style="font-size:22px;font-weight:900;min-width:44px;text-align:center">${esc(p.jersey||'–')}</div>
-      <div class="grow"><b>${esc(p.name)}</b><div class="small muted">${esc(p.position||'')}${p.active===false?' · inactive':''}</div></div></div>`).join('')
+      <div class="grow"><b>${esc(p.name)}</b>${rxBadge(p)}<div class="small muted">${esc(p.position||'')}${p.active===false?' · inactive':''}</div></div></div>`).join('')
       ||'<div class="empty">No players yet. Tip: "Paste a list" takes one player per line, like <b>12 Alex Chen G</b>.</div>'}</div>
     <p class="small muted">Only what's needed to tell players apart is stored. First name + jersey is enough.</p>`;
 }
@@ -4209,10 +4213,64 @@ function playerForm(id){
     <div class="row"><div style="width:96px"><label class="f">Jersey</label><input id="fJ" inputmode="numeric" value="${esc(p?p.jersey:'')}"></div>
       <div class="grow"><label class="f">Name</label><input id="fN" value="${esc(p?p.name:'')}" placeholder="First name is fine"></div></div>
     <label class="f">Position</label><select id="fP"><option value="">—</option>${pos.map(x=>`<option ${p&&p.position===x?'selected':''}>${x}</option>`).join('')}</select>
+    ${p&&MODE==='owner'?`<div class="row small" style="margin-top:12px;align-items:center"><span class="grow">RX player: ${p.customer_id?'<b>'+esc(custName(p.customer_id)||'linked')+'</b>':'<span class="muted">not linked</span>'}</span>
+      <button class="btn ghost sm" onclick="rxLinkSheet('${p.id}')">🔗 ${p.customer_id?'Change':'Link to RX player'}</button></div>`:''}
     ${p?`<label class="row small" style="margin-top:12px"><input type="checkbox" id="fA" ${p.active!==false?'checked':''} style="width:auto"> Active on the roster</label>`:''}
     <div class="row" style="margin-top:16px"><button class="btn ghost grow" onclick="closeSheet()">Cancel</button>
       <button class="btn grow" onclick="savePlayer('${id||''}')">Save</button></div>`);
   setTimeout(()=>{const n=$(p?'#fN':'#fJ');n&&n.focus();},50);
+}
+/* ---- Link a roster player to their RX player account ----
+   A player is one person across many teams: a school team this winter, a club team in spring, a new
+   league next season. Their own record is their RX client account (the main site's "customers" row),
+   and each roster row points at it through tm_players.customer_id. Player Master uses that link to
+   add up a player's teams, RX sessions and own videos. Only the RX owner links: a team coach cannot
+   browse RX clients. A team coach sees just that the player is linked. */
+let CUST=null;
+async function loadCust(){
+  if(CUST)return CUST;
+  const {data,error}=await supa.from('customers').select('id,name,age,parent,level,town,approved,suspended').order('name');
+  if(error){toast('Could not load RX players: '+error.message,true);return [];}
+  CUST=(data||[]).filter(c=>c.approved!==false&&!c.suspended);return CUST;
+}
+const custName=id=>{const c=(CUST||[]).find(x=>x.id===id);return c?c.name:null;};
+function rxBadge(p){
+  if(!p||!p.customer_id)return '';
+  if(MODE==='owner'&&!CUST&&!loadCust.busy){loadCust.busy=true;loadCust().then(()=>render());}   // names arrive a moment later
+  const nm=MODE==='owner'?custName(p.customer_id):null;
+  return ` <span class="pill" title="Linked to ${nm?esc(nm)+"'s":'their'} RX player account: Player Master adds up all their teams">🔗 RX${nm&&nm.toLowerCase()!==String(p.name).toLowerCase()?' · '+esc(nm):''}</span>`;
+}
+async function rxLinkSheet(pid,q){
+  if(MODE!=='owner')return toast('Only the RX owner can link players',true);
+  const p=player(pid);if(!p)return;
+  openSheet('<div class="empty">Loading RX players…</div>');
+  const all=await loadCust();
+  const first=String(p.name).trim().split(/\s+/)[0].toLowerCase();
+  const query=(q==null?'':q).trim().toLowerCase();
+  const score=c=>{const n=String(c.name).toLowerCase();return n===String(p.name).toLowerCase()?3:n.split(/\s+/)[0]===first?2:n.includes(first)?1:0;};
+  const list=(query?all.filter(c=>(c.name+' '+(c.parent||'')+' '+(c.town||'')).toLowerCase().includes(query)):all.filter(c=>score(c)>0))
+    .sort((a,b)=>score(b)-score(a)||String(a.name).localeCompare(b.name)).slice(0,30);
+  const taken={};S.players.filter(x=>x.customer_id&&x.id!==pid).forEach(x=>taken[x.customer_id]=x);
+  openSheet(`<h2 style="margin-top:0">Link to RX player — ${esc(pname(p))}</h2>
+    <p class="small muted">The player's own RX Training account. Link the same child on every team they play for (school, club, any season)
+      and Player Master adds it all up for them. Their family's details stay private: team coaches only see that the player is linked.</p>
+    ${p.customer_id?`<div class="panel row" style="align-items:center"><div class="grow small">Linked to <b>${esc(custName(p.customer_id)||p.customer_id)}</b></div>
+      <button class="btn ghost sm" onclick="rxLinkSave('${pid}',null)">Unlink</button></div>`:''}
+    <input id="rxQ" placeholder="Search by player, parent or town" value="${esc(q||'')}" onkeydown="if(event.key==='Enter')rxLinkSheet('${pid}',this.value)">
+    <div class="row" style="margin-top:6px"><button class="btn ghost sm" onclick="rxLinkSheet('${pid}',$('#rxQ').value)">Search</button>
+      <span class="small muted grow">${query?list.length+' found':'Suggested by first name'}</span></div>
+    <div class="list" style="margin-top:6px">${list.map(c=>`<div class="item" onclick="rxLinkSave('${pid}','${esc(c.id)}')" style="${p.customer_id===c.id?'border-color:var(--accent)':''}">
+        <div class="grow"><b>${esc(c.name)}</b><div class="small muted">${[c.age?'age '+c.age:'',c.parent?'parent '+esc(c.parent):'',c.town?esc(c.town):'',c.level?esc(c.level):''].filter(Boolean).join(' · ')||'&nbsp;'}</div>
+        ${taken[c.id]?`<div class="small" style="color:var(--yellow)">Already linked to ${esc(pname(taken[c.id]))} on this team</div>`:''}</div>
+        ${p.customer_id===c.id?'<span class="pill">linked</span>':''}</div>`).join('')
+      ||`<div class="empty">${query?'No RX player matches.':'No RX player with that first name. Search above.'}</div>`}</div>
+    <button class="btn ghost wide" style="margin-top:10px" onclick="closeSheet()">Close</button>`);
+  setTimeout(()=>{const i=$('#rxQ');i&&i.focus();},50);
+}
+function rxLinkSave(pid,cid){
+  const p=player(pid);if(!p)return;
+  put('tm_players',Object.assign({},p,{customer_id:cid||null}));
+  closeSheet();toast(cid?'Linked to '+(custName(cid)||'RX player'):'Unlinked');render();
 }
 function savePlayer(id){
   const name=$('#fN').value.trim();if(!name)return toast('Enter a name',true);
