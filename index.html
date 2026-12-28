@@ -7388,8 +7388,12 @@ $('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal();}
    does, and several entries below exist because a bug was found in production. When you ship a
    change, add an entry here rather than relying on memory.
    ============================================================================ */
-const BUILD='2026-12-28 05:59 UTC';
+const BUILD='2026-12-28 06:11 UTC';
 const CHANGELOG=[
+ {v:'6.69', d:'2026-12-28', t:'🎥 Player Master: your own videos, shots counted for you', items:[
+   '<b>⭐ Player Master → 🎥 My videos</b>: add a training video (a shooting workout, a 1-on-1, an RX session) to the player\'s own page. The family, the player\'s RX coaches and the owner can add and remove videos; a team coach the family shared with can watch. Files are private (up to 2 GB) and only open through a link that lasts an hour.',
+   '<b>🔍 Find shots</b> runs the free detector on the video, here on your device: tap the two ends of the rim once and it finds each shot and calls it make or miss. It is the player\'s own video, so there is no \'who shot?\' step: check the calls (▶ replays each one, ✓ / ✗ fixes it, ✕ means not a shot) or tap <b>Calls look right: count them</b>. Checked shots count: each video becomes a point on the Check chart for the number it is tagged with (shooting drill %, free throw %, field goal % or 3-point %).'
+ ]},
  {v:'6.68', d:'2026-12-28', t:'⭐ Share Player Master with a team coach', items:[
    'On <b>⭐ Player Master → My teams</b>, each linked team now has a <b>Share</b> button. The coaches of that team can then <b>read</b> the player\'s Player Master in Team Master (current goal and progress, logged work, earlier goals); they cannot change anything, and they never see family details, bookings or payments. <b>Stop sharing</b> ends it at once.',
    'Sharing is the family\'s choice (the owner can set it too). RX coaches see whether a team has it. In Team Master, a team coach sees a <b>⭐ family plan shared</b> note on the Player Master list and the family\'s plan at the top of that player\'s page; for a linked player who is not shared, the coach only sees that the plan is private.'
@@ -9640,12 +9644,14 @@ async function pm2Load(cid,force){
   try{
     if(!supa)throw new Error('Cannot reach the server');
     if(AUTH!=='owner'&&!(await hasAuthSession()))throw new Error('signin');
-    const [g,l,p]=await Promise.all([
+    const [g,l,p,v,s]=await Promise.all([
       pm2H(supa.from('pm_goals').select('*').eq('customer_id',cid).order('created')),
       pm2H(supa.from('pm_log').select('*').eq('customer_id',cid).order('date')),
-      pm2H(supa.rpc('pm_player',{p_cid:cid}))]);
-    const e=g.error||l.error||p.error;if(e)throw e;
-    data={goals:g.data||[],log:l.data||[],teams:(p.data&&p.data.teams)||[]};
+      pm2H(supa.rpc('pm_player',{p_cid:cid})),
+      pm2H(supa.from('pm_videos').select('*').eq('customer_id',cid).order('taken',{ascending:false})),
+      pm2H(supa.from('pm_shots').select('*').eq('customer_id',cid).order('at'))]);
+    const e=g.error||l.error||p.error||v.error||s.error;if(e)throw e;
+    data={goals:g.data||[],log:l.data||[],teams:(p.data&&p.data.teams)||[],videos:v.data||[],shots:s.data||[]};
   }catch(e){err=(e&&e.message)||String(e);if(/not allowed|42501|signin/.test(err))err='signin';}
   if(PM2.cid!==cid)return;                       // another player was opened meanwhile
   PM2.loading=false;PM2.err=err;if(data)PM2.data=data;
@@ -9675,6 +9681,9 @@ function pm2Pts(m,g){
     if(m.pct){if(+e.att>0)out.push({date:e.date,y:Math.round(100*e.made/e.att),num:+e.made,den:+e.att,src:e.kind,label});}
     else if(e.value!=null)out.push({date:e.date,y:+e.value,src:e.kind,label});
   });
+  // the player's own videos: each one is a point once its shots are checked (makes / attempts)
+  if(m.pct)(D.videos||[]).filter(v=>v.metric===m.k).forEach(v=>{const t=pm2VTally(v.id);
+    if(t.att)out.push({date:v.taken,y:Math.round(100*t.made/t.att),num:t.made,den:t.att,src:'video',label:'🎥 '+(PM2V_KINDS[v.kind]||'Video')});});
   return out.sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:0);
 }
 function pm2Agg(pts,m){
@@ -9734,6 +9743,7 @@ function renderPM(){
     </div>
     ${g?pm2GoalCard(g,st):pm2PlanCard()}
     ${pm2DoCard(g)}
+    ${pm2VideosCard()}
     ${pm2TeamsCard()}
     ${pm2History()}`;
 }
@@ -9772,7 +9782,7 @@ function pm2Chart(st,g){
   const ys=pts.map(p=>p.y).concat([st.target]).concat(st.base!=null?[st.base]:[]);
   let lo=m.pct?0:Math.min(0,...ys),hi=m.pct?100:Math.max(...ys)*1.15||1;
   const x=i=>L+(pts.length===1?(W-L-R)/2:i*(W-L-R)/(pts.length-1)),y=v=>T+(H-T-B)*(1-(v-lo)/((hi-lo)||1));
-  const col={team:'var(--blue)',home:'var(--green)',rx:'var(--yellow)'};
+  const col={team:'var(--blue)',home:'var(--green)',rx:'var(--yellow)',video:'#8b5cf6'};
   const line=(v,c,d,lab,left)=>`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" stroke="${c}" stroke-dasharray="${d}" stroke-width="1.5"/><text x="${left?L+4:W-R}" y="${y(v)+(left?12:-4)}" text-anchor="${left?'start':'end'}" font-size="10" fill="${c}">${lab}</text>`;
   const si=pts.findIndex(p=>p.date>=g.start);
   return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:640px;height:auto;display:block">
@@ -9785,7 +9795,7 @@ function pm2Chart(st,g){
     <polyline fill="none" stroke="var(--txt)" stroke-opacity=".35" stroke-width="1.5" points="${pts.map((p,i)=>x(i)+','+y(p.y)).join(' ')}"/>
     ${pts.map((p,i)=>`<circle cx="${x(i)}" cy="${y(p.y)}" r="4.5" fill="${col[p.src]||'var(--muted)'}"><title>${fmtDate(p.date)} · ${escapeHtml(p.label)}: ${pm2Fmt(p.y,m)}${p.den?' ('+p.num+'/'+p.den+')':''}</title></circle>`).join('')}
   </svg>
-  <div class="clienttag"><span style="color:var(--blue)">●</span> team &nbsp; <span style="color:var(--green)">●</span> home &nbsp; <span style="color:var(--yellow)">●</span> RX session · tap a dot for details</div>`;
+  <div class="clienttag"><span style="color:var(--blue)">●</span> team &nbsp; <span style="color:var(--green)">●</span> home &nbsp; <span style="color:var(--yellow)">●</span> RX session &nbsp; <span style="color:#8b5cf6">●</span> own video · tap a dot for details</div>`;
 }
 /* Plan: where the player stands on each number, the weakest first, one tap to make it the goal */
 function pm2PlanCard(){
@@ -9813,6 +9823,8 @@ function pm2DoCard(g){
   (PM2.data.log||[]).filter(e=>e.date>=from).forEach(e=>{const m=pm2Metric(e.metric);
     items.push({date:e.date,icon:(PM2_KINDS[e.kind]||'📝').split(' ')[0],what:(PM2_KINDS[e.kind]||e.kind).replace(/^\S+\s/,'')+(e.att>0?` · ${e.made}/${e.att} ${m&&m.unit||''}`:e.value!=null?` · ${escapeHtml(pm2Name(g,m))} ${+e.value}`:''),
       sub:escapeHtml(e.note||''),mins:e.mins,by:pm2ByLabel(e),del:e.id});});
+  (PM2.data.videos||[]).filter(v=>v.taken>=from).forEach(v=>{const t=pm2VTally(v.id),m=pm2Metric(v.metric);
+    items.push({date:v.taken,icon:'🎥',what:`Video · ${escapeHtml(PM2V_KINDS[v.kind]||v.kind)}${t.att?` · ${t.made}/${t.att} ${m&&m.unit||''}`:''}`,sub:t.todo?t.todo+' shots to check':escapeHtml(v.note||''),by:pm2ByLabel(v)});});
   items.sort((a,b)=>a.date<b.date?1:a.date>b.date?-1:0);
   return `<div class="panel" style="margin-bottom:14px">
     <div class="row" style="justify-content:space-between;align-items:center"><h3 style="margin:0">💪 Do ${g?'since '+fmtDate(g.start):'· last 6 weeks'}</h3>
@@ -9878,6 +9890,203 @@ function pm2History(){
     ${old.map(g=>{const m=pm2Metric(g.metric),l=lbl[g.status]||['',g.status];
       return `<div class="pm2do"><span class="pill ${l[0]}">${l[1]}</span><div class="grow">${pm2GoalText(g)}
         <div class="clienttag">${fmtDate(g.start)} → ${fmtDate(g.closed)}${g.result!=null?' · ended at '+pm2Fmt(g.result,m):''}</div></div></div>`;}).join('')}</div>`;
+}
+
+/* ============================================================================================
+   PLAYER MASTER VIDEOS — the player's own training video (a workout, a 1-on-1, a shooting session).
+   Files go to the private pm-video bucket through the tm-video edge function (scope "pm"), which
+   asks pm_can() as the caller: the family, the player's RX coaches and the owner can add and remove,
+   and team coaches of a shared team can only watch. Rows: pm_videos (one per file), pm_shots.
+   🔍 Find shots runs the free detector (shot-engine.js, in this browser, no cost). It is the player's
+   own video, so every shot is theirs: no "who shot?" step, only a quick check of each make / miss
+   call. Checked shots count; each video becomes one point on Check for the number it is tagged with.
+   ============================================================================================ */
+const PM2V_KINDS={workout:'Workout',rx_session:'RX session',game:'Game',other:'Other'};
+const PM2V_METRICS=['drill','ft','fg','tp'];
+const pm2CanEdit=()=>AUTH==='client'||AUTH==='coach'||AUTH==='owner';
+function pm2VTally(vid){const s=((PM2.data&&PM2.data.shots)||[]).filter(x=>x.video_id===vid);
+  const ok=s.filter(x=>x.status==='ok'&&x.result!=='unsure');
+  return {all:s.length,todo:s.filter(x=>x.status==='new').length,made:ok.filter(x=>x.result==='make').length,att:ok.length};}
+async function pm2VCall(body){
+  const cfg=getSupaCfg();if(!cfg)throw new Error('Cannot reach the server');
+  let bearer=cfg.key;try{const {data}=await supa.auth.getSession();if(data&&data.session)bearer=data.session.access_token;}catch(e){}
+  const h={'content-type':'application/json',apikey:cfg.key,authorization:'Bearer '+bearer};
+  if(AUTH==='owner'&&typeof OWNER_TOK!=='undefined'&&OWNER_TOK)h['x-rx-owner']=OWNER_TOK;
+  const r=await fetch(cfg.url+'/functions/v1/tm-video',{method:'POST',headers:h,body:JSON.stringify(Object.assign({scope:'pm',customer_id:PM2.cid},body))});
+  const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||('HTTP '+r.status));return j;
+}
+function pm2VideosCard(){
+  const vs=PM2.data.videos||[],ed=pm2CanEdit();
+  return `<div class="panel" style="margin-bottom:14px">
+    <div class="row" style="justify-content:space-between;align-items:center"><h3 style="margin:0">🎥 ${AUTH==='client'?'My videos':'Videos'}</h3>
+      ${ed?`<button class="btn ghost sm" onclick="pm2VAddSheet()">＋ Add a video</button>`:''}</div>
+    ${vs.length?`<div style="margin-top:8px">${vs.map(v=>{const t=pm2VTally(v.id),m=pm2Metric(v.metric);
+      return `<div class="pm2do"><span>🎥</span><div class="grow"><b>${fmtDate(v.taken)}</b> ${escapeHtml(PM2V_KINDS[v.kind]||v.kind)} · ${escapeHtml(m?m.l:v.metric)}
+          <div class="clienttag">${t.att?`<b>${t.made}/${t.att}</b> (${Math.round(100*t.made/t.att)}%) checked`:v.scan?'no shots checked yet':'not scanned yet'}${t.todo?` · <b>${t.todo} to check</b>`:''}${v.note?' · '+escapeHtml(v.note):''}</div>
+          <div class="clienttag">added by ${escapeHtml(pm2ByLabel(v))}</div></div>
+        <button class="btn sm" onclick="pm2VOpen('${v.id}')">${t.todo||!v.scan?'🔍 Open':'▶ Open'}</button>
+        ${ed?`<button class="btn ghost sm" title="Delete" onclick="pm2VDel('${v.id}')">✕</button>`:''}</div>`;}).join('')}</div>`
+      :`<div class="clienttag" style="margin-top:6px">Film a shooting workout or a 1-on-1 (phone on a tripod, the basket in view), add it here, and 🔍 Find shots counts the makes and misses for you. No tagging: it is ${AUTH==='client'?'your':'the player\'s'} own video.</div>`}
+  </div>`;
+}
+function pm2VAddSheet(){
+  openModal('🎥 Add a video',`
+    <div class="field"><label class="f">Video file</label><input type="file" id="pmvF" accept="video/*"></div>
+    <div class="row" style="gap:10px"><div class="field grow"><label class="f">Filmed on</label><input type="date" id="pmvD" value="${todayISO()}"></div>
+      <div class="field grow"><label class="f">What it is</label><select id="pmvK">${Object.entries(PM2V_KINDS).map(([k,l])=>`<option value="${k}">${l}</option>`).join('')}</select></div></div>
+    <div class="field"><label class="f">The shots in it count as</label><select id="pmvM">${PM2V_METRICS.map(k=>`<option value="${k}" ${pm2Active()&&pm2Active().metric===k?'selected':''}>${pm2Metric(k).l}</option>`).join('')}</select></div>
+    <div class="field"><label class="f">Note (optional)</label><input id="pmvN" placeholder="e.g. Form shooting, 5 spots"></div>
+    <div class="clienttag">Best results: phone steady on a tripod, the whole rim in the picture, one shooter. Up to 2 GB. Only people who can open this Player Master can watch it.</div>
+    <div id="pmvUp" class="clienttag" style="margin-top:8px"></div>`,
+    `<button class="btn ghost" onclick="closeModal()">Cancel</button><button class="btn" id="pmvGo" onclick="pm2VUpload()">Upload</button>`);
+}
+function pm2VPut(url,file,onp){
+  const cfg=getSupaCfg();
+  return new Promise((res,rej)=>{const x=new XMLHttpRequest();x.open('PUT',url);
+    x.setRequestHeader('content-type',file.type||'video/quicktime');x.setRequestHeader('x-upsert','false');if(cfg)x.setRequestHeader('apikey',cfg.key);
+    x.upload.onprogress=e=>{if(e.lengthComputable)onp(e.loaded/e.total);};
+    x.onload=()=>x.status<300?res():rej(new Error('upload failed ('+x.status+')'));x.onerror=()=>rej(new Error('connection lost'));x.send(file);});
+}
+async function pm2VUpload(){
+  const f=$('#pmvF').files[0];if(!f)return flash('Pick a video file',true);
+  const cid=PM2.cid,meta={taken:$('#pmvD').value||todayISO(),kind:$('#pmvK').value,metric:$('#pmvM').value,note:$('#pmvN').value.trim()||null};
+  const up=$('#pmvUp'),go=$('#pmvGo');go.disabled=true;
+  let path='';
+  try{
+    up.textContent='Getting ready…';
+    const t=await pm2VCall({action:'upload',name:f.name,type:f.type||'video/quicktime',size:f.size});path=t.path;
+    await pm2VPut(t.url,f,p=>{up.innerHTML=`Uploading… <b>${Math.round(p*100)}%</b> — keep this page open`;});
+    await pm2Write('pm_videos','insert',Object.assign({customer_id:cid,path,name:f.name,size:f.size},meta,pm2By()));
+    closeModal();flash('Video added ✓ — open it and tap 🔍 Find shots');
+  }catch(e){
+    if(path)pm2VCall({action:'remove',paths:[path]}).catch(()=>{});
+    go.disabled=false;up.textContent='';return flash('Upload stopped: '+((e&&e.message)||e),true);
+  }
+  pm2Load(cid,true);
+}
+async function pm2VDel(id){
+  const v=(PM2.data.videos||[]).find(x=>x.id===id);if(!v)return;
+  if(!confirm('Delete this video and the shots found in it? The file is removed for good.'))return;
+  try{await pm2VCall({action:'remove',paths:[v.path]});await pm2Write('pm_videos','delete',null,id);flash('Video deleted');}
+  catch(e){return flash('Could not delete: '+((e&&e.message)||e),true);}
+  pm2Load(PM2.cid,true);
+}
+
+/* ---- one video: watch, mark the rim, find shots, check them ---- */
+let PMV={id:null,url:'',mark:null,scan:null};
+const pm2VFmt=sec=>{sec=Math.max(0,Math.round(sec));return Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0');};
+async function pm2VOpen(id){
+  const v=(PM2.data.videos||[]).find(x=>x.id===id);if(!v)return;
+  PMV={id,url:'',mark:null,scan:null};
+  openModal('🎥 '+fmtDate(v.taken)+' · '+(PM2V_KINDS[v.kind]||'Video'),
+    `<div id="pmvBox" style="position:relative;background:#000;border-radius:10px;overflow:hidden"><video id="pmvV" controls playsinline preload="metadata" style="width:100%;max-height:60vh;display:block"></video></div>
+     <div id="pmvPanel" style="margin-top:10px"><div class="clienttag">Loading the video…</div></div>`,
+    `<button class="btn ghost" onclick="pm2VClose()">Close</button>`,{full:true});
+  try{const j=await pm2VCall({action:'watch',paths:[v.path]});PMV.url=j.urls&&j.urls[v.path];if(!PMV.url)throw new Error('the file is missing');
+    if(PMV.id!==id)return;const el=$('#pmvV');el.src=PMV.url;}
+  catch(e){const p=$('#pmvPanel');if(p)p.innerHTML=`<div class="clienttag">Could not open the video: ${escapeHtml(e.message)}</div>`;return;}
+  pm2VPanel();
+}
+function pm2VClose(){if(PMV.scan)PMV.scan.stop=true;PMV={id:null};closeModal();renderPM();}
+function pm2VPanel(){
+  const el=$('#pmvPanel');if(!el||!PMV.id)return;
+  const v=(PM2.data.videos||[]).find(x=>x.id===PMV.id);if(!v)return;
+  const ed=pm2CanEdit(),shots=(PM2.data.shots||[]).filter(x=>x.video_id===v.id).sort((a,b)=>a.at-b.at),t=pm2VTally(v.id),m=pm2Metric(v.metric);
+  let top='';
+  if(PMV.scan){const sc=PMV.scan;
+    top=`<div class="row" style="align-items:center"><b class="grow">🔍 Finding shots… ${sc.pct}%</b><button class="btn ghost sm" onclick="PMV.scan.stop=true">Stop</button></div>
+      <div class="creditbar"><i style="width:${sc.pct}%"></i></div>
+      <div class="clienttag">${sc.found} so far · keep this page open and in front: the detector reads the video frame by frame, here on this device, at no cost.</div>`;
+  }else if(PMV.mark){const mk=PMV.mark;
+    top=`<div class="clienttag"><b>Mark the basket.</b> Pause on a frame where the rim is clear, then tap its <b>left edge</b> and then its <b>right edge</b> on the picture. ${mk.pt?'<b>Now the right edge.</b>':''}</div>
+      <div class="row" style="gap:8px;margin-top:8px"><button class="btn ghost sm" onclick="pm2VMarkCancel()">Cancel</button>
+        ${mk.taps.length?`<button class="btn sm" onclick="pm2VScan()">🔍 Find shots</button>`:''}</div>`;
+  }else if(ed){
+    top=`<div class="row" style="gap:8px;align-items:center;flex-wrap:wrap"><div class="grow clienttag"><b>🔍 Find shots</b>: the free detector finds each shot and calls it make or miss. You check the calls; checked shots count for <b>${escapeHtml(m?m.l:v.metric)}</b>.</div>
+      <button class="btn sm" onclick="pm2VMark()">${v.scan?'Find shots again':'🔍 Find shots'}</button></div>`;
+  }
+  const lbl={make:'✓ make',miss:'✗ miss',unsure:'? not sure'};
+  const list=shots.length?`<div class="row" style="justify-content:space-between;align-items:center;margin-top:12px">
+      <b>Shots: ${t.att?`${t.made}/${t.att} (${Math.round(100*t.made/t.att)}%) checked`:'none checked yet'}${t.todo?` · ${t.todo} to check`:''}</b>
+      ${ed&&shots.some(x=>x.status==='new'&&x.result!=='unsure')?`<button class="btn sm" onclick="pm2VOkAll()">✓ Calls look right: count them</button>`:''}</div>
+    <div class="clienttag">▶ plays from 3 seconds before the shot. Fix a wrong call with ✓ or ✗; ✕ means it was not a shot.</div>
+    <div style="margin-top:6px">${shots.map(x=>`<div class="pm2do" style="align-items:center;${x.status==='skip'?'opacity:.45':''}">
+      <span style="font-weight:800;min-width:42px">${pm2VFmt(x.at)}</span>
+      <div class="grow"><b style="color:${x.status==='skip'?'inherit':x.result==='make'?'var(--green)':x.result==='miss'?'var(--red)':'inherit'}">${x.status==='skip'?'Not a shot':lbl[x.result]}</b>
+        <span class="clienttag">${x.status==='ok'?'checked':x.status==='new'?'detector'+(x.conf!=null?' '+Math.round(x.conf*100)+'%':''):''}</span></div>
+      <button class="btn ghost sm" onclick="pm2VSeek(${x.at})">▶</button>
+      ${ed?(x.status==='skip'?`<button class="btn ghost sm" onclick="pm2VShot('${x.id}',{status:'new'})">↶</button>`
+        :`<button class="btn ghost sm" title="Make" onclick="pm2VShot('${x.id}',{result:'make',status:'ok'})">✓</button><button class="btn ghost sm" title="Miss" onclick="pm2VShot('${x.id}',{result:'miss',status:'ok'})">✗</button><button class="btn ghost sm" title="Not a shot" onclick="pm2VShot('${x.id}',{status:'skip'})">✕</button>`):''}
+    </div>`).join('')}</div>`
+    :v.scan?`<div class="clienttag" style="margin-top:10px">No shots were found in this video${v.scan.stopped?' (the search was stopped early)':''}. Check that the rim is in the picture and mark it again.</div>`:'';
+  el.innerHTML=top+list;
+}
+function pm2VSeek(at){const el=$('#pmvV');if(!el)return;el.currentTime=Math.max(0,at-3);el.play().catch(()=>{});$('#pmvBox').scrollIntoView({block:'nearest'});}
+async function pm2VShot(id,patch){
+  const s=(PM2.data.shots||[]).find(x=>x.id===id);if(!s)return;
+  if(patch.status==='ok')patch.reviewed_by=pm2ByLabel(pm2By());
+  const before=Object.assign({},s);Object.assign(s,patch);pm2VPanel();
+  try{await pm2Write('pm_shots','update',patch,id);}catch(e){Object.assign(s,before);pm2VPanel();flash('Could not save: '+((e&&e.message)||e),true);}
+}
+async function pm2VOkAll(){
+  const todo=(PM2.data.shots||[]).filter(x=>x.video_id===PMV.id&&x.status==='new'&&x.result!=='unsure');if(!todo.length)return;
+  const by=pm2ByLabel(pm2By());
+  try{const {error}=await pm2H(supa.from('pm_shots').update({status:'ok',reviewed_by:by}).in('id',todo.map(x=>x.id)));if(error)throw error;
+    todo.forEach(x=>{x.status='ok';x.reviewed_by=by;});pm2VPanel();flash(todo.length+' shots counted');}
+  catch(e){flash('Could not save: '+((e&&e.message)||e),true);}
+}
+/* mark the rim on the paused picture (same as Team Master's Find shots) */
+function pm2VMark(){const el=$('#pmvV');if(!el||!el.videoWidth)return flash('Let the video load first',true);
+  el.pause();PMV.mark={taps:[],pt:null};pm2VOverlay();pm2VPanel();}
+function pm2VMarkCancel(){PMV.mark=null;const o=$('#pmvOv');o&&o.remove();pm2VPanel();}
+function pm2VFrame(){const el=$('#pmvV'),r=el.getBoundingClientRect(),vw=el.videoWidth||1,vh=el.videoHeight||1,s=Math.min(r.width/vw,r.height/vh);
+  return {r,s,ox:(r.width-vw*s)/2,oy:(r.height-vh*s)/2,vw,vh};}
+function pm2VOverlay(){
+  const box=$('#pmvBox'),el=$('#pmvV');if(!box||!el||!PMV.mark)return;let o=$('#pmvOv');
+  if(!o){o=document.createElement('div');o.id='pmvOv';o.style.cssText='position:absolute;inset:0 0 44px 0;cursor:crosshair;z-index:5';box.appendChild(o);o.addEventListener('click',pm2VTap);}
+  const f=pm2VFrame(),mk=PMV.mark;
+  o.innerHTML=mk.taps.map(t=>[t.left,t.right]).concat(mk.pt?[[mk.pt]]:[]).flat().map(q=>{const X=f.ox+q.x*f.s,Y=f.oy+q.y*f.s;
+      return `<div style="position:absolute;left:${X-6}px;top:${Y-6}px;width:12px;height:12px;border-radius:50%;border:2px solid #fff;background:#ff6a00;box-shadow:0 0 0 1px #000"></div>`;}).join('')
+    +`<div style="position:absolute;left:8px;top:8px;background:rgba(0,0,0,.65);color:#fff;font:700 13px system-ui;padding:4px 8px;border-radius:8px">${mk.pt?'Tap the rim’s RIGHT edge':mk.taps.length?'Rim marked ✓':'Tap the rim’s LEFT edge'}</div>`;
+}
+function pm2VTap(ev){
+  const mk=PMV.mark,el=$('#pmvV');if(!mk||!el)return;ev.preventDefault();ev.stopPropagation();if(!el.paused)el.pause();
+  const f=pm2VFrame(),x=(ev.clientX-f.r.left-f.ox)/f.s,y=(ev.clientY-f.r.top-f.oy)/f.s;if(x<0||y<0||x>f.vw||y>f.vh)return;
+  const q={x:Math.round(x),y:Math.round(y)};
+  if(!mk.pt)mk.pt=q;
+  else{const L=mk.pt.x<q.x?mk.pt:q,R=mk.pt.x<q.x?q:mk.pt;mk.pt=null;
+    if(R.x-L.x<8)flash('Those two taps are too close: tap the two ends of the rim',true);
+    else{const y=Math.round((L.y+R.y)/2);mk.taps=[{t:+el.currentTime.toFixed(2),left:{x:L.x,y},right:{x:R.x,y},rim:0}];}}
+  pm2VOverlay();pm2VPanel();
+}
+function pm2VEngine(){
+  if(window.ShotEngine)return Promise.resolve();
+  return new Promise((ok,bad)=>{const sc=document.createElement('script');sc.src='/shot-engine.js?v=1';sc.onload=ok;sc.onerror=()=>bad(new Error('the detector did not load'));document.head.appendChild(sc);});
+}
+async function pm2VScan(){
+  const mk=PMV.mark,id=PMV.id,cid=PM2.cid;if(!mk||!mk.taps.length||!PMV.url)return;
+  const o=$('#pmvOv');o&&o.remove();PMV.mark=null;PMV.scan={pct:0,found:0,stop:false};pm2VPanel();
+  let vid=null;
+  try{
+    await pm2VEngine();
+    vid=document.createElement('video');vid.crossOrigin='anonymous';vid.muted=true;vid.playsInline=true;vid.preload='auto';
+    vid.style.cssText='position:fixed;left:-9999px;top:0;width:320px;height:180px';document.body.appendChild(vid);
+    await new Promise((ok,bad)=>{vid.addEventListener('loadeddata',ok,{once:true});vid.addEventListener('error',()=>bad(new Error('the video could not be read')),{once:true});vid.src=PMV.url;});
+    const dur=vid.duration||1;let last=0;
+    const res=await ShotEngine.scanClip(vid,mk.taps,{mode:'seek',fps:15,stop:()=>!PMV.scan||PMV.scan.stop,
+      onFrame:f=>{const now=Date.now();if(now-last<400||!PMV.scan)return;last=now;PMV.scan.pct=Math.min(99,Math.round(100*f.t/dur));pm2VPanel();}});
+    const stopped=!PMV.scan||PMV.scan.stop;
+    // a new scan replaces the shots nobody has checked yet; checked ones stay
+    const keep=(PM2.data.shots||[]).filter(x=>x.video_id===id&&x.status!=='new');
+    const {error:de}=await pm2H(supa.from('pm_shots').delete().eq('video_id',id).eq('status','new'));if(de)throw de;
+    const rows=res.events.filter(e=>!keep.some(k=>Math.abs(k.at-e.t)<1))
+      .map(e=>({video_id:id,customer_id:cid,at:+(+e.t).toFixed(2),result:['make','miss'].includes(e.result)?e.result:'unsure',conf:e.confidence!=null?+e.confidence:null,status:'new'}));
+    if(rows.length){const {error}=await pm2H(supa.from('pm_shots').insert(rows));if(error)throw error;}
+    await pm2Write('pm_videos','update',{rims:mk.taps,scan:{at:new Date().toISOString(),found:res.events.length,frames:res.frames,stopped,judge:res.judge}},id);
+    PMV.scan=null;await pm2Load(cid,true);if(PMV.id===id)pm2VPanel();
+    flash(`${res.events.length} shot${res.events.length===1?'':'s'} found${stopped?' (stopped early)':''}: check the calls below`);
+  }catch(e){PMV.scan=null;pm2VPanel();flash('Find shots: '+((e&&e.message)||e),true);}
+  finally{if(vid)vid.remove();}
 }
 
 /* ---- Plan / Act / Do actions ---- */
