@@ -3988,7 +3988,7 @@ function tPlayerMaster(){
   const wait=needHistory();if(wait)return wait;
   const R=computeRatings();
   const rows=roster().map(p=>{const g=pmActive(p),st=g?pmState(p.id,g):null;return {p,g,st,r:R[p.id]||{}};});
-  const lbl={P:'Plan',D:'Do',C:'Check',A:'Act'};
+  const lbl={P:'Plan',D:'Do',C:'Check',A:'Act'},sh=pmxShared();
   return `<div class="panel small"><b>⭐ Player Master</b> — each player works on one thing at a time:
       <b>Plan</b> a goal from their stats, <b>Do</b> the training, <b>Check</b> the numbers, <b>Act</b> on what they show. Then round again.
       ${can('coach')?'Tap a player to set or review their goal.':'Tap a player to see their plan.'}</div>
@@ -3997,7 +3997,7 @@ function tPlayerMaster(){
       return `<div class="item" onclick="go('pm',{playerId:'${p.id}'})">
         <div style="font-size:22px;font-weight:900;min-width:44px;text-align:center">${esc(p.jersey||'–')}</div>
         <div class="grow"><b>${esc(p.name)}</b>
-          <div class="small muted">${g?esc(pmGoalText(g,st.m)):'No goal yet'+(r.overall!=null?' · overall '+r.overall:'')}</div>
+          <div class="small muted">${g?esc(pmGoalText(g,st.m)):'No goal yet'+(r.overall!=null?' · overall '+r.overall:'')}${p.customer_id&&sh.has(p.customer_id)?' · ⭐ family plan shared':''}</div>
           ${g?`<div class="pmbar"><div style="width:${st.prog}%"></div></div>`:''}</div>
         <span class="pill ${stage==='A'?(st&&st.reached?'':'red'):stage==='P'?'gray':'blue'}">${lbl[stage]}${st&&st.reached?' ✓':''}</span></div>`;}).join('')
       ||'<div class="empty">No players on the roster yet.</div>'}</div>`;
@@ -4013,7 +4013,91 @@ function vPM(){
       <div class="grow"><h1 style="margin:0">${esc(p.name)}</h1><div class="small muted">${esc(p.position||'')} · Player Master</div></div></div>`;
   const wait=needHistory();if(wait)return head+wait;
   const ed=can('coach'),d=pmData(p),g=pmActive(p),st=g?pmState(p.id,g):null;
-  return head+pmStepper(st?st.stage:'P')+pmPlan(p,g,st,ed)+pmDo(p,g,d,ed)+pmCheck(p,g,st)+pmAct(p,g,st,d,ed);
+  return head+pmxPanel(p)+pmStepper(st?st.stage:'P')+pmPlan(p,g,st,ed)+pmDo(p,g,d,ed)+pmCheck(p,g,st)+pmAct(p,g,st,d,ed);
+}
+/* ---- the family's own Player Master (main site), read only ----
+   A roster player linked to an RX player account (🔗) has their own Player Master on rxtraining.org,
+   across every team they play on. The family decides which teams' coaches may read it (pm_shares);
+   the database enforces that (pm_can / pm_player), so this panel just asks and shows what comes back.
+   Team coaches (and the owner) only: managers and viewers never see it. */
+const PMX={};                          // customer_id -> {at, loading, data, err}
+const PMXS={};                         // team_id -> {at, loading, set of customer_ids the families shared with it}
+function pmxShared(){                  // RLS hands a coach only the shares made to their own teams
+  const tid=V.teamId,c=PMXS[tid];
+  if(!(MODE==='owner'||can('coach')))return new Set();
+  if(!c||(!c.loading&&Date.now()-c.at>60000)){
+    const x=PMXS[tid]=Object.assign(c||{set:new Set()},{loading:true});
+    supa.from('pm_shares').select('customer_id').eq('team_id',tid).is('revoked',null).then(({data,error})=>{
+      const s=new Set((data||[]).map(r=>r.customer_id)),changed=[...s].join()!==[...x.set].join();
+      x.set=s;x.loading=false;x.at=Date.now();if(changed&&!error)render();},()=>{x.loading=false;x.at=Date.now();});
+  }
+  return (PMXS[tid]||{}).set||new Set();
+}
+const PMX_M={fg:{l:'Field goal %',pct:1,mk:['fg2_make','fg3_make'],ms:['fg2_miss','fg3_miss']},tp:{l:'3-point %',pct:1,mk:['fg3_make'],ms:['fg3_miss']},
+  ft:{l:'Free throw %',pct:1,mk:['ft_make'],ms:['ft_miss']},drill:{l:'Shooting drill %',pct:1,mk:['drill_make'],ms:['drill_miss']},
+  pts:{l:'Points per session',pts:1},reb:{l:'Rebounds per session',sum:['oreb','dreb']},ast:{l:'Assists per session',sum:['ast']},
+  stl:{l:'Steals per session',sum:['stl']},tov:{l:'Turnovers per session',sum:['tov'],low:1},custom:{l:'Own measure',custom:1}};
+const PMX_K={rx:'🏀 RX session',home:'🏠 Home work',team:'👥 Team practice',note:'📝 Note',video:'🎥 Video'};
+async function pmxLoad(cid){
+  const c=PMX[cid]=Object.assign(PMX[cid]||{},{loading:true});
+  try{
+    const p=await supa.rpc('pm_player',{p_cid:cid});
+    if(p.error){if(/not allowed|42501/.test(p.error.message+p.error.code)){c.err='private';c.data=null;}else throw p.error;}
+    else{const [g,l]=await Promise.all([supa.from('pm_goals').select('*').eq('customer_id',cid).order('created'),
+        supa.from('pm_log').select('*').eq('customer_id',cid).order('date')]);
+      if(g.error||l.error)throw g.error||l.error;
+      c.data={teams:(p.data&&p.data.teams)||[],goals:g.data||[],log:l.data||[]};c.err='';}
+  }catch(e){c.err=(e&&e.message)||String(e);}
+  c.loading=false;c.at=Date.now();render();
+}
+function pmxPts(D,m,g){
+  const out=[];
+  if(!m.custom)D.teams.forEach(T=>(T.sessions||[]).forEach(s=>{const n=s.n||{};
+    if(m.pct){const a=m.mk.reduce((x,k)=>x+(n[k]||0),0),b=a+m.ms.reduce((x,k)=>x+(n[k]||0),0);if(b)out.push({date:s.date,y:100*a/b,num:a,den:b});}
+    else if(s.att||Object.keys(n).length)out.push({date:s.date,y:m.pts?2*(n.fg2_make||0)+3*(n.fg3_make||0)+(n.ft_make||0):m.sum.reduce((x,k)=>x+(n[k]||0),0)});}));
+  D.log.forEach(e=>{if(m.custom?!(g&&e.goal_id===g.id&&e.value!=null):e.metric!==g.metric)return;
+    if(m.pct){if(+e.att>0)out.push({date:e.date,y:100*e.made/e.att,num:+e.made,den:+e.att});}else if(e.value!=null)out.push({date:e.date,y:+e.value});});
+  return out.sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:0);
+}
+const pmxAgg=(pts,m)=>{if(!pts.length)return null;if(m.pct){const n=pts.reduce((a,p)=>a+p.num,0),d=pts.reduce((a,p)=>a+p.den,0);return d?Math.round(100*n/d):null;}
+  return Math.round(10*pts.reduce((a,p)=>a+p.y,0)/pts.length)/10;};
+const pmxFmt=(v,m)=>v==null||v===''?'–':(m&&m.pct?Math.round(v)+'%':String(+v));
+const pmxBy=r=>!r||!r.by_role?'':r.by_role==='family'?'the family':r.by_role==='rx_coach'?'RX coach '+(r.by_name||''):r.by_role==='owner'?'RX owner':r.by_name||'';
+function pmxGoal(g){const m=PMX_M[g.metric]||{l:g.metric};
+  return `${esc(m.custom?(g.label||m.l):m.l)}: ${g.base!=null?pmxFmt(g.base,m)+' → ':''}<b>${pmxFmt(g.target,m)}</b>${g.by_date?' by '+shortDate(g.by_date):''}`;}
+function pmxPanel(p){
+  if(!p.customer_id||!(MODE==='owner'||can('coach')))return '';
+  const cid=p.customer_id,c=PMX[cid],first=esc(String(p.name||'').split(' ')[0]||'This player');
+  const box=inner=>`<div class="panel pmgoal"><div class="row" style="align-items:center"><b class="grow">⭐ ${first}'s own Player Master</b>
+      <span class="pill ${MODE==='owner'?'':'blue'}">${MODE==='owner'?'RX owner view':'Shared by the family · read only'}</span></div>${inner}</div>`;
+  if(!c||(!c.loading&&Date.now()-(c.at||0)>60000)){if(!c||!c.loading)pmxLoad(cid);if(!c||!c.data)return box('<div class="small muted">Loading…</div>');}
+  if(c.loading&&!c.data&&!c.err)return box('<div class="small muted">Loading…</div>');
+  if(c.err==='private')return `<div class="panel small muted">🔒 ${first} is linked to an RX player account. Their own Player Master (goals and work across all their teams)
+      is private to the family. A family can share it with this team's coaches from rxtraining.org → ⭐ Player Master.</div>`;
+  if(c.err)return box(`<div class="small muted">Could not load it: ${esc(c.err)}</div>`);
+  const D=c.data,g=D.goals.find(x=>x.status==='active');
+  const shared=(D.teams.find(T=>T.team.id===V.teamId)||{}).shared;
+  let goal='<div class="small muted" style="margin-top:6px">No goal set at the moment.</div>';
+  if(g){const m=PMX_M[g.metric]||{l:g.metric,custom:1},after=pmxPts(D,m,g).filter(x=>x.date>=g.start),cur=pmxAgg(after.slice(-3),m);
+    const base=g.base!=null?+g.base:(after.length?after[0].y:null),tgt=+g.target;
+    const reached=after.length>=2&&cur!=null&&(m.low?cur<=tgt:cur>=tgt);
+    const prog=reached?100:(base!=null&&tgt!==base&&cur!=null)?Math.max(0,Math.min(100,Math.round(100*(cur-base)/(tgt-base)))):0;
+    goal=`<div style="font-size:18px;font-weight:900;margin:6px 0 2px">🎯 ${pmxGoal(g)}</div>
+      ${g.why?`<div class="small"><b>Why:</b> ${esc(g.why)}</div>`:''}${g.how?`<div class="small"><b>How:</b> ${esc(g.how)}</div>`:''}
+      <div class="statrow" style="margin:8px 0 4px"><div class="stat"><div class="k">Started at</div><div class="v">${pmxFmt(base,m)}</div></div>
+        <div class="stat"><div class="k">Now (last 3)</div><div class="v">${pmxFmt(cur,m)}</div></div>
+        <div class="stat"><div class="k">Target</div><div class="v">${pmxFmt(tgt,m)}</div></div></div>
+      <div class="pmbar"><div style="width:${prog}%"></div></div>
+      <div class="small muted" style="margin-top:4px">${reached?'🎉 Target reached · ':''}${after.length} result${after.length===1?'':'s'} since ${shortDate(g.start)} · set by ${esc(pmxBy(g))}</div>`;}
+  const log=D.log.slice().sort((a,b)=>a.date<b.date?1:-1).slice(0,6);
+  const old=D.goals.filter(x=>x.status!=='active').sort((a,b)=>(b.closed||'').localeCompare(a.closed||'')).slice(0,3);
+  return box(`${goal}
+    ${log.length?`<div class="small" style="margin-top:10px"><b>Recent work</b></div><div class="list">${log.map(x=>{const m=PMX_M[x.metric];
+      return `<div class="item" style="cursor:default"><div class="grow"><b>${PMX_K[x.kind]||esc(x.kind)}</b>${x.att>0?` · ${x.made}/${x.att}`:x.value!=null?' · '+esc(String(x.value)):''}${x.mins?` · ${Number(x.mins)} min`:''}
+        <div class="small muted">${fmtDate(x.date)}${x.note?' — '+esc(x.note):''}${x.by_role?' · by '+esc(pmxBy(x)):''}</div></div></div>`;}).join('')}</div>`:''}
+    ${old.length?`<div class="small" style="margin-top:8px"><b>Earlier goals:</b> ${old.map(x=>`${pmxGoal(x)} <span class="muted">(${esc(x.status)})</span>`).join(' · ')}</div>`:''}
+    <div class="small muted" style="margin-top:8px">${MODE==='owner'?(shared?'Shared with this team\'s coaches.':'Not shared with this team; its coaches do not see this.')
+      :'The family shared this with your team. Only they can change it, and they can stop sharing at any time.'}</div>`);
 }
 function pmPlan(p,g,st,ed){
   const R=computeRatings()[p.id]||{skills:{}};

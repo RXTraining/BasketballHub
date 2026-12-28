@@ -7388,8 +7388,12 @@ $('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal();}
    does, and several entries below exist because a bug was found in production. When you ship a
    change, add an entry here rather than relying on memory.
    ============================================================================ */
-const BUILD='2026-12-28 04:28 UTC';
+const BUILD='2026-12-28 05:59 UTC';
 const CHANGELOG=[
+ {v:'6.68', d:'2026-12-28', t:'⭐ Share Player Master with a team coach', items:[
+   'On <b>⭐ Player Master → My teams</b>, each linked team now has a <b>Share</b> button. The coaches of that team can then <b>read</b> the player\'s Player Master in Team Master (current goal and progress, logged work, earlier goals); they cannot change anything, and they never see family details, bookings or payments. <b>Stop sharing</b> ends it at once.',
+   'Sharing is the family\'s choice (the owner can set it too). RX coaches see whether a team has it. In Team Master, a team coach sees a <b>⭐ family plan shared</b> note on the Player Master list and the family\'s plan at the top of that player\'s page; for a linked player who is not shared, the coach only sees that the plan is private.'
+ ]},
  {v:'6.67', d:'2026-12-27', t:'⭐ Player Master on the main site: the player\'s own plan, across every team', items:[
    '<b>⭐ Player Master</b> is now a page in the app, for the player, not for a team. A family opens their own child, an RX coach the players they have coached in RX sessions, and the owner everyone. It works the same with no team at all.',
    '<b>Plan:</b> where the player stands on each number (field goal %, 3-point %, free throws, shooting drills, points, rebounds, assists, steals, turnovers), then one goal: a target and a date, with why and how. A goal can also be your own measure, such as left-hand layups in a row. <b>Do:</b> RX sessions with the coach\'s feedback, every practice and game from linked teams, and home work you log. <b>Check:</b> a chart of the number against the start and the target. <b>Act:</b> reached, two more weeks, change or drop. Old goals stay in the goal history.',
@@ -9833,10 +9837,38 @@ function pm2TeamsCard(){
         return `<div class="pm2do"><span>${x.team.active===false?'📁':'🏀'}</span><div class="grow"><b>${escapeHtml(x.team.name)}</b> ${x.team.season?`<span class="pill">${escapeHtml(x.team.season)}</span>`:''}
           ${x.player.jersey?`<span class="pill">#${escapeHtml(x.player.jersey)}</span>`:''}
           <div class="clienttag">${[x.team.org,x.team.league].filter(Boolean).map(escapeHtml).join(' · ')}</div>
-          <div class="clienttag">${ss.length-games} practices, ${games} games recorded${pts.length?' · FG '+pm2Fmt(pm2Agg(pts,fg),fg):''}</div></div></div>`;}).join('')
+          <div class="clienttag">${ss.length-games} practices, ${games} games recorded${pts.length?' · FG '+pm2Fmt(pm2Agg(pts,fg),fg):''}</div>
+          <div class="clienttag" style="margin-top:4px">${x.shared?'👁️ <b>Shared</b> with this team\'s coaches (read only)':'🔒 Not shared with this team\'s coaches'}</div></div>
+          ${pm2CanShare()?`<button class="btn ${x.shared?'ghost':''} sm" onclick="pm2ShareSheet('${x.team.id}',${x.shared?1:0})">${x.shared?'Stop sharing':'Share'}</button>`:''}</div>`;}).join('')
       :`<div class="clienttag">Not linked to a team yet. When this player is on a school or club team in Team Master, the RX owner links the roster spot (🔗 Link to RX player) and every team's stats show up here, season after season.</div>`}
-    <div class="clienttag" style="margin-top:6px">🔒 Team coaches cannot see this page. Sharing it with a team coach is the family's choice and comes in the next update.</div>
+    ${T.length?`<div class="clienttag" style="margin-top:6px">${pm2CanShare()?'Team coaches see this page only for a team you share it with, and only to read. You can stop sharing any time.'
+      :'Team coaches see this page only when the family shares it with their team. Sharing is the family\'s choice.'}</div>`:''}
   </div>`;
+}
+/* Sharing with a team coach: the family's choice (and the owner's). One row per player and team in
+   pm_shares; stopping keeps the row with a "revoked" time, so there is a record of what was shared when. */
+const pm2CanShare=()=>AUTH==='client'||AUTH==='owner';
+function pm2ShareSheet(tid,on){
+  const x=(PM2.data.teams||[]).find(y=>y.team.id===tid);if(!x)return;
+  const c=custById(PM2.cid),nm=escapeHtml(c?firstName(c.name):'this player');
+  openModal(on?'Stop sharing with '+escapeHtml(x.team.name)+'?':'Share Player Master with '+escapeHtml(x.team.name)+'?',
+    on?`<p>The coaches of <b>${escapeHtml(x.team.name)}</b> will no longer see ${nm}'s Player Master.</p>`
+      :`<p>The coaches of <b>${escapeHtml(x.team.name)}</b>${x.team.season?' ('+escapeHtml(x.team.season)+')':''} will be able to <b>read</b> ${nm}'s Player Master in Team Master:</p>
+        <ul class="clienttag" style="margin:6px 0 10px 18px"><li>the current goal, its progress and the goal history</li>
+        <li>logged home, RX and team work, with notes</li><li>${nm}'s own numbers from every linked team, not only this one</li></ul>
+        <p class="clienttag">They cannot change anything, and they do not see your family details, RX bookings or payments. You can stop sharing any time.</p>`,
+    `<button class="btn ghost" onclick="closeModal()">Cancel</button><button class="btn" onclick="pm2Share('${tid}',${on?0:1})">${on?'Stop sharing':'Share'}</button>`);
+}
+async function pm2Share(tid,on){
+  const cid=PM2.cid;
+  try{
+    const {error}=await pm2H(supa.from('pm_shares').upsert(on
+      ?{customer_id:cid,team_id:tid,granted_by:pm2ByLabel(pm2By()),granted:new Date().toISOString(),revoked:null}
+      :{customer_id:cid,team_id:tid,revoked:new Date().toISOString()},{onConflict:'customer_id,team_id'}));
+    if(error)throw error;
+    closeModal();flash(on?'Shared ✓':'Sharing stopped');
+  }catch(e){flash('Could not save: '+((e&&e.message)||e));return;}
+  pm2Load(cid,true);
 }
 function pm2History(){
   const old=(PM2.data.goals||[]).filter(g=>g.status!=='active').sort((a,b)=>(b.closed||b.start||'').localeCompare(a.closed||a.start||''));
