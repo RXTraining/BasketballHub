@@ -168,6 +168,8 @@ table.box tr.btot td{font-weight:800;border-top:2px solid var(--line)}
 .rgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px} .rgrid .full{grid-column:1/-1}
 @media screen and (max-width:640px){.rgrid{grid-template-columns:minmax(0,1fr)}}
 .rang{font-size:20px;margin:22px 0 2px} .rsay{margin:0 0 10px;font-weight:600;line-height:1.4} section[id^=ra-],#ra-details{scroll-margin-top:66px} .rnav{margin:10px 0 0;gap:6px}
+.rkey{border:2px solid var(--accent);scroll-margin-top:66px} .rkey h2{margin:0 0 4px;font-size:19px} .rkey h3{margin:0 0 4px;font-size:15px} .rkey .rlist{margin:0;padding-left:20px} .rkey li{margin:0 0 5px;line-height:1.4}
+.rk2{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px} .rk2>div,.rkey .p{border-left:4px solid var(--accent);padding:2px 0 2px 10px} .rk2 .w{border-color:var(--blue)} .rkey .p{margin-top:12px;border-color:var(--muted)} .goal{color:var(--muted);font-weight:700} .rk-pl{margin:12px 0 0;line-height:1.4}
 .rheat{width:100%;border-collapse:separate;border-spacing:2px;font-size:13px;margin-top:8px;table-layout:fixed} .rheat th{font-size:11.5px;color:var(--muted);padding:2px 0} .rheat td{text-align:center;padding:4px 0;border-radius:4px;font-weight:700} .rheat td:first-child,.rheat th:first-child{width:34%;text-align:left;font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rrot>div{grid-template-columns:112px minmax(0,1fr) 44px!important} .rrot .q{display:flex;font-size:12px;color:var(--muted);text-align:center} .rrot .b i{border-radius:3px} .rrot u{position:absolute;top:-6px;bottom:-6px;width:1px;background:var(--muted);opacity:.6}
 .rcard{margin:0;padding:12px;break-inside:avoid;display:flex;flex-direction:column} .rcard h2{margin:0;font-size:16px}
@@ -439,7 +441,7 @@ Game mode tracks the score, who is on the floor and for how long, and suggests s
 
 **📊 Box score** shows the score by period, minutes, points, shooting, rebounds, assists, steals, blocks, turnovers, fouls and +/− for every player, plus every five-player lineup with its minutes and points for and against. A substitution undoes as a pair with **↶ Undo last**.
 
-**📄 Game report** shows the game in charts from four angles, each with a one-line takeaway. **By time:** the score with the big runs shaded, points and shooting by period, and who was on the floor when. **By skill:** where the points came from, shooting, ball skills, defense and fouls. **By player:** points, who did what, when each player scored, and the score with them on the floor. **By lineup:** how each five did together. Under **Details**, tap to open the summary in words, what went well and what to work on, the box score, team stats, a line on every player, lineups and every score. **See the numbers ›** under a chart opens its table. Open it from the **📊 Box score** or with 📄 next to a finished game in **Practices**. **🖨 Print or save as PDF** makes a file to send, **Copy summary** copies the text for a message, and **✎ Coach notes** adds your own words. It is worked out from the recorded plays, so correcting a play corrects the report.
+**📄 Game report** opens with **⭐ Key takeaways**: what we did well, what did not go well, a practice idea with a goal for each weak spot, and who led the team (basketball). Below that, it shows the game in charts from four angles, each with a one-line takeaway. **By time:** the score with the big runs shaded, points and shooting by period, and who was on the floor when. **By skill:** where the points came from, shooting, ball skills, defense and fouls. **By player:** points, who did what, when each player scored, and the score with them on the floor. **By lineup:** how each five did together. Under **Details**, tap to open the summary in words, what went well and what to work on, the box score, team stats, a line on every player, lineups and every score. **See the numbers ›** under a chart opens its table. Open it from the **📊 Box score** or with 📄 next to a finished game in **Practices**. **🖨 Print or save as PDF** makes a file to send, **Copy summary** copies the text for a message, and **✎ Coach notes** adds your own words. It is worked out from the recorded plays, so correcting a play corrects the report.
 
 If Team Master was closed during a game with the clock running, reopening it offers to stop the clock at the moment the page closed. If the same game is open on two phones, the second one shows a warning with **Take over**, so plays are not counted twice.
 
@@ -1853,31 +1855,66 @@ function reportStory(s,st,D){
 }
 /* What the numbers point to. Plain thresholds, so a coach can see why each line is there. */
 function reportPoints(s,st,D){
-  const good=[],work=[],t=rTot(D),x=rShot(t),n=k=>t[k]||0,m=gameMeta(s),O=s.opponent||'The opponent',nm=i=>st.segs[i].name;
+  const good=[],work=[],kg=[],kw=[],G=(k,x)=>{good.push(x);kg.push(k);},W=(k,x)=>{work.push(x);kw.push(k);},t=rTot(D),x=rShot(t),n=k=>t[k]||0,m=gameMeta(s),O=s.opponent||'The opponent',nm=i=>st.segs[i].name;
   const mar=st.segs.map(g=>{const b=st.byPeriod[g.id]||{};return (b.us||0)-(b.opp||0);});
   const shotQ=i=>{const y=rShot(D.q[i]);return `${y.fm}-${y.fa} from the field, ${y.m3}-${y.a3} from three`;};
   const bi=mar.indexOf(Math.max(...mar)),wi=mar.indexOf(Math.min(...mar));
-  if(mar[bi]>0){const b=st.byPeriod[st.segs[bi].id];good.push(`${nm(bi)} was our best period, ${b.us||0}-${b.opp||0}: ${shotQ(bi)}, ${rN(D.q[bi].ast||0,'assist')}.`);}
-  if(x.fm&&n('ast')/x.fm>=.55)good.push(`Ball movement: ${n('ast')} assists on ${x.fm} made shots.`);
-  if(x.fa>=10&&x.fm/x.fa>=.45)good.push(`Shooting: ${x.fm}-${x.fa} from the field (${rPct(x.fm,x.fa)}).`);
-  if(x.a2>=10&&x.m2/x.a2>=.48)good.push(`Inside the arc: ${x.m2}-${x.a2} on twos (${rPct(x.m2,x.a2)}).`);
-  if(x.fta>=6&&x.ftm/x.fta>=.7)good.push(`Free throws: ${x.ftm}-${x.fta} (${rPct(x.ftm,x.fta)}).`);
+  if(mar[bi]>0){const b=st.byPeriod[st.segs[bi].id];G('period',`${nm(bi)} was our best period, ${b.us||0}-${b.opp||0}: ${shotQ(bi)}, ${rN(D.q[bi].ast||0,'assist')}.`);}
+  if(x.fm&&n('ast')/x.fm>=.55)G('ast',`Ball movement: ${n('ast')} assists on ${x.fm} made shots.`);
+  if(x.fa>=10&&x.fm/x.fa>=.45)G('shoot',`Shooting: ${x.fm}-${x.fa} from the field (${rPct(x.fm,x.fa)}).`);
+  if(x.a2>=10&&x.m2/x.a2>=.48)G('two',`Inside the arc: ${x.m2}-${x.a2} on twos (${rPct(x.m2,x.a2)}).`);
+  if(x.fta>=6&&x.ftm/x.fta>=.7)G('ft',`Free throws: ${x.ftm}-${x.fta} (${rPct(x.ftm,x.fta)}).`);
   const lu=Object.entries(st.lineups).filter(([k,L])=>k&&L.ms>=120000),nms=k=>k.split('|').map(id=>shortName(player(id))).join(', ');
   const bl=lu.slice().sort((a,b)=>(b[1].pf-b[1].pa)-(a[1].pf-a[1].pa))[0],wl=lu.slice().sort((a,b)=>(a[1].pf-a[1].pa)-(b[1].pf-b[1].pa))[0];
-  if(bl&&bl[1].pf>bl[1].pa)good.push(`Best five with 2+ minutes together: ${nms(bl[0])}, ${bl[1].pf}-${bl[1].pa} in ${fmtClock(bl[1].ms)}.`);
-  if(mar[wi]<0){const b=st.byPeriod[st.segs[wi].id];work.push(`${nm(wi)} was our hardest period, ${b.us||0}-${b.opp||0}: ${shotQ(wi)}, ${rN(D.q[wi].tov||0,'turnover')}.`);}
+  if(bl&&bl[1].pf>bl[1].pa)G('lineup',`Best five with 2+ minutes together: ${nms(bl[0])}, ${bl[1].pf}-${bl[1].pa} in ${fmtClock(bl[1].ms)}.`);
+  if(mar[wi]<0){const b=st.byPeriod[st.segs[wi].id];W('period',`${nm(wi)} was our hardest period, ${b.us||0}-${b.opp||0}: ${shotQ(wi)}, ${rN(D.q[wi].tov||0,'turnover')}.`);}
   const cold=st.segs.map((g,i)=>[i,rShot(D.q[i])]).filter(a=>a[1].fa>=8).sort((a,b)=>a[1].fm/a[1].fa-b[1].fm/b[1].fa)[0];
-  if(cold&&cold[0]!==(mar[wi]<0?wi:-1)&&cold[1].fm/cold[1].fa<.35)work.push(`Coldest shooting: ${nm(cold[0])}, ${shotQ(cold[0])}, ${rN(D.q[cold[0]].tov||0,'turnover')}.`);
-  if(D.runOpp&&D.runOpp.p>=8)work.push(`Stopping a run: ${O} scored ${D.runOpp.p} in a row.`);
-  if(x.a3>=10&&x.m3/x.a3<.3)work.push(`Three-point shooting: ${x.m3}-${x.a3} (${rPct(x.m3,x.a3)}). ${Math.round(100*x.a3/x.fa)}% of our shots were threes.`);
-  if(x.fa>=10&&x.fm/x.fa<.4)work.push(`Shooting overall: ${x.fm}-${x.fa} (${rPct(x.fm,x.fa)}).`);
-  if(x.fta>=6&&x.ftm/x.fta<.65)work.push(`Free throws: ${x.ftm}-${x.fta} (${rPct(x.ftm,x.fta)}), ${rN(x.fta-x.ftm,'point')} left at the line.`);
-  const o1=n('tp_opp_1');if(o1>=5&&o1>x.ftm)work.push(`Fouls: ${O} scored ${o1} single points, most likely free throws, against our ${x.ftm}. We had ${n('foul')} fouls.`);
-  const bon=st.segs.filter(g=>(st.teamFouls[g.id]||0)>=m.bonusAt).map(g=>g.name);if(m.bonusAt&&bon.length)work.push(`Team fouls reached the bonus in ${bon.join(', ')}.`);
-  const miss=x.fa-x.fm;if(miss>=15&&n('oreb')/miss<.1)work.push(`Second chances: ${rN(n('oreb'),'offensive rebound')} recorded on ${miss} missed shots.`);
-  if(n('tov')>=12)work.push(`Turnovers: ${n('tov')}.`);
-  if(wl&&wl[1].pf<wl[1].pa)work.push(`Hardest five with 2+ minutes together: ${nms(wl[0])}, ${wl[1].pf}-${wl[1].pa} in ${fmtClock(wl[1].ms)}.`);
-  return {good,work};
+  if(cold&&cold[0]!==(mar[wi]<0?wi:-1)&&cold[1].fm/cold[1].fa<.35)W('cold',`Coldest shooting: ${nm(cold[0])}, ${shotQ(cold[0])}, ${rN(D.q[cold[0]].tov||0,'turnover')}.`);
+  if(D.runOpp&&D.runOpp.p>=8)W('run',`Stopping a run: ${O} scored ${D.runOpp.p} in a row${D.runOpp.miss||D.runOpp.tov?` while we had ${rN(D.runOpp.miss,'missed shot')} and ${rN(D.runOpp.tov,'turnover')}`:''}.`);
+  if(x.a3>=10&&x.m3/x.a3<.3)W('three',`Three-point shooting: ${x.m3}-${x.a3} (${rPct(x.m3,x.a3)}). ${Math.round(100*x.a3/x.fa)}% of our shots were threes.`);
+  if(x.fa>=10&&x.fm/x.fa<.4)W('shoot',`Shooting overall: ${x.fm}-${x.fa} (${rPct(x.fm,x.fa)}).`);
+  if(x.fta>=6&&x.ftm/x.fta<.65)W('ft',`Free throws: ${x.ftm}-${x.fta} (${rPct(x.ftm,x.fta)}), ${rN(x.fta-x.ftm,'point')} left at the line.`);
+  const o1=n('tp_opp_1');if(o1>=5&&o1>x.ftm)W('foul',`Fouls: ${O} scored ${o1} single points, most likely free throws, against our ${x.ftm}. We had ${n('foul')} fouls.`);
+  const bon=st.segs.filter(g=>(st.teamFouls[g.id]||0)>=m.bonusAt).map(g=>g.name);if(m.bonusAt&&bon.length)W('bonus',`Team fouls reached the bonus in ${bon.join(', ')}.`);
+  const miss=x.fa-x.fm;if(miss>=15&&n('oreb')/miss<.1)W('oreb',`Second chances: ${rN(n('oreb'),'offensive rebound')} recorded on ${miss} missed shots.`);
+  if(n('tov')>=12)W('tov',`Turnovers: ${n('tov')}.`);
+  if(wl&&wl[1].pf<wl[1].pa)W('lineup',`Hardest five with 2+ minutes together: ${nms(wl[0])}, ${wl[1].pf}-${wl[1].pa} in ${fmtClock(wl[1].ms)}.`);
+  return {good,work,kg,kw};
+}
+/* Practice ideas, one for each thing reportPoints can flag: [focus, what to run, goal for the next game]. */
+const RPRACTICE={
+  run:['Stop a run','Scrimmage 4 minutes starting 8 points down. After two scores in a row against us, slow down and run a set play for a good shot.','no run longer than 6-0'],
+  tov:['Take care of the ball','4-on-4 with no dribbling, then break a full-court press against an extra defender.','fewer than 12 turnovers'],
+  three:['Better threes','Drive-and-kick shooting in pairs, feet set before the catch. In scrimmage, only open threes count.','30% or better from three'],
+  shoot:['Finish and pick good shots','Layups with contact from both sides, then 3-on-3 where only paint shots and open threes count.','40% or better from the field'],
+  ft:['Free throws when tired','Two shots after every sprint, all practice long. Log them in Team Master.','70% or better at the line'],
+  oreb:['Win second chances','3-on-3 rebounding where only put-backs score. Send three players to the glass on every shot.','rebound 1 in 4 of our misses'],
+  foul:['Defend without fouling','Shell drill and closeouts with hands high. Every foul costs a point.','fewer free throws for them than for us'],
+  bonus:['Defend without fouling','Shell drill and closeouts with hands high. Every foul costs a point.','stay out of the bonus'],
+  cold:['Easy baskets when shots stop falling','Scrimmage with a rule: after three misses in a row, the next shot must be in the paint.','35% or better in every period'],
+  period:['Start and finish periods strong','Short 3-minute games with the score kept, first and last minutes of a period.','no period lost by more than 5']};
+/* Key takeaways for the top of the report: the turning point, the best few points each way and what to practice next. */
+function reportKeys(s,st,D,pt){
+  const O=s.opponent||'the opponent',d=D.us-D.opp,open=s.status==='open',nm=i=>st.segs[i].name,o={line:'',good:[],work:[],practice:[],players:''};
+  if(sport().cols)return o;
+  const R=d<0?D.runOpp:d>0?D.runUs:null;
+  if(!open&&R&&R.p>=8){const us=D.us-(d>0?R.p:0),op=D.opp-(d<0?R.p:0),a=nm(D.flow[R.a].q),b=nm(D.flow[R.b].q);
+    o.line=`${d<0?O+"'s":'Our'} ${R.p}-0 run${a===b?' in '+a:` from ${a} to ${b}`} was the biggest swing. The rest of the game was ${us}-${op}.`;}
+  const pick=(keys,list,order,n)=>order.filter(k=>keys.includes(k)).slice(0,n).map(k=>[k,list[keys.indexOf(k)]]);
+  o.good=pick(pt.kg,pt.good,['period','ast','two','shoot','ft','lineup'].filter(k=>!(k==='shoot'&&pt.kg.includes('two'))),4).map(x=>x[1]);
+  const w=pick(pt.kw,pt.work,['run','tov','three','shoot','foul','ft','oreb','bonus','cold','period','lineup'].filter(k=>!(k==='shoot'&&pt.kw.includes('three'))&&!(k==='bonus'&&pt.kw.includes('foul'))&&!(k==='cold'&&pt.kw.includes('period'))),4);
+  o.work=w.map(x=>x[1]);if(!open)o.practice=w.map(x=>RPRACTICE[x[0]]).filter(Boolean);
+  o.players=reportAngles(s,st,D).players||'';
+  return o;
+}
+function reportKeyBox(k){
+  if(!k.good.length&&!k.work.length)return '';
+  const ul=a=>`<ul class="rlist">${a.map(x=>{const i=x.indexOf(': ');return `<li>${i>0&&i<40?`<b>${esc(x.slice(0,i))}:</b> ${esc(x.slice(i+2))}`:esc(x)}</li>`;}).join('')}</ul>`;
+  return `<section id="ra-keys" class="panel rkey"><h2>⭐ Key takeaways</h2>${k.line?`<p class="rsay">${esc(k.line)}</p>`:''}
+    <div class="rk2">${k.good.length?`<div class="g"><h3>✅ What we did well</h3>${ul(k.good)}</div>`:''}${k.work.length?`<div class="w"><h3>⚠️ What did not go well</h3>${ul(k.work)}</div>`:''}</div>
+    ${k.practice.length?`<div class="p"><h3>🏀 Practice to turn these into strengths</h3><ol class="rlist">${k.practice.map(([a,b,c])=>`<li><b>${esc(a)}.</b> ${esc(b)} <span class="goal">Goal next game: ${esc(c)}.</span></li>`).join('')}</ol></div>`:''}
+    ${k.players?`<p class="rk-pl"><b>👏 Leaders.</b> ${esc(k.players)}</p>`:''}
+    ${k.practice.length?'<p class="small muted" style="margin:8px 0 0">Practice ideas are suggestions matched to this game\'s numbers. Add your own in Coach notes.</p>':''}</section>`;
 }
 /* Score by game clock: two step lines, ended with their own name and score. */
 function reportChart(s,st,D){
@@ -2036,6 +2073,7 @@ function vReport(){
     <div class="row noprint" style="margin-top:10px"><button class="btn grow" onclick="printReport()">🖨 Print / PDF</button><button class="btn ghost" onclick="copyReport()">Copy summary</button>
       ${can('manager')?'<button class="btn ghost" onclick="reportNotes()">✎ Coach notes</button>':''}${back}</div>
     <div class="panel rscore"><div><span>${esc(team()?team().name:'Us')}</span><b class="us">${D.us}</b></div><div class="mid">${s.status==='open'?'Live':d>0?'Win':d<0?'Loss':'Tie'}<small>${d?'by '+Math.abs(d):''}</small></div><div><span>${esc(s.opponent||'Opponent')}</span><b class="opp">${D.opp}</b></div></div>
+    ${reportKeyBox(reportKeys(s,st,D,pt))}
     ${s.notes?`<div class="panel" style="white-space:pre-wrap"><b>Coach notes</b>\n${esc(s.notes)}</div>`:''}
     <div class="row rnav noprint">${RANGLES.concat([['details','📄 Details']]).map(([k,l])=>`<button class="btn ghost sm" onclick="const e=$('#ra-${k}');if(e)e.scrollIntoView({behavior:'smooth'})">${l}</button>`).join('')}</div>
     ${reportCharts(s,st,D)}
@@ -2053,9 +2091,9 @@ function printReport(){
   const back=()=>{document.title=old;window.removeEventListener('afterprint',back);};window.addEventListener('afterprint',back);window.print();
 }
 async function copyReport(){
-  const s=sess(),st=gameState(),D=reportData(s,st),p=sport().cols?{good:[],work:[]}:reportPoints(s,st,D);
+  const s=sess(),st=gameState(),D=reportData(s,st),p=sport().cols?{good:[],work:[]}:reportPoints(s,st,D),K=reportKeys(s,st,D,p);
   const L=(h,a)=>a.length?['',h].concat(a.map(x=>'- '+x)):[];
-  const txt=[`${team()?team().name:'Us'} vs ${s.opponent||'opponent'}, ${fmtDate(s.date)}`,''].concat(reportStory(s,st,D),(a=>RANGLES.filter(([k])=>a[k]).flatMap(([k,l])=>['',l,a[k]]))(reportAngles(s,st,D)),L('What went well',p.good),L('What to work on',p.work),s.notes?['','Coach notes',s.notes]:[]).join('\n');
+  const txt=[`${team()?team().name:'Us'} vs ${s.opponent||'opponent'}, ${fmtDate(s.date)}`,''].concat(reportStory(s,st,D).slice(0,1),K.line?[K.line]:[],L('What we did well',K.good),L('What did not go well',K.work),L('Practice next',K.practice.map(([a,b,c])=>`${a}. ${b} Goal next game: ${c}.`)),['','More'],reportStory(s,st,D).slice(1),(a=>RANGLES.filter(([k])=>a[k]).flatMap(([k,l])=>['',l,a[k]]))(reportAngles(s,st,D)),s.notes?['','Coach notes',s.notes]:[]).join('\n');
   try{await navigator.clipboard.writeText(txt);toast('Summary copied');}catch(e){toast('Could not copy on this device',true);}
 }
 function reportNotes(){
