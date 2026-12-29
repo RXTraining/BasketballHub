@@ -158,6 +158,25 @@ table.box{width:100%;border-collapse:collapse;font-size:14px}
 table.box th,table.box td{padding:7px 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
 table.box th:first-child,table.box td:first-child{text-align:left}
 table.box th{font-size:12px;color:var(--muted)}
+table.box tr.btot td{font-weight:800;border-top:2px solid var(--line)}
+/* game report, on screen and on paper */
+.rlist{margin:0;padding-left:18px} .rlist li{margin:0 0 6px;line-height:1.4}
+.rchart{width:100%;height:auto;display:block} .rchart text{font-size:12px;fill:var(--muted)}
+@media screen and (max-width:640px){.rchart text{font-size:17px}}
+.rlog{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:16px} .rlog table.box{font-size:13px} .rlog table.box td{padding:4px 5px}
+.rlog table.box th:nth-child(2){text-align:left}
+@media print{
+  @page{margin:12mm}
+  html,body{background:#fff}
+  .top,.noprint,#toast,#sheet,#guideBtn{display:none!important}
+  main{max-width:none;padding:0}
+  *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .report>.small:first-child{display:none} .rpage{break-before:page}
+  .report{font-size:13px} .report h2{font-size:15px;margin:12px 0 5px;break-after:avoid} .report .panel{margin:5px 0;padding:9px;border-radius:8px}
+  .report table.box{font-size:11.5px} .report table.box td,.report table.box th{padding:4px 5px} .report .scroll{overflow:visible}
+  .report .rlog table.box td{padding:2px 5px}
+  .report tr,.report li,.report .rkeep{break-inside:avoid} .rlog{grid-template-columns:1fr 1fr} .rlog>div{break-inside:avoid}
+}
 .scroll{overflow-x:auto}
 .sticky-bottom{position:fixed;left:0;right:0;bottom:0;padding:10px 14px calc(10px + env(safe-area-inset-bottom));
   background:rgba(247,250,243,.97);border-top:1px solid var(--line);z-index:15}
@@ -399,6 +418,8 @@ Game mode tracks the score, who is on the floor and for how long, and suggests s
 | Bonus | One team foul from the bonus, or in it |
 
 **📊 Box score** shows the score by period, minutes, points, shooting, rebounds, assists, steals, blocks, turnovers, fouls and +/− for every player, plus every five-player lineup with its minutes and points for and against. A substitution undoes as a pair with **↶ Undo last**.
+
+**📄 Game report** puts the whole game on one page for the coaches: a written summary, what went well and what to work on, a score chart, the box score, team stats by period, a line on every player, lineups and every score. Open it from the **📊 Box score** or with 📄 next to a finished game in **Practices**. **🖨 Print or save as PDF** makes a file to send, **Copy summary** copies the text for a message, and **✎ Coach notes** adds your own words. It is worked out from the recorded plays, so correcting a play corrects the report.
 
 If Team Master was closed during a game with the clock running, reopening it offers to stop the clock at the moment the page closed. If the same game is open on two phones, the second one shows a warning with **Take over**, so plays are not counted twice.
 
@@ -1699,12 +1720,22 @@ function vGameSummary(){
   const sharePanel=can('manager')?`<div class="panel row" style="align-items:center"><div style="font-size:22px">🔗</div>
     <div class="grow"><b>Share with parents</b><div class="small muted">${shared?'A link is on: anyone who has it sees the score, box score and plays. No ratings.':'A read-only link to the live score, box score and plays. No sign-in, no ratings.'}</div></div>
     <button class="btn sm ${shared?'ghost':''}" onclick="shareSheet()">${shared?'Link':'Create link'}</button></div>`:'';
-  return gameHead(s)+attendancePanel(s)+vidPanel+sharePanel+gameTables(s,st,true)+
+  const repPanel=st.segs.length?`<div class="panel row" style="align-items:center"><div style="font-size:22px">📄</div>
+    <div class="grow"><b>Game report</b><div class="small muted">Summary, stats, lineups and every score on one page to print or send to the coaches</div></div>
+    <button class="btn sm" onclick="go('greport')">Open</button></div>`:'';
+  return gameHead(s)+attendancePanel(s)+repPanel+vidPanel+sharePanel+gameTables(s,st,true)+
     `<button class="btn ghost wide" onclick="go('game')">← Back to the game</button>`;
 }
+function lineScore(s,st){
+  return `<div class="panel"><table class="box"><tr><th>Team</th>${st.segs.map(g=>`<th>${esc(g.name)}</th>`).join('')}<th>Final</th></tr>
+      <tr><td><b>${esc(team()?team().name:'Us')}</b></td>${st.segs.map(g=>`<td>${(st.byPeriod[g.id]||{}).us||0}</td>`).join('')}<td><b>${st.score.us}</b></td></tr>
+      <tr><td>${esc(s.opponent||'Opponent')}</td>${st.segs.map(g=>`<td>${(st.byPeriod[g.id]||{}).opp||0}</td>`).join('')}<td><b>${st.score.opp}</b></td></tr></table></div>`;
+}
+function boxTotals(rows){const t=k=>rows.reduce((n,r)=>n+r[k],0);
+  return `<tr class="btot"><td>Players total</td><td></td><td>${t('pts')}</td><td>${t('fgm')}-${t('fga')}</td><td>${t('tpm')}-${t('tpa')}</td><td>${t('ftm')}-${t('fta')}</td><td>${t('reb')}</td><td>${t('ast')}</td><td>${t('stl')}</td><td>${t('blk')}</td><td>${t('tov')}</td><td>${t('pf')}</td><td></td></tr>`;}
 /* The line score, box score and lineups of a game. Shared by the coach's box score and the parent link
    (link=false: rows do not open player pages, which hold ratings). */
-function gameTables(s,st,link){
+function gameTables(s,st,link,report){
   const m=gameMeta(s),G=sport().game;
   const dressed=(s.attendance||[]).map(player).filter(Boolean);
   const rowOpen=r=>link?` style="cursor:pointer" onclick="H.key=null;go('player',{playerId:'${r.p.id}'})"`:'';
@@ -1715,21 +1746,197 @@ function gameTables(s,st,link){
     .sort((a,b)=>b.min-a.min||b.pts-a.pts);
   const lu=Object.entries(st.lineups).filter(([k,L])=>k&&L.ms>=30000).sort((a,b)=>b[1].ms-a[1].ms).slice(0,8);
   return `
-    <div class="panel"><table class="box"><tr><th>Team</th>${st.segs.map(g=>`<th>${esc(g.name)}</th>`).join('')}<th>Final</th></tr>
-      <tr><td><b>${esc(team()?team().name:'Us')}</b></td>${st.segs.map(g=>`<td>${(st.byPeriod[g.id]||{}).us||0}</td>`).join('')}<td><b>${st.score.us}</b></td></tr>
-      <tr><td>${esc(s.opponent||'Opponent')}</td>${st.segs.map(g=>`<td>${(st.byPeriod[g.id]||{}).opp||0}</td>`).join('')}<td><b>${st.score.opp}</b></td></tr></table></div>
+    ${report?'':lineScore(s,st)}
     <h2>Box score</h2>
     ${sport().cols?`<div class="panel scroll" style="padding:6px"><table class="box"><tr><th>Player</th><th>MIN</th>${colHeads()}<th>+/−</th></tr>
       ${rows.map(r=>`<tr${rowOpen(r)}><td><b>${esc(pname(r.p))}</b></td><td>${fmtClock(r.min)}</td>${colCells(st.box[r.p.id]||{})}<td><b>${r.pm>0?'+':''}${r.pm}</b></td></tr>`).join('')}</table></div>`
     :`<div class="panel scroll" style="padding:6px"><table class="box"><tr><th>Player</th><th>MIN</th><th>PTS</th><th>FG</th><th>3P</th><th>FT</th><th>REB</th><th>AST</th><th>STL</th><th>BLK</th><th>TO</th><th>PF</th><th>+/−</th></tr>
       ${rows.map(r=>`<tr${rowOpen(r)}><td><b>${esc(pname(r.p))}</b></td><td>${fmtClock(r.min)}</td><td><b>${r.pts}</b></td><td>${r.fgm}-${r.fga}</td><td>${r.tpm}-${r.tpa}</td><td>${r.ftm}-${r.fta}</td>
-        <td>${r.reb}</td><td>${r.ast}</td><td>${r.stl}</td><td>${r.blk}</td><td>${r.tov}</td><td style="${r.pf>=m.foulOut?'color:var(--red);font-weight:900':''}">${r.pf}</td><td><b>${r.pm>0?'+':''}${r.pm}</b></td></tr>`).join('')}</table></div>`}
+        <td>${r.reb}</td><td>${r.ast}</td><td>${r.stl}</td><td>${r.blk}</td><td>${r.tov}</td><td style="${r.pf>=m.foulOut?'color:var(--red);font-weight:900':''}">${r.pf}</td><td><b>${r.pm>0?'+':''}${r.pm}</b></td></tr>`).join('')}${report?boxTotals(rows):''}</table></div>`}
     <p class="small muted">MIN counts only while the game clock was running. +/− is the score difference while the player was on the ${G.field}.</p>
     <h2>Lineups</h2>
     ${lu.length?`<div class="panel scroll" style="padding:6px"><table class="box"><tr><th>${G.lineup==='five'?'Five on the floor':'Lineup on the '+G.field}</th><th>Time</th><th>Pts for</th><th>Pts against</th><th>Net</th></tr>
-      ${lu.map(([k,L])=>`<tr><td style="white-space:normal">${k.split('|').map(id=>(player(id)||{}).jersey||'?').sort((a,b)=>(parseInt(a)||999)-(parseInt(b)||999)).map(j=>'#'+esc(j)).join(' ')}</td><td>${fmtClock(L.ms)}</td><td>${L.pf}</td><td>${L.pa}</td><td><b>${L.pf-L.pa>0?'+':''}${L.pf-L.pa}</b></td></tr>`).join('')}</table></div>`
+      ${lu.map(([k,L])=>`<tr><td style="white-space:normal">${k.split('|').map(player).sort((a,b)=>(parseInt((a||{}).jersey)||999)-(parseInt((b||{}).jersey)||999)).map(p=>esc(shortName(p))).join(k.split('|').every(id=>(player(id)||{}).jersey)?' ':', ')}</td><td>${fmtClock(L.ms)}</td><td>${L.pf}</td><td>${L.pa}</td><td><b>${L.pf-L.pa>0?'+':''}${L.pf-L.pa}</b></td></tr>`).join('')}</table></div>`
       :'<div class="empty">Lineups appear once the clock has run.</div>'}`;
 }
+
+/* =============================================================================================
+   GAME REPORT — one page per game that a coach can read, print or send (📄 Report on the box score).
+   Everything is worked out from the recorded plays each time it opens, so a corrected play corrects
+   the report. Nothing is stored except the coach notes (session.notes, never sent to the parent link).
+   ============================================================================================= */
+/* A player's short name where space is tight: #11, or the first name when there is no jersey number
+   (with a last initial when two players share it). */
+function shortName(p){
+  if(!p)return '?';if(p.jersey)return '#'+p.jersey;
+  const w=String(p.name||'?').trim().split(/\s+/),f=w[0];
+  const twin=S.players.some(q=>q.id!==p.id&&q.team_id===p.team_id&&String(q.name||'').trim().split(/\s+/)[0]===f);
+  return twin&&w[1]?f+' '+w[1][0]+'.':f;
+}
+/* Walk the plays once: every basket with its place on the game clock, and the counts per period. */
+function reportData(s,st){
+  const evs=liveEv(S.events.filter(e=>e.session_id===s.id)).slice().sort((a,b)=>a.ts<b.ts?-1:a.ts>b.ts?1:0);
+  const idx={};st.segs.forEach((g,i)=>idx[g.id]=i);
+  const el=st.segs.map(()=>0),q=st.segs.map(()=>({})),pq={},flow=[],acts=[];
+  let run=false,last=null,cur=0,us=0,opp=0;
+  evs.forEach(e=>{
+    const t=new Date(e.ts).getTime();if(run&&last!=null&&t>last)el[cur]+=t-last;last=t;
+    if(idx[e.segment_id]!=null)cur=idx[e.segment_id];
+    if(e.type==='clock_start')run=true;else if(e.type==='clock_stop')run=false;
+    if(/^(clock_|sub_|lineup)/.test(e.type))return;
+    const p=evPts(e),side=e.squad==='opp'?'opp':'us';
+    if(e.type==='team_pts'){const k='tp_'+side+'_'+p;q[cur][k]=(q[cur][k]||0)+1;}
+    else if(side==='us'){q[cur][e.type]=(q[cur][e.type]||0)+1;acts.push({i:flow.length,k:e.type});}
+    if(p){side==='us'?us+=p:opp+=p;flow.push({q:cur,ms:el[cur],side,p,pid:e.player_id,type:e.type,us,opp});
+      if(e.player_id){const a=pq[e.player_id]=pq[e.player_id]||{};a[cur]=(a[cur]||0)+p;}}
+  });
+  const D={el,q,pq,flow,us,opp,maxUs:null,maxOpp:null,ties:0,leads:0,runUs:null,runOpp:null};
+  let lead=0,r=null;
+  flow.forEach((f,i)=>{const d=f.us-f.opp;
+    if(d===0)D.ties++;else{if(lead&&Math.sign(d)!==lead)D.leads++;lead=Math.sign(d);}
+    if(d>0&&(!D.maxUs||d>D.maxUs.d))D.maxUs={d,f};if(d<0&&(!D.maxOpp||-d>D.maxOpp.d))D.maxOpp={d:-d,f};
+    if(!r||r.side!==f.side)r={side:f.side,p:0,a:i,b:i};
+    r.p+=f.p;r.b=i;const k=r.side==='us'?'runUs':'runOpp';if(!D[k]||r.p>D[k].p)D[k]=Object.assign({},r);});
+  // what this team did during the opponent's longest run
+  if(D.runOpp){const R=D.runOpp,w=acts.filter(a=>a.i>=R.a&&a.i<=R.b+1&&!(a.i===R.b+1&&/_make$/.test(a.k)));
+    // plays between this team's last score before the run and its next one
+    R.miss=w.filter(a=>/^fg._miss$/.test(a.k)).length;R.tov=w.filter(a=>a.k==='tov').length;}
+  return D;
+}
+const rSum=(D,k)=>D.q.reduce((n,x)=>n+(x[k]||0),0);
+const rShot=x=>{const n=k=>x[k]||0;return {m2:n('fg2_make'),a2:n('fg2_make')+n('fg2_miss'),m3:n('fg3_make'),a3:n('fg3_make')+n('fg3_miss'),
+  fm:n('fg2_make')+n('fg3_make'),fa:n('fg2_make')+n('fg2_miss')+n('fg3_make')+n('fg3_miss'),ftm:n('ft_make'),fta:n('ft_make')+n('ft_miss')};};
+const rPct=(m,a)=>a?Math.round(100*m/a)+'%':'–';
+const rTot=D=>{const o={};D.q.forEach(x=>Object.keys(x).forEach(k=>o[k]=(o[k]||0)+x[k]));return o;};
+const rN=(n,w,ws)=>n+' '+(n===1?w:(ws||w+'s'));
+function rBefore(D,R){const f=D.flow[R.a];return R.side==='us'?[f.us-f.p,f.opp]:[f.us,f.opp-f.p];}
+/* The story in plain sentences (no HTML), also used by Copy summary. */
+function reportStory(s,st,D){
+  const T=team()?team().name:'Us',O=s.opponent||'the opponent',out=[],bb=!sport().cols,nm=i=>st.segs[i].name;
+  const open=s.status==='open',d=D.us-D.opp;
+  out.push(open?`${T} ${d>0?'leads':d<0?'trails':'is level with'} ${O}, ${D.us}-${D.opp}. The game is not finished.`
+    :`${T} ${d>0?'beat':d<0?'lost to':'tied'} ${O}, ${D.us}-${D.opp}.`);
+  let u=0,o=0;
+  const run=[],per=st.segs.map(g=>{const b=st.byPeriod[g.id]||{},a=b.us||0,c=b.opp||0;u+=a;o+=c;run.push(`${u}-${o}`);return `${g.name} ${a}-${c}`;});
+  if(per.length>1)out.push(`By period: ${per.join(', ')}. Score after each: ${run.join(', ')}.`);
+  if(D.runUs&&D.runUs.p>=(bb?5:2)){const [a,b]=rBefore(D,D.runUs),f=D.flow[D.runUs.b];out.push(`Our longest run was ${D.runUs.p}-0, from ${a}-${b} to ${f.us}-${f.opp} in ${nm(f.q)}.`);}
+  if(D.runOpp&&D.runOpp.p>=(bb?5:2)){const R=D.runOpp,[a,b]=rBefore(D,R),f=D.flow[R.b],q0=nm(D.flow[R.a].q);
+    out.push(`${O}'s longest run was ${R.p}-0, from ${a}-${b} in ${q0} to ${f.us}-${f.opp}${nm(f.q)!==q0?' in '+nm(f.q):''}.${bb&&(R.miss||R.tov)?` In that stretch we had ${rN(R.miss,'missed shot')} and ${rN(R.tov,'turnover')}.`:''}`);}
+  const big=[];if(D.maxUs)big.push(`our biggest lead was ${D.maxUs.d} (${D.maxUs.f.us}-${D.maxUs.f.opp}, ${nm(D.maxUs.f.q)})`);
+  if(D.maxOpp)big.push(`${D.maxUs?'their':'their biggest lead was'} ${D.maxUs?'biggest was ':''}${D.maxOpp.d} (${D.maxOpp.f.us}-${D.maxOpp.f.opp}, ${nm(D.maxOpp.f.q)})`);
+  if(big.length){const x=big.join('; ');out.push(x[0].toUpperCase()+x.slice(1)+`. ${rN(D.leads,'lead change')}, ${rN(D.ties,'tie')}.`);}
+  return out;
+}
+/* What the numbers point to. Plain thresholds, so a coach can see why each line is there. */
+function reportPoints(s,st,D){
+  const good=[],work=[],t=rTot(D),x=rShot(t),n=k=>t[k]||0,m=gameMeta(s),O=s.opponent||'The opponent',nm=i=>st.segs[i].name;
+  const mar=st.segs.map(g=>{const b=st.byPeriod[g.id]||{};return (b.us||0)-(b.opp||0);});
+  const shotQ=i=>{const y=rShot(D.q[i]);return `${y.fm}-${y.fa} from the field, ${y.m3}-${y.a3} from three`;};
+  const bi=mar.indexOf(Math.max(...mar)),wi=mar.indexOf(Math.min(...mar));
+  if(mar[bi]>0){const b=st.byPeriod[st.segs[bi].id];good.push(`${nm(bi)} was our best period, ${b.us||0}-${b.opp||0}: ${shotQ(bi)}, ${rN(D.q[bi].ast||0,'assist')}.`);}
+  if(x.fm&&n('ast')/x.fm>=.55)good.push(`Ball movement: ${n('ast')} assists on ${x.fm} made shots.`);
+  if(x.fa>=10&&x.fm/x.fa>=.45)good.push(`Shooting: ${x.fm}-${x.fa} from the field (${rPct(x.fm,x.fa)}).`);
+  if(x.a2>=10&&x.m2/x.a2>=.48)good.push(`Inside the arc: ${x.m2}-${x.a2} on twos (${rPct(x.m2,x.a2)}).`);
+  if(x.fta>=6&&x.ftm/x.fta>=.7)good.push(`Free throws: ${x.ftm}-${x.fta} (${rPct(x.ftm,x.fta)}).`);
+  const lu=Object.entries(st.lineups).filter(([k,L])=>k&&L.ms>=120000),nms=k=>k.split('|').map(id=>shortName(player(id))).join(', ');
+  const bl=lu.slice().sort((a,b)=>(b[1].pf-b[1].pa)-(a[1].pf-a[1].pa))[0],wl=lu.slice().sort((a,b)=>(a[1].pf-a[1].pa)-(b[1].pf-b[1].pa))[0];
+  if(bl&&bl[1].pf>bl[1].pa)good.push(`Best five with 2+ minutes together: ${nms(bl[0])}, ${bl[1].pf}-${bl[1].pa} in ${fmtClock(bl[1].ms)}.`);
+  if(mar[wi]<0){const b=st.byPeriod[st.segs[wi].id];work.push(`${nm(wi)} was our hardest period, ${b.us||0}-${b.opp||0}: ${shotQ(wi)}, ${rN(D.q[wi].tov||0,'turnover')}.`);}
+  const cold=st.segs.map((g,i)=>[i,rShot(D.q[i])]).filter(a=>a[1].fa>=8).sort((a,b)=>a[1].fm/a[1].fa-b[1].fm/b[1].fa)[0];
+  if(cold&&cold[0]!==(mar[wi]<0?wi:-1)&&cold[1].fm/cold[1].fa<.35)work.push(`Coldest shooting: ${nm(cold[0])}, ${shotQ(cold[0])}, ${rN(D.q[cold[0]].tov||0,'turnover')}.`);
+  if(D.runOpp&&D.runOpp.p>=8)work.push(`Stopping a run: ${O} scored ${D.runOpp.p} in a row.`);
+  if(x.a3>=10&&x.m3/x.a3<.3)work.push(`Three-point shooting: ${x.m3}-${x.a3} (${rPct(x.m3,x.a3)}). ${Math.round(100*x.a3/x.fa)}% of our shots were threes.`);
+  if(x.fa>=10&&x.fm/x.fa<.4)work.push(`Shooting overall: ${x.fm}-${x.fa} (${rPct(x.fm,x.fa)}).`);
+  if(x.fta>=6&&x.ftm/x.fta<.65)work.push(`Free throws: ${x.ftm}-${x.fta} (${rPct(x.ftm,x.fta)}), ${rN(x.fta-x.ftm,'point')} left at the line.`);
+  const o1=n('tp_opp_1');if(o1>=5&&o1>x.ftm)work.push(`Fouls: ${O} scored ${o1} single points, most likely free throws, against our ${x.ftm}. We had ${n('foul')} fouls.`);
+  const bon=st.segs.filter(g=>(st.teamFouls[g.id]||0)>=m.bonusAt).map(g=>g.name);if(m.bonusAt&&bon.length)work.push(`Team fouls reached the bonus in ${bon.join(', ')}.`);
+  const miss=x.fa-x.fm;if(miss>=15&&n('oreb')/miss<.1)work.push(`Second chances: ${rN(n('oreb'),'offensive rebound')} recorded on ${miss} missed shots.`);
+  if(n('tov')>=12)work.push(`Turnovers: ${n('tov')}.`);
+  if(wl&&wl[1].pf<wl[1].pa)work.push(`Hardest five with 2+ minutes together: ${nms(wl[0])}, ${wl[1].pf}-${wl[1].pa} in ${fmtClock(wl[1].ms)}.`);
+  return {good,work};
+}
+/* Score by game clock: two step lines, ended with their own name and score. */
+function reportChart(s,st,D){
+  if(D.flow.length<2)return '';
+  const W=720,H=250,L=34,R=168,T=22,B=24,off=[];let tot=0;D.el.forEach(e=>{off.push(tot);tot+=e;});if(tot<1000)return '';
+  const top=Math.max(D.us,D.opp),step=top>60?20:top>24?10:top>10?5:1,max=Math.ceil(top/step)*step||1;
+  const X=t=>L+(W-L-R)*t/tot,Y=v=>H-B-(H-T-B)*v/max,at=f=>off[f.q]+f.ms;
+  const line=k=>{let p=`M${X(0).toFixed(1)} ${Y(0).toFixed(1)}`,v=0;D.flow.forEach(f=>{if(f[k]!==v){p+=`H${X(at(f)).toFixed(1)}V${Y(f[k]).toFixed(1)}`;v=f[k];}});return p+`H${X(tot).toFixed(1)}`;};
+  let yu=Y(D.us),yo=Y(D.opp);if(Math.abs(yu-yo)<17){const c=(yu+yo)/2,up=D.us>=D.opp;yu=c+(up?-9:9);yo=c+(up?9:-9);}
+  const cut=x=>{x=String(x);return x.length>15?x.slice(0,14)+'…':x;};
+  let grid='';for(let v=0;v<=max;v+=step)grid+=`<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${L-6}" y="${Y(v)+4}" text-anchor="end">${v}</text>`;
+  const seg=st.segs.map((g,i)=>`${i?`<line x1="${X(off[i])}" x2="${X(off[i])}" y1="${T}" y2="${H-B}" stroke="var(--muted)" stroke-dasharray="2 4"/>`:''}<text x="${(X(off[i])+X(off[i]+D.el[i]))/2}" y="${H-6}" text-anchor="middle">${esc(g.name)}</text>`).join('');
+  const hit=D.flow.map((f,i)=>{const a=X(at(f)),b=i+1<D.flow.length?X(at(D.flow[i+1])):W-R;return b-a<.5?'':`<rect x="${a}" y="${T}" width="${b-a}" height="${H-T-B}" fill="transparent"><title>${esc(st.segs[f.q].name)} ${fmtClock(f.ms)} · ${f.us}-${f.opp}</title></rect>`;}).join('');
+  const end=(y,c,n,v)=>`<circle cx="${W-R+8}" cy="${y}" r="4" fill="${c}"/><text x="${W-R+17}" y="${y+4}" style="fill:var(--txt);font-weight:800">${esc(cut(n))} ${v}</text>`;
+  return `<h2>Score through the game</h2><div class="panel rkeep" style="padding:8px"><svg viewBox="0 0 ${W} ${H}" class="rchart" role="img" aria-label="Score by game clock, ending ${D.us} to ${D.opp}">
+    ${grid}${seg}<path d="${line('opp')}" fill="none" stroke="var(--blue)" stroke-width="2"/><path d="${line('us')}" fill="none" stroke="var(--accent)" stroke-width="2.5"/>
+    ${end(yu,'var(--accent)',team()?team().name:'Us',D.us)}${end(yo,'var(--blue)',s.opponent||'Opponent',D.opp)}${hit}</svg></div>`;
+}
+function reportTeam(st,D){
+  const cols=D.q.concat([rTot(D)]),n=(x,k)=>x[k]||0;
+  const row=(l,f)=>`<tr><td>${l}</td>${cols.map((x,i)=>`<td>${i===cols.length-1?`<b>${f(x)}</b>`:f(x)}</td>`).join('')}</tr>`;
+  const sh=(a,b)=>x=>{const y=rShot(x);return y[b]?`${y[a]}-${y[b]} <span class="muted">${rPct(y[a],y[b])}</span>`:'0-0';};
+  return `<h2>Team stats by period</h2><div class="panel scroll rkeep" style="padding:6px"><table class="box"><tr><th>${esc(team()?team().name:'Us')}</th>${st.segs.map(g=>`<th>${esc(g.name)}</th>`).join('')}<th>Game</th></tr>
+    ${row('Field goals',sh('fm','fa'))}${row('Two-pointers',sh('m2','a2'))}${row('Three-pointers',sh('m3','a3'))}${row('Free throws',sh('ftm','fta'))}
+    ${row('Rebounds (off + def)',x=>`${n(x,'oreb')+n(x,'dreb')} <span class="muted">${n(x,'oreb')}+${n(x,'dreb')}</span>`)}${row('Assists',x=>n(x,'ast'))}${row('Steals',x=>n(x,'stl'))}${row('Blocks',x=>n(x,'blk'))}
+    ${rSum(D,'defl')?row('Deflections',x=>n(x,'defl')):''}${rSum(D,'charge')?row('Charges taken',x=>n(x,'charge')):''}${row('Turnovers',x=>n(x,'tov'))}${row('Fouls',x=>n(x,'foul'))}</table></div>
+    <p class="small muted">Only points are recorded for the opponent: ${rN(rSum(D,'tp_opp_2'),'two')}, ${rN(rSum(D,'tp_opp_3'),'three')} and ${rN(rSum(D,'tp_opp_1'),'single point')}.</p>`;
+}
+function reportPlayers(s,st,D){
+  const ps=(s.attendance||[]).map(player).filter(Boolean).map(p=>({p,b:st.box[p.id]||{},min:st.min[p.id]||0})).sort((a,b)=>b.min-a.min);
+  const starters=new Set(gameMeta(s).starters||[]);
+  const L=ps.map(({p,b,min})=>{const x=rShot(b),n=k=>b[k]||0,t=[];
+    if(!min)return `<li><b>${esc(pname(p))}</b>: did not play.</li>`;
+    t.push(`${rN(b.pts||0,'point')}${x.fa?` on ${x.fm}-${x.fa} shooting`:''}${x.a3?` (${x.m3}-${x.a3} from three)`:''}${x.fta?`, ${x.ftm}-${x.fta} free throws`:''}`);
+    const o=[];const add=(k,w,ws)=>{if(k)o.push(rN(k,w,ws));};
+    add(n('oreb')+n('dreb'),'rebound');add(n('ast'),'assist');add(n('stl'),'steal');add(n('blk'),'block');add(n('defl'),'deflection');add(n('charge'),'charge taken','charges taken');add(n('tov'),'turnover');add(n('foul'),'foul');
+    if(o.length)t.push(o.join(', '));
+    const q=D.pq[p.id]||{},bq=Object.keys(q).sort((a,c)=>q[c]-q[a])[0];
+    if(bq!=null&&q[bq]>=5&&q[bq]<(b.pts||0))t.push(`${q[bq]} of the points came in ${st.segs[bq].name}`);
+    const pm=st.pm[p.id]||0;
+    return `<li><b>${esc(pname(p))}</b>${starters.has(p.id)?' <span class="muted">(starter)</span>':''}, ${fmtClock(min)}: ${esc(t.join('. '))}. Team ${pm>0?'+':''}${pm} with them on the ${sport().game.field}.</li>`;}).join('');
+  const out=roster().filter(p=>!(s.attendance||[]).includes(p.id));
+  return `<h2>Player by player</h2><div class="panel"><ul class="rlist">${L}</ul>${out.length?`<p class="small muted" style="margin:8px 0 0">Not dressed: ${out.map(p=>esc(p.name)).join(', ')}.</p>`:''}</div>`;
+}
+function reportLog(s,st,D){
+  return `<h2 class="rpage">Every score</h2><div class="panel rlog">${st.segs.map((g,i)=>{const r=D.flow.filter(f=>f.q===i);return `<div><b>${esc(g.name)}</b><table class="box"><tr><th>Clock</th><th>Who</th><th></th><th>Score</th></tr>${r.map(f=>{
+    const w=f.side==='opp'?esc(s.opponent||'Opponent'):f.pid?esc(pname(player(f.pid))):'No name recorded';
+    return `<tr><td>${fmtClock(f.ms)}</td><td style="white-space:normal;text-align:left;${f.side==='us'?'font-weight:800':''}">${w}</td><td>+${f.p}${f.type==='ft_make'?' FT':''}</td><td>${f.us}-${f.opp}</td></tr>`;}).join('')||'<tr><td colspan="4">No scoring</td></tr>'}</table></div>`;}).join('')}</div>`;
+}
+function vReport(){
+  const s=sess();if(!s)return vTeam();const st=gameState(),bb=!sport().cols;
+  const back=`<button class="btn ghost noprint" onclick="go('gsummary')">← Box score</button>`;
+  if(!st.segs.length)return gameHead(s)+`<div class="empty">The report appears once plays are recorded for this game.</div>${back}`;
+  const D=reportData(s,st),pt=bb?reportPoints(s,st,D):{good:[],work:[]};
+  const noName=S.events.filter(e=>e.session_id===s.id&&!e.void&&e.type==='team_pts'&&e.squad!=='opp').reduce((n,e)=>n+(Number(e.value)||0),0);
+  const ul=(h,a)=>a.length?`<div class="rkeep"><h2>${h}</h2><div class="panel"><ul class="rlist">${a.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div></div>`:'';
+  return `<div class="report">${gameHead(s)}<div class="small muted">Game report · ${fmtDate(s.date)}, ${String(s.date).slice(0,4)}${s.location?' · '+esc(s.location):''}</div>
+    <div class="row noprint" style="margin-top:10px"><button class="btn grow" onclick="printReport()">🖨 Print or save as PDF</button><button class="btn ghost" onclick="copyReport()">Copy summary</button>
+      ${can('manager')?'<button class="btn ghost" onclick="reportNotes()">✎ Coach notes</button>':''}${back}</div>
+    ${lineScore(s,st)}<h2>Summary</h2><div class="panel">${reportStory(s,st,D).map(x=>`<p style="margin:0 0 6px">${esc(x)}</p>`).join('')}</div>
+    ${s.notes?`<div class="rkeep"><h2>Coach notes</h2><div class="panel" style="white-space:pre-wrap">${esc(s.notes)}</div></div>`:''}
+    ${ul('What went well',pt.good)}${ul('What to work on',pt.work)}
+    ${reportChart(s,st,D)}${gameTables(s,st,false,true)}${bb?reportTeam(st,D)+reportPlayers(s,st,D):''}${reportLog(s,st,D)}
+    <p class="small muted">Worked out from the plays recorded in Team Master. A play that was not tapped is not counted. Clock times are time played in the period. Each lineup played only a few minutes, so read those numbers as hints.${noName?` ${rN(noName,'point')} of ours ${noName===1?'has':'have'} no player name, so the players add up to less than the team score.`:''}</p></div>`;
+}
+async function openReport(id){await openSession(id,true);go('greport');}
+/* Printing (and Save as PDF) uses the page title as the file name. */
+function printReport(){
+  const s=sess(),old=document.title;document.title=`${team()?team().name:'Team'} vs ${s.opponent||'opponent'} ${s.date} report`;
+  const back=()=>{document.title=old;window.removeEventListener('afterprint',back);};window.addEventListener('afterprint',back);window.print();
+}
+async function copyReport(){
+  const s=sess(),st=gameState(),D=reportData(s,st),p=sport().cols?{good:[],work:[]}:reportPoints(s,st,D);
+  const L=(h,a)=>a.length?['',h].concat(a.map(x=>'- '+x)):[];
+  const txt=[`${team()?team().name:'Us'} vs ${s.opponent||'opponent'}, ${fmtDate(s.date)}`,''].concat(reportStory(s,st,D),L('What went well',p.good),L('What to work on',p.work),s.notes?['','Coach notes',s.notes]:[]).join('\n');
+  try{await navigator.clipboard.writeText(txt);toast('Summary copied');}catch(e){toast('Could not copy on this device',true);}
+}
+function reportNotes(){
+  openSheet(`<h2 style="margin-top:0">Coach notes</h2><p class="small muted">Shown in this game's report. Parents with a game link never see them.</p>
+    <textarea id="rN" rows="7">${esc(sess().notes||'')}</textarea>
+    <div class="row" style="margin-top:12px"><button class="btn ghost grow" onclick="closeSheet()">Cancel</button><button class="btn grow" onclick="saveReportNotes()">Save</button></div>`);
+}
+function saveReportNotes(){put('tm_sessions',Object.assign({},sess(),{notes:$('#rN').value.trim()}));closeSheet();render();toast('Notes saved');}
 
 /* =============================================================================================
    PHASE 5 — GAME VIDEO
@@ -2807,7 +3014,7 @@ function recBanner(){
 function go(name,extra){
   V=Object.assign({},V,{name},extra||{});SEL=null;
   if(MODE==='share'){render();window.scrollTo(0,0);return;}     // a shared game never overwrites this device's own saved view
-  try{localStorage.setItem('tm_view',JSON.stringify({teamId:V.teamId,sessionId:['session','drill','summary','game','gsummary','gvideo'].includes(name)?V.sessionId:null,segmentId:name==='drill'?V.segmentId:null,tab:V.tab}));}catch(e){}
+  try{localStorage.setItem('tm_view',JSON.stringify({teamId:V.teamId,sessionId:['session','drill','summary','game','gsummary','greport','gvideo'].includes(name)?V.sessionId:null,segmentId:name==='drill'?V.segmentId:null,tab:V.tab}));}catch(e){}
   render();window.scrollTo(0,0);
   if(['session','drill','game'].includes(name)){
     setTimeout(()=>{recorderBeat(false);if(name==='game')checkStaleClock();},300);
@@ -2818,7 +3025,7 @@ function render(){
     const f={share:vShare,gvideo:vGameVideo,sharegone:vShareGone}[V.name]||vShare;
     bTipHide();$('#app').innerHTML=f();$('#guideBtn').style.display='none';return;
   }
-  const f={login:vLogin,teams:vTeams,team:vTeam,session:vSession,drill:vDrill,summary:vSummary,player:vPlayer,pm:vPM,game:vGame,gsummary:vGameSummary,gvideo:vGameVideo,guide:vGuide,board:vBoard}[V.name]||vTeams;
+  const f={login:vLogin,teams:vTeams,team:vTeam,session:vSession,drill:vDrill,summary:vSummary,player:vPlayer,pm:vPM,game:vGame,gsummary:vGameSummary,greport:vReport,gvideo:vGameVideo,guide:vGuide,board:vBoard}[V.name]||vTeams;
   document.body.classList.toggle('ro',['session','drill','game'].includes(V.name)&&!!V.teamId&&!can('manager'));
   // live recording screens get the one-screen phone layout (see body.live in the CSS)
   document.body.classList.toggle('live',V.name==='drill'||V.name==='game');
@@ -2957,6 +3164,7 @@ function tPractices(){
       <div style="font-size:20px">${isGame(s)?sport().icon:'🏋'}</div>
       <div class="grow"><b>${esc(s.title||'Practice')}</b><div class="small muted">${fmtDate(s.date)}${s.location?' · '+esc(s.location):''} · <b class="${(s.attendance||[]).length<roster().length?'':'muted'}">${(s.attendance||[]).length}/${roster().length} ${isGame(s)?'dressed':'present'}</b></div></div>
       <span class="pill ${s.status==='open'?'':'gray'}">${s.status==='open'?'● Live':(isGame(s)?'Final':'Done')}</span>
+      ${isGame(s)&&s.status!=='open'?`<button class="btn ghost sm" title="Game report" aria-label="Game report" onclick="event.stopPropagation();openReport('${s.id}')">📄</button>`:''}
       ${can('manager')?`<button class="btn ghost sm" style="color:var(--red)" title="Delete this ${isGame(s)?'game':'practice'}" aria-label="Delete" onclick="event.stopPropagation();deleteSession('${s.id}')">🗑</button>`:''}</div>`).join('')||'<div class="empty">No practices or games recorded yet.</div>'}</div>
     ${can('manager')&&TRASH.some(s=>s.team_id===V.teamId)?`<button class="btn ghost sm" style="margin-top:10px" onclick="trashSheet()">🗑 Recently deleted (${TRASH.filter(s=>s.team_id===V.teamId).length})</button>`:''}`;
 }
