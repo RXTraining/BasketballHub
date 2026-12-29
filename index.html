@@ -7388,8 +7388,12 @@ $('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal();}
    does, and several entries below exist because a bug was found in production. When you ship a
    change, add an entry here rather than relying on memory.
    ============================================================================ */
-const BUILD='2026-12-29 17:50 UTC';
+const BUILD='2026-12-29 19:30 UTC';
 const CHANGELOG=[
+ {v:'6.76', d:'2026-12-29', t:'📊 Game reports show charts first', items:[
+   'The <b>Game report</b> now shows charts from four angles, each with a one-line takeaway: <b>By time</b> (score, runs, periods, who was on the floor when), <b>By skill</b> (scoring, shooting, ball skills, defense, fouls), <b>By player</b> and <b>By lineup</b>.',
+   'The written summary, box score and other tables are under <b>Details</b>: tap one to open it, or <b>See the numbers</b> under a chart. A printed report or PDF shows the charts first, then every table.'
+ ]},
  {v:'6.75', d:'2026-12-29', t:'📄 A full report for every Team Master game', items:[
    'Every game now has a <b>Game report</b>: a written summary, what went well and what to work on, a score chart, the box score with totals, team stats by period, a line on every player, lineups and every score. Open it from the <b>Box score</b>, or with 📄 next to a finished game.',
    '<b>Print or save as PDF</b> makes a file to send to the coaches, <b>Copy summary</b> copies the text for a message, and <b>Coach notes</b> adds your own words. Past games have a report too, and correcting a play corrects the report.',
