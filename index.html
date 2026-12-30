@@ -1160,6 +1160,12 @@
   .rv-card figcaption{color:var(--lp-mut);font-size:13px;font-weight:700;margin-top:auto}
   .lp-visits{margin-top:8px;font-size:13px;color:var(--lp-mut)}
   .lp-visits b{color:var(--lp-ink)}
+  .rx-priv-a{color:inherit;text-decoration:underline;display:inline-block;padding:8px}
+  .rx-priv{position:fixed;inset:0;z-index:100000;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:14px}
+  .rx-priv>div{background:#fff;color:#1c2430;max-width:560px;width:100%;max-height:88vh;overflow:auto;border-radius:16px;padding:22px;font-size:14.5px;line-height:1.55;text-align:left;outline:0}
+  .rx-priv h2{font-size:20px;margin:0 0 8px;color:#1c2430} .rx-priv h3{font-size:14.5px;margin:14px 0 2px;color:#1c2430} .rx-priv p{margin:0;color:#3d4756}
+  .rx-priv-b{display:flex;gap:10px;flex-wrap:wrap;justify-content:space-between;margin-top:18px}
+  .rv-pic{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px 26px;margin:10px 0}
   .rv-pick{display:flex;gap:4px}
   .rv-pick button{font-size:34px;line-height:1;background:none;border:0;padding:2px;cursor:pointer;color:#d5dccf}
   .rv-pick button.on{color:#f5a623}
@@ -2600,7 +2606,7 @@ function seed(){
 /* ---------- Where a visit came from, and what was tapped (v6.79) ----------
    Read once, here, before anything clears the address bar. Only a short word is kept, never the full
    address of the page they came from. rx_track() adds 1 to a daily total for "source + action"; no
-   browser id, name or IP goes with it, so a tap cannot be traced to a person. Each action counts once
+   browser id, name or IP goes with it (visitor profiles, below, are kept separately). Each action counts once
    per sitting, and never on an owner's or coach's device. */
 function rxSrcFrom(o){
   const m=(o.url||'').match(/[?#&](?:from|utm_source)=([^&#]*)/i);
@@ -2632,12 +2638,126 @@ try{
 }catch(e){}
 function rxTrack(act){
   try{
-    if(!supa||!SUPA_OK||AUTH==='owner'||AUTH==='coach'||OWNER_TOK)return;
+    if(!supa||!SUPA_OK||AUTH==='owner'||AUTH==='coach'||OWNER_TOK||rxNoVisit())return;
+    if(act!=='visit')rxProfAdd('acts',act);
     const k='rx_t_'+act; if(sessionStorage.getItem(k))return; sessionStorage.setItem(k,'1');
     supa.rpc('rx_track',{p_src:RX_SRC,p_act:act}).then(()=>{},()=>{});
   }catch(e){}
 }
 document.addEventListener('click',e=>{ const a=e.target&&e.target.closest&&e.target.closest('#login a[href^="tel:"],#login a[href^="mailto:"]'); if(a)rxTrack('contact'); },true);
+/* ---------- Visitor profiles (v6.80) ----------
+   One row per browser, under the same random number the visit counter uses: device, language, town,
+   where they first came from, which parts of the home page they looked at and what they tapped.
+   Never the IP address. Recording of pages and taps stops for good once the browser belongs to a family
+   (signed up or signed in), because those accounts are children's. Off for owner and coach devices,
+   for anyone who says stop in the privacy note, and for browsers that send "do not track me" (GPC). */
+const RX_SEC={lpAbout:'about',lpFilm:'film',lpSessions:'sessions',lpCoaches:'coaches',lpSports:'sports',lpBook:'book',lpGroups:'groups',lpEvent:'event',lpReviews:'reviews'};
+var RX_PROF={acts:[],secs:[],timer:0,chain:Promise.resolve(),watch:0,dwell:{}};
+function rxLS(k,v){ try{ if(v===undefined)return localStorage.getItem(k)||''; localStorage.setItem(k,v); }catch(e){} return ''; }
+function rxNoVisit(){ return rxLS('rx_novisit')==='1'; }
+function rxStaff(){ return AUTH==='owner'||AUTH==='coach'||!!OWNER_TOK; }
+/* a browser a family has signed in on, even if nobody is signed in right now */
+function rxFam(){ return AUTH==='client'||!!rxLS('rx_lastclient'); }
+function rxProfOK(){ return !!(supa&&SUPA_OK)&&!rxStaff()&&rxLS('rx_staff')!=='1'&&!rxNoVisit()&&!navigator.globalPrivacyControl&&!navigator.webdriver
+  &&!/bot|crawl|spider|lighthouse|headless/i.test(navigator.userAgent)&&/^[a-z0-9]{16,64}$/.test(rxLS('rx_vid')); }
+function rxDevice(ua,touch){
+  const d=/iPhone/.test(ua)?'iPhone':/iPad/.test(ua)||(/Macintosh/.test(ua)&&touch>1)?'iPad':/Android/.test(ua)?(/Mobile/.test(ua)?'Android phone':'Android tablet')
+    :/Windows/.test(ua)?'Windows computer':/CrOS/.test(ua)?'Chromebook':/Macintosh/.test(ua)?'Mac':/Linux/.test(ua)?'Linux computer':'Other device';
+  const b=/MicroMessenger/i.test(ua)?'WeChat':/Instagram/i.test(ua)?'Instagram':/FBAN|FBAV/i.test(ua)?'Facebook':/Edg/.test(ua)?'Edge':/SamsungBrowser/.test(ua)?'Samsung Internet'
+    :/Firefox|FxiOS/.test(ua)?'Firefox':/OPR|OPiOS/.test(ua)?'Opera':/Chrome|CriOS/.test(ua)?'Chrome':/Safari/.test(ua)?'Safari':'Other browser';
+  return {device:d,browser:b};
+}
+function rxProfSend(visit,info,acts,secs,cust){
+  const vid=rxLS('rx_vid');
+  RX_PROF.chain=RX_PROF.chain.then(()=>supa.rpc('rx_profile',{p_vid:vid,p_visit:!!visit,p_info:info||{},p_acts:acts||[],p_secs:secs||[],p_cust:cust||null})).then(()=>{},()=>{});
+  return RX_PROF.chain;
+}
+/* a new sitting */
+async function rxProfVisit(){
+  if(!rxProfOK())return;
+  if(rxFam()){ rxProfSend(true,{signed:'yes'},[],[],AUTH==='client'?clientAs:null); return; }
+  const info=Object.assign({src:RX_SRC,lang:String(navigator.language||'').slice(0,2).toLowerCase()||null},rxDevice(navigator.userAgent,navigator.maxTouchPoints||0));
+  /* the town is asked for once the visit is safely on its way, so a slow answer never loses the visit */
+  rxProfSend(true,info);
+  try{ const c=new AbortController(),k=setTimeout(()=>c.abort(),5000); const r=await fetch('/api/where',{signal:c.signal}); clearTimeout(k);
+    const w=await r.json(); if(w&&w.town&&rxProfOK()&&!rxFam())rxProfSend(false,{town:w.town,region:w.region,country:w.country}); }catch(e){}
+}
+function rxProfAdd(kind,v){
+  try{
+    if(!rxProfOK()||rxFam())return;
+    const k='rx_p_'+kind+v; if(sessionStorage.getItem(k))return; sessionStorage.setItem(k,'1');
+    RX_PROF[kind].push(v); clearTimeout(RX_PROF.timer); RX_PROF.timer=setTimeout(rxProfFlush,3000);
+  }catch(e){}
+}
+function rxProfFlush(){
+  clearTimeout(RX_PROF.timer); const a=RX_PROF.acts,s=RX_PROF.secs; RX_PROF.acts=[]; RX_PROF.secs=[];
+  if((a.length||s.length)&&rxProfOK())rxProfSend(false,{},a,s);
+}
+/* this browser now belongs to a family: say which one, and stop there */
+function rxProfCust(id,signed){ if(!id||!rxProfOK())return; rxProfFlush(); rxProfSend(false,signed?{signed:'yes'}:{},[],[],id); }
+function rxProfForget(){ const v=rxLS('rx_vid'); RX_PROF.acts=[]; RX_PROF.secs=[]; if(supa&&SUPA_OK&&v)RX_PROF.chain=RX_PROF.chain.then(()=>supa.rpc('rx_profile_forget',{p_vid:v})).then(r=>!(r&&r.error),()=>false); return RX_PROF.chain; }
+function rxProfSignedIn(){
+  if(rxStaff()){ if(rxLS('rx_staff')!=='1'){ rxLS('rx_staff','1'); rxProfForget(); } }
+  else if(AUTH==='client')rxProfCust(clientAs,true);
+}
+/* a part of the home page counts as looked at after 2 seconds across the middle of the screen */
+function rxProfWatch(){
+  if(RX_PROF.watch||!rxProfOK()||rxFam())return;
+  RX_PROF.watch=setInterval(()=>{
+    if(AUTH){ clearInterval(RX_PROF.watch); RX_PROF.watch=0; return; }
+    const lg=$('#login'); if(document.hidden||!lg||!lg.classList.contains('show'))return;
+    const mid=innerHeight/2;
+    for(const id in RX_SEC){ const el=document.getElementById(id); if(!el)continue; const r=el.getBoundingClientRect();
+      if(r.top<=mid&&r.bottom>=mid&&r.height){ RX_PROF.dwell[id]=(RX_PROF.dwell[id]||0)+1; if(RX_PROF.dwell[id]===2)rxProfAdd('secs',RX_SEC[id]); } }
+  },1000);
+}
+document.addEventListener('visibilitychange',()=>{ if(document.hidden)rxProfFlush(); });
+/* The privacy note opens over anything, including a half-filled form, without disturbing it. */
+const RX_PRIV={
+ en:{link:'Privacy',h:'Your visit and your privacy',form:'How we use visit details',
+  p:['RX Training keeps a few details about visits so we can see what families are looking for.',
+   ['What we record','The kind of device and browser, its language, your approximate town, how you found us, which parts of the home page you looked at, and which buttons you tapped. A random number saved in your browser links your visits together.'],
+   ['What we do not save','Your IP address or your exact location. We do not use visit details for advertising, and we do not sell them.'],
+   ['When you create an account','We link the visit details to your family account, and may see the parent’s name beside them. From then on we stop recording pages and taps on that browser; we only count visits.'],
+   ['Who sees it, and for how long','Only the owner of RX Training. The details are deleted 90 days after your last visit. A simple count of visits, with the random number and the dates, is kept longer.'],
+   ['Questions, or want it deleted?','Email xuraymond777@gmail.com, or use the button below.']],
+  stop:'Stop recording and delete my details',on:'Recording is off in this browser.',back:'Turn it back on',close:'Close',done:'Your visit details were deleted ✓',fail:'Recording is off, but we could not delete the earlier details. Please try again.'},
+ zh:{link:'隐私',h:'您的访问与隐私',form:'我们如何使用访问信息',
+  p:['RX Training 会保存少量访问信息，以了解各个家庭在寻找什么。',
+   ['我们记录什么','设备和浏览器类型、语言、大致所在城镇、您如何找到我们、您看了首页的哪些部分，以及点击了哪些按钮。浏览器中保存的一个随机编号会把您的多次访问关联起来。'],
+   ['我们不保存什么','您的 IP 地址或精确位置。我们不会将访问信息用于广告，也不会出售。'],
+   ['当您创建账户时','我们会把访问信息与您的家庭账户关联，并可能看到家长姓名。此后，我们不再记录该浏览器的浏览和点击，只统计访问次数。'],
+   ['谁能看到，保存多久','只有 RX Training 的负责人。这些信息会在您最后一次访问 90 天后删除。简单的访问计数（随机编号和日期）会保存更久。'],
+   ['有疑问或想删除？','请发邮件至 xuraymond777@gmail.com，或使用下面的按钮。']],
+  stop:'停止记录并删除我的信息',on:'此浏览器已关闭记录。',back:'重新开启',close:'关闭',done:'您的访问信息已删除 ✓',fail:'记录已关闭，但未能删除之前的信息，请重试。'},
+ ko:{link:'개인정보',h:'방문 정보와 개인정보 보호',form:'방문 정보 이용 안내',
+  p:['RX Training은 가족들이 무엇을 찾는지 알기 위해 방문에 관한 몇 가지 정보를 보관합니다.',
+   ['기록하는 정보','기기와 브라우저 종류, 언어, 대략적인 지역(도시), 저희를 알게 된 경로, 홈페이지에서 본 부분, 누른 버튼입니다. 브라우저에 저장된 임의의 번호로 여러 번의 방문을 연결합니다.'],
+   ['저장하지 않는 정보','IP 주소와 정확한 위치입니다. 방문 정보를 광고에 사용하거나 판매하지 않습니다.'],
+   ['계정을 만들면','방문 정보를 가족 계정과 연결하며 보호자 이름이 함께 보일 수 있습니다. 그 이후에는 해당 브라우저에서 본 페이지와 누른 버튼을 기록하지 않고 방문 횟수만 셉니다.'],
+   ['누가 보며 얼마나 보관하나요','RX Training 대표만 볼 수 있습니다. 마지막 방문 후 90일이 지나면 삭제됩니다. 단순 방문 집계(임의의 번호와 날짜)는 더 오래 보관됩니다.'],
+   ['문의 또는 삭제 요청','xuraymond777@gmail.com 으로 이메일을 보내시거나 아래 버튼을 눌러 주세요.']],
+  stop:'기록 중지 및 내 정보 삭제',on:'이 브라우저에서는 기록이 꺼져 있습니다.',back:'다시 켜기',close:'닫기',done:'방문 정보가 삭제되었습니다 ✓',fail:'기록은 꺼졌지만 이전 정보를 삭제하지 못했습니다. 다시 시도해 주세요.'},
+ ja:{link:'プライバシー',h:'訪問情報とプライバシー',form:'訪問情報の利用について',
+  p:['RX Training は、ご家族が何を探しているかを知るため、訪問に関するいくつかの情報を保存しています。',
+   ['記録する情報','端末とブラウザの種類、言語、おおよその市町村、当サイトを知ったきっかけ、ホームページで見た部分、押したボタンです。ブラウザに保存されたランダムな番号で、複数回の訪問を結び付けます。'],
+   ['保存しない情報','IP アドレスと正確な位置情報です。訪問情報を広告に使ったり、販売したりすることはありません。'],
+   ['アカウントを作成すると','訪問情報をご家族のアカウントと結び付け、保護者のお名前が一緒に表示されることがあります。それ以降、そのブラウザでは見たページや押したボタンを記録せず、訪問回数だけを数えます。'],
+   ['誰が見るか、保存期間','RX Training の代表者だけです。最後の訪問から 90 日後に削除します。単純な訪問の集計（ランダムな番号と日付）は、より長く保存します。'],
+   ['ご質問・削除のご希望','xuraymond777@gmail.com までメールをいただくか、下のボタンをお使いください。']],
+  stop:'記録を停止して情報を削除',on:'このブラウザでは記録をオフにしています。',back:'もう一度オンにする',close:'閉じる',done:'訪問情報を削除しました ✓',fail:'記録はオフになりましたが、以前の情報を削除できませんでした。もう一度お試しください。'}};
+function rxPriv(){ return RX_PRIV[LANG]||RX_PRIV.en; }
+function openPrivacy(){
+  closePrivacy(); const x=rxPriv(),off=rxNoVisit()&&rxLS('rx_forget')!=='1',d=document.createElement('div'); d.id='rxPriv'; d.className='rx-priv';
+  d.innerHTML=`<div role="dialog" aria-modal="true" aria-labelledby="rxPrivH" tabindex="-1"><h2 id="rxPrivH">${x.h}</h2>${x.p.map(q=>Array.isArray(q)?`<h3>${q[0]}</h3><p>${q[1]}</p>`:`<p>${q}</p>`).join('')}
+    ${off?`<p><b>${x.on}</b></p>`:''}<div class="rx-priv-b"><button type="button" class="lp-btn line mini" onclick="${off?'rxPrivOn()':'rxPrivOff()'}">${off?x.back:x.stop}</button><button type="button" class="lp-btn mini" onclick="closePrivacy()">${x.close}</button></div></div>`;
+  d.addEventListener('click',e=>{ if(e.target===d)closePrivacy(); });
+  d.addEventListener('keydown',e=>{ if(e.key==='Escape'){ e.stopPropagation(); closePrivacy(); } });
+  document.body.appendChild(d); d.firstElementChild.focus();
+}
+function closePrivacy(){ const d=$('#rxPriv'); if(d)d.remove(); }
+async function rxPrivOff(){ rxLS('rx_novisit','1'); const ok=await rxProfForget(); rxLS('rx_forget',ok===false?'1':''); if(ok===false)flash(rxPriv().fail,true); else flash(rxPriv().done); openPrivacy(); }
+function rxPrivOn(){ rxLS('rx_novisit',''); openPrivacy(); }
 /* ===== Supabase config — paste here to enable cloud sync on ALL devices ===== */
 const SUPABASE_URL = "https://hlqesgnemuquwxetyhaw.supabase.co";        // e.g. https://abcd1234.supabase.co
 const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhscWVzZ25lbXVxdXd4ZXR5aGF3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODI2MTM1NDcsImV4cCI6MjA5ODE4OTU0N30.n8xYCIg7eSq-V2dyRPkUDQ8Vdwtgn65LINwZKcV2UjU";   // your anon public key
@@ -4999,7 +5119,7 @@ function upcomingPublicHtml(){
 function openPublicEventReg(eid){
   const ev=eventById(eid);
   if(!ev||ev.active===false)return flash('That event is no longer listed',true);
-  rxTrack('events');
+  rxTrack('events'); rxProfAdd('acts','form');
   /* The poster outlives the event. A QR code printed on paper, forwarded in a group chat or
      pinned to a noticeboard gets scanned weeks later, and registering that person for a session
      that already happened is worse than useless — it puts a phantom name on a past register.
@@ -5047,7 +5167,7 @@ function openPublicEventReg(eid){
          <input type="checkbox" id="pePhoto" style="width:auto;margin-top:3px">
          <span>${t('Optional:')} ${t('RX.TRAINING may use photos or video of this player to promote its coaching. Saying no changes nothing about taking part.')}</span></label>
      </div>
-     <p class="muted small" style="margin-top:10px">${t('We use your mobile to recognise you if you have trained with us before, so nothing is duplicated.')}</p>`}`,
+     <p class="muted small" style="margin-top:10px">${t('We use your mobile to recognise you if you have trained with us before, so nothing is duplicated.')} <a href="#" onclick="event.preventDefault();openPrivacy()">${rxPriv().form}</a></p>`}`,
     full?`<button class="btn" onclick="closePublicReg()">${t('Close')}</button>`
         :`<button class="btn ghost" onclick="closePublicReg()">${t('Cancel')}</button>
           <button class="btn" onclick="submitPublicReg('${eid}'${past?',{joinOnly:true}':''})">${past?t('Create my account'):t('Register')}</button>`,
@@ -5600,6 +5720,7 @@ function closeHome(){ const el=$('#login'); if(el)el.classList.remove('show'); e
    it worked out for the fixed layer. Revealing the app without resetting either is what made the
    first screen after sign-in look mis-scaled and shifted, while the home page itself was fine. */
 function enterApp(){
+  try{ rxProfSignedIn(); }catch(e){}
   try{ document.body.classList.remove('home-open');document.documentElement.classList.remove('home-open'); }catch(e){}
   try{ window.scrollTo(0,0); }catch(e){}
   try{ document.documentElement.scrollLeft=0; document.body.scrollLeft=0; }catch(e){}
@@ -5693,7 +5814,7 @@ function openAuth(which,intent){
     if(last)setTimeout(()=>{const f=$('#loginClient'); if(f&&!f.value){f.value=last;const pw=$('#loginClientPwd'); if(pw)pw.focus();}},90);
   }
   v.classList.add('show');
-  if(which==='signup'){ toggleOwnerLogin(false); showLoginTab('client'); openSignup(); }
+  if(which==='signup'){ rxProfAdd('acts','form'); toggleOwnerLogin(false); showLoginTab('client'); openSignup(); }
   else if(which==='owner'){ toggleOwnerLogin(true); }
   else { toggleOwnerLogin(false); showLoginTab(which==='coach'?'coach':'client'); }
   setTimeout(()=>{const f=v.querySelector('input:not([type=hidden])'); if(f)f.focus();},80);
@@ -6538,6 +6659,7 @@ function renderLanding(){
     <footer class="lp-foot">
       © ${new Date().getFullYear()} RX Training · Lexington, MA
       ${lpVisitsHtml()}
+      <div style="margin-top:8px"><a href="#" class="rx-priv-a" onclick="event.preventDefault();openPrivacy()">${rxPriv().link}</a></div>
       <!-- No coach sign-in button here: coaches use the Coach tab inside the sign-in panel,
            so the footer stays clean without locking anyone out. -->
       <div style="margin-top:10px">
@@ -6692,7 +6814,7 @@ function renderSignup(){
         <input type="checkbox" id="suWvPhoto" style="width:auto;margin-top:3px">
         <span>${t('Optional:')} ${t('RX.TRAINING may use photos or video of this player to promote its coaching. Saying no changes nothing about taking part.')}</span></label>
     </div>
-    <p class="muted small" style="margin-top:10px">${t('A default password will be assigned — you can change it after your first sign-in.')}</p>
+    <p class="muted small" style="margin-top:10px">${t('A default password will be assigned — you can change it after your first sign-in.')} <a href="#" onclick="event.preventDefault();openPrivacy()">${rxPriv().form}</a></p>
     <button class="btn" style="width:100%;margin-top:8px" onclick="saveSignup()">${t('Apply')}</button>
     <button class="btn ghost" style="width:100%;margin-top:10px" onclick="showLogin()">← ${t('Back')}</button>`;
 }
@@ -6748,7 +6870,7 @@ async function saveSignupInner(){
          <button class="btn ghost" onclick="signupForce=true;closeModal();saveSignup()">${t('This is a different child')}</button>`);
     }
     if(r.kind!=='ok')return flash(t('Sorry — we could not save your registration. Please send your coach a message.'),true);
-    rxTrack('account');
+    rxTrack('account'); rxProfCust(r.id);
     try{localStorage.setItem('rx_signup',JSON.stringify({id:r.id,name:r.name,pwd:r.pwd}));}catch(e){}
     return showSignupStatus();
   }
@@ -6768,7 +6890,7 @@ async function saveSignupInner(){
   if(!c.pwd)return flash(t('Sorry — we could not save your registration. Please send your coach a message.'),true);
   DB.customers.push(c);save();pushRows('customers',[custRow(c)]);
   notifySignup(c);
-  rxTrack('account');
+  rxTrack('account'); rxProfCust(c.id);
   // this device keeps its own new password so the status screen can still show it after a reload
   try{localStorage.setItem('rx_signup',JSON.stringify({id:c.id,name:c.name,pwd:c.pwd}));}catch(e){}
   showSignupStatus();
@@ -7439,8 +7561,13 @@ $('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal();}
    does, and several entries below exist because a bug was found in production. When you ship a
    change, add an entry here rather than relying on memory.
    ============================================================================ */
-const BUILD='2026-12-30 03:00 UTC';
+const BUILD='2026-12-30 05:00 UTC';
 const CHANGELOG=[
+ {v:'6.80', d:'2026-12-29', t:'🧭 Visitor profiles, and a privacy note', items:[
+   'Admin has <b>Visitor profiles</b>: one card per browser with the device, language, approximate town, how they found you, what they looked at and what they tapped. Each is sorted into New looker, Comparing, Almost registered, Just registered or Current family.',
+   'A name shows only once a family creates an account or signs in, and it is the parent’s. From then on, pages and taps are no longer recorded on that browser.',
+   'A <b>Privacy</b> link in the footer and on the sign-up forms explains this in four languages, with a button to stop recording and delete the details. No IP address is saved, and details go 90 days after the last visit.'
+ ]},
  {v:'6.79', d:'2026-12-29', t:'👀 How visitors found you, and what they tapped', items:[
    'Admin → <b>Website visitors</b> now shows <b>how they found you</b> (Google, Instagram, WeChat, a shared event link and so on) and <b>what they did</b>: Book Sessions, Events, Groups, phone or email, created an account, registered.',
    '<b>Make a link you can track</b> gives each postcard, poster or post its own link and QR code, so you can see which one brings families in.',
@@ -19227,8 +19354,9 @@ async function rxPublicExtras(){
   }
   let counted=false; try{ counted=sessionStorage.getItem('rx_visit')==='1'; }catch(e){}
   const staff=AUTH==='owner'||AUTH==='coach'||!!OWNER_TOK;
-  const doCount=!counted&&!staff;
-  if(doCount)rxTrack('visit');
+  const doCount=!counted&&!staff&&!rxNoVisit();
+  if(doCount){ rxTrack('visit'); rxProfVisit(); }
+  rxProfWatch();
   const [v,r]=await Promise.all([
     supa.rpc('rx_visit',{p_vid:vid,p_count:doCount}).then(x=>x,()=>({})),
     supa.rpc('rx_reviews_public').then(x=>x,()=>({}))]);
@@ -19333,9 +19461,9 @@ async function admLoadRV(force){
   if(!force&&Date.now()-ownRV.at<30000)return;
   ownRV.busy=true;
   try{
-    const [a,b,c]=await Promise.all([supa.rpc('rx_reviews_all',{p_token:OWNER_TOK}),supa.rpc('rx_visit_stats',{p_token:OWNER_TOK}),supa.rpc('rx_track_stats',{p_token:OWNER_TOK})]);
+    const [a,b,c,d]=await Promise.all([supa.rpc('rx_reviews_all',{p_token:OWNER_TOK}),supa.rpc('rx_visit_stats',{p_token:OWNER_TOK}),supa.rpc('rx_track_stats',{p_token:OWNER_TOK}),supa.rpc('rx_profiles',{p_token:OWNER_TOK})]);
     if(a.error&&/function|schema/i.test(a.error.message||''))ownRV.missing=true;
-    ownRV.reviews=a.data||[]; ownRV.stats=b.data||null; ownRV.src=c.error?null:(c.data||[]); ownRV.at=Date.now();
+    ownRV.reviews=a.data||[]; ownRV.stats=b.data||null; ownRV.src=c.error?null:(c.data||[]); ownRV.prof=d.error?null:(d.data||[]); ownRV.at=Date.now();
   }catch(e){} finally{ ownRV.busy=false; }
   const el=$('#admRV'); if(el)el.innerHTML=admRVInner();
 }
@@ -19375,6 +19503,47 @@ function admSrcLink(){
   try{ const m=qrMatrix(url),n=m.length,q=4; let d=''; m.forEach((r,y)=>r.forEach((c,x)=>{ if(c)d+='M'+(x+q)+' '+(y+q)+'h1v1h-1z'; }));
     qr=`<svg viewBox="0 0 ${n+2*q} ${n+2*q}" width="170" height="170" shape-rendering="crispEdges" role="img" aria-label="QR code for ${url}" style="background:#fff;border-radius:8px;display:block;margin-top:10px"><path d="${d}" fill="#000"/></svg>`; }catch(e){}
   o.innerHTML=`<div class="mono" style="margin:8px 0;word-break:break-all">${url}</div><button class="btn sm" onclick="navigator.clipboard.writeText('${url}').then(()=>flash('Link copied'),()=>flash('Could not copy on this device',true))">Copy link</button>${qr}`;
+}
+/* Visitor profiles: who is looking, one card per browser, from rx_profiles. */
+const RX_VT={family:['Current family','Signed in on this browser'],registered:['Just registered','Created an account or registered for an event'],almost:['Almost registered','Opened a form and did not finish'],comparing:['Comparing','Came back more than once'],fresh:['New looker','One visit so far']};
+const RX_SEC_L={about:'About',film:'Highlights',sessions:'Sessions',coaches:'Coaches',sports:'Sports',book:'Booking and contact',groups:'Groups',event:'Events',reviews:'Reviews'};
+const RX_LANG_L={en:'English',zh:'Chinese',ko:'Korean',ja:'Japanese',es:'Spanish',pt:'Portuguese',fr:'French',ru:'Russian',hi:'Hindi',vi:'Vietnamese',de:'German',it:'Italian',ar:'Arabic',he:'Hebrew'};
+var admVT='all', admVN=12;
+function visType(p){ const a=p.acts||{}; return p.signed?'family':p.linked||a.account||a.registered?'registered':a.form?'almost':p.visits>1?'comparing':'fresh'; }
+function visAgo(iso){ const d=Math.floor((Date.now()-Date.parse(iso))/6e4); return d<60?'just now':d<1440?Math.floor(d/60)+'h ago':d<2880?'yesterday':Math.floor(d/1440)+' days ago'; }
+function visTown(p){ return p.town?p.town+(p.country&&p.country!=='US'?', '+p.country:p.region?', '+p.region:''):''; }
+function visCard(p){
+  const e=escapeHtml,k=visType(p),a=p.acts||{},s=p.secs||{},src=p.src?(p.src==='direct'?'typed the address, or unknown source':'came from '+({'event-link':'a shared event link','email-link':'a link in an RX email','coach-link':'a coach page link',other:'another site'}[p.src]||RX_SRC_L[p.src]||p.src)):'';
+  const line=[p.device?p.device+(p.browser?' ('+p.browser+')':''):'',p.lang?RX_LANG_L[p.lang]||p.lang:'',visTown(p)?visTown(p)+' area':'',src].filter(Boolean).join(' · ');
+  const looked=Object.entries(s).sort((x,y)=>y[1]-x[1]).map(([x,n])=>(RX_SEC_L[x]||x)+(n>1?' ×'+n:'')).join(', ');
+  const did=[['book','tapped Book Sessions'],['events','opened Events'],['groups','opened Groups'],['contact','tapped phone or email'],['form','opened a sign-up form'],['account','created an account'],['registered','registered for an event']].filter(([x])=>a[x]).map(([x,l])=>l+(a[x]>1?' ×'+a[x]:'')).join(', ');
+  const pill={family:'green',registered:'green',almost:'orange'}[k]||'';
+  return `<div class="rv-own"><div class="row" style="justify-content:space-between;align-items:center;gap:8px">
+      <div><span class="pill ${pill}">${RX_VT[k][0]}</span> <b>${p.linked||p.signed?e(p.parent||'Family (no parent name saved)'):'Visitor '+e(String(p.key||'').slice(0,4).toUpperCase())}</b></div>
+      <button class="btn sm ghost" onclick="admDelProfile('${/^[a-f0-9]{32}$/.test(p.key)?p.key:''}')">Delete</button></div>
+    ${line?`<div style="margin-top:4px;font-size:13.5px">${e(line)}</div>`:''}
+    <div class="clienttag" style="margin-top:3px">${+p.visits||1} visit${p.visits===1?'':'s'}, last ${visAgo(p.last)}${looked?` · Looked at: ${e(looked)}`:''}${did?` · ${e(did[0].toUpperCase()+did.slice(1))}`:''}</div></div>`;
+}
+function admProfHtml(){
+  const ps=ownRV.prof; if(!ps)return '';
+  const n=k=>ps.filter(p=>visType(p)===k).length,show=admVT==='all'?ps:ps.filter(p=>visType(p)===admVT);
+  const re="document.getElementById('admProf').outerHTML=admProfHtml()";
+  const chip=(k,l,c,ti)=>`<button class="btn sm ${admVT===k?'':'ghost'}" title="${ti}" aria-pressed="${admVT===k}" onclick="admVT='${k}';admVN=12;${re}">${l} ${c}</button>`;
+  const top=(l,f)=>{const m={};show.forEach(p=>[].concat(f(p)).filter(Boolean).forEach(x=>m[x]=(m[x]||0)+1));const r=Object.entries(m).sort((a,b)=>b[1]-a[1]||(a[0]<b[0]?-1:1)).slice(0,5);
+    return r.length?`<div><b>${l}</b><div class="rv-bars">${r.map(([x,c])=>`<div><span>${escapeHtml(x)}</span><i><em style="width:${100*c/show.length}%"></em></i><b>${c}</b></div>`).join('')}</div></div>`:'';};
+  return `<div class="panel" id="admProf" style="margin-bottom:16px"><h3>Visitor profiles</h3>
+    <div class="clienttag" style="margin-bottom:10px">One card is one browser, so a parent's phone and laptop show as two. Town is approximate. Names appear only after a family creates an account here or signs in; it is the parent's name, and pages and taps stop being recorded then. Cards go 90 days after the last visit.</div>
+    ${ps.length?`<div class="row" style="gap:6px;margin-bottom:12px;flex-wrap:wrap">${chip('all','Everyone',ps.length,'All visitors')}${Object.keys(RX_VT).map(k=>chip(k,RX_VT[k][0],n(k),RX_VT[k][1])).join('')}</div>
+      ${admVT==='all'?'':`<div class="clienttag" style="margin-bottom:8px">${RX_VT[admVT][1]}.</div>`}
+      ${show.length?`<details style="margin-bottom:8px" ${show.length>4?'open':''}><summary style="cursor:pointer;font-weight:700">The overall picture</summary><div class="rv-pic">${top('Town',visTown)}${top('Language',p=>p.lang?RX_LANG_L[p.lang]||p.lang:'')}${top('Device',p=>p.device)}${top('Looked at',p=>Object.keys(p.secs||{}).map(x=>RX_SEC_L[x]||x))}</div>${show.length<30?'<div class="clienttag">Fewer than 30 visitors: treat this as a hint, not a pattern.</div>':''}</details>
+      ${show.slice(0,admVN).map(visCard).join('')}${show.length>admVN?`<button class="btn sm ghost" style="margin-top:8px" onclick="admVN+=24;${re}">Show more (${show.length-admVN})</button>`:''}`:'<div class="empty">Nobody in this group yet.</div>'}`
+    :'<div class="empty">No visitors yet. Profiles start from the day this was switched on.</div>'}</div>`;
+}
+async function admDelProfile(key){
+  if(!key||!confirm('Delete this visitor\'s details? This cannot be undone.'))return;
+  const {data,error}=await supa.rpc('rx_profile_delete',{p_token:OWNER_TOK,p_key:key});
+  if(error||!data)return flash('Could not delete it. Try signing in again',true);
+  flash('Visitor details deleted'); admLoadRV(true);
 }
 function admRVInner(){
   if(ownRV.missing)return `<div class="panel" style="margin-bottom:16px"><h3>Reviews &amp; visitors</h3>
@@ -19416,7 +19585,7 @@ function admRVInner(){
           <div class="clienttag" style="display:flex;justify-content:space-between"><span>${chart[0].day}</span><span>${chart[chart.length-1].day}</span></div>`:''}
         <div class="clienttag" style="margin-top:8px">A visitor is one browser; a visit is one sitting. Your own and coaches' devices are not counted. The total also shows in the website footer.</div>${admSrcHtml()}`
       :'<div class="empty">Loading…</div>'}
-    </div></div>`;
+    </div></div>${admProfHtml()}`;
 }
 async function admSetReview(id,status){
   const {data,error}=await supa.rpc('rx_review_set',{p_token:OWNER_TOK,p_id:id,p_status:status});
