@@ -2640,6 +2640,7 @@ function rxTrack(act){
   try{
     if(!supa||!SUPA_OK||AUTH==='owner'||AUTH==='coach'||OWNER_TOK||rxNoVisit())return;
     if(act!=='visit')rxProfAdd('acts',act);
+    if(act==='account'||act==='registered'){ rxLS('rx_family','1'); rxProfFlush(); }
     const k='rx_t_'+act; if(sessionStorage.getItem(k))return; sessionStorage.setItem(k,'1');
     supa.rpc('rx_track',{p_src:RX_SRC,p_act:act}).then(()=>{},()=>{});
   }catch(e){}
@@ -2656,8 +2657,8 @@ var RX_PROF={acts:[],secs:[],timer:0,chain:Promise.resolve(),watch:0,dwell:{}};
 function rxLS(k,v){ try{ if(v===undefined)return localStorage.getItem(k)||''; localStorage.setItem(k,v); }catch(e){} return ''; }
 function rxNoVisit(){ return rxLS('rx_novisit')==='1'; }
 function rxStaff(){ return AUTH==='owner'||AUTH==='coach'||!!OWNER_TOK; }
-/* a browser a family has signed in on, even if nobody is signed in right now */
-function rxFam(){ return AUTH==='client'||!!rxLS('rx_lastclient'); }
+/* a browser a family has signed in on or registered from, even if nobody is signed in right now */
+function rxFam(){ return AUTH==='client'||!!rxLS('rx_lastclient')||rxLS('rx_family')==='1'; }
 function rxProfOK(){ return !!(supa&&SUPA_OK)&&!rxStaff()&&rxLS('rx_staff')!=='1'&&!rxNoVisit()&&!navigator.globalPrivacyControl&&!navigator.webdriver
   &&!/bot|crawl|spider|lighthouse|headless/i.test(navigator.userAgent)&&/^[a-z0-9]{16,64}$/.test(rxLS('rx_vid')); }
 function rxDevice(ua,touch){
@@ -2675,7 +2676,7 @@ function rxProfSend(visit,info,acts,secs,cust){
 /* a new sitting */
 async function rxProfVisit(){
   if(!rxProfOK())return;
-  if(rxFam()){ rxProfSend(true,{signed:'yes'},[],[],AUTH==='client'?clientAs:null); return; }
+  if(rxFam()){ rxProfSend(true,AUTH==='client'||rxLS('rx_lastclient')?{signed:'yes'}:{},[],[],AUTH==='client'?clientAs:null); return; }
   const info=Object.assign({src:RX_SRC,lang:String(navigator.language||'').slice(0,2).toLowerCase()||null},rxDevice(navigator.userAgent,navigator.maxTouchPoints||0));
   /* the town is asked for once the visit is safely on its way, so a slow answer never loses the visit */
   rxProfSend(true,info);
