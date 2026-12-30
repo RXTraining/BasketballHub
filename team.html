@@ -3165,7 +3165,10 @@ async function recorderBeat(force){
   const s=sess();
   if(!s||s.status!=='open'||!['drill','game','session'].includes(V.name)||!can('manager')||navigator.onLine===false||!supa)return;
   try{
-    const {data}=await supa.from('tm_sessions').select('meta').eq('id',s.id).maybeSingle();
+    const {data}=await supa.from('tm_sessions').select('meta,status').eq('id',s.id).maybeSingle();
+    // finished (or deleted) on another device: take the server's word and stop — never write a stale
+    // "open" copy back over it
+    if(data&&data.status&&data.status!=='open'){Object.assign(s,{status:data.status});render();return;}
     const r=data&&data.meta&&data.meta.recorder;
     const fresh=r&&Date.now()-new Date(r.at).getTime()<150000;
     if(!force&&fresh&&r.dev!==DEV_ID){if(!OTHER_REC||OTHER_REC.at!==r.at){OTHER_REC=r;render();}return;}
