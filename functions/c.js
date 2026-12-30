@@ -28,7 +28,9 @@ export async function onRequestGet(context){
   const k = (url.searchParams.get('k') || url.searchParams.get('c') || '')
     .toLowerCase().replace(/[^a-z0-9]/g,'').slice(0,40);
 
-  const appUrl = SITE + '/' + (k ? '#coach=' + k : '#lpCoaches');
+  /* ?from=poster — a label the owner put on this link, counted as the visit's source. */
+  const from = (url.searchParams.get('from') || '').toLowerCase().replace(/[^a-z0-9.-]/g,'').slice(0,40);
+  const appUrl = SITE + '/' + (from ? '?from=' + from : '') + (k ? '#coach=' + k : '#lpCoaches');
 
   return new Response(`<!doctype html>
 <html lang="en"><head><meta charset="utf-8">

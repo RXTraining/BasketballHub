@@ -1171,6 +1171,9 @@
   .rv-kpis span{font-size:12px;color:var(--muted)}
   .rv-chart{display:flex;align-items:flex-end;gap:2px;height:70px;border-bottom:1px solid var(--line)}
   .rv-chart i{flex:1;background:var(--accent);border-radius:3px 3px 0 0;min-height:2px}
+  .rv-bars{margin-top:6px} .rv-bars>div{display:grid;grid-template-columns:minmax(0,150px) minmax(0,1fr) 72px;gap:8px;align-items:center;min-height:26px;font-size:13px}
+  .rv-bars i{height:12px;background:var(--panel2);border-radius:4px;overflow:hidden} .rv-bars em{display:block;height:100%;background:var(--accent)} .rv-bars small{color:var(--muted);font-weight:400}
+  .rv-src{border-collapse:collapse;font-size:12.5px;margin-top:6px;width:100%} .rv-src th,.rv-src td{padding:5px 6px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap} .rv-src th:first-child,.rv-src td:first-child{text-align:left} #admSrc table.rv-src{display:table} #admSrc .rv-src tbody{display:table-row-group} #admSrc .rv-src tr{display:table-row;border:0;padding:0;margin:0;background:none} #admSrc .rv-src th,#admSrc .rv-src td{display:table-cell;width:auto;border:0;border-bottom:1px solid var(--line)} #admSrc .rv-src td::before{content:none}
   @media (max-width:600px){.rv-kpis{grid-template-columns:repeat(2,1fr)}}
   .lp-contact{display:flex;gap:11px;justify-content:center;flex-wrap:wrap;margin-top:20px}
   /* seven section links + Team Master + Game Master + the auth buttons need ~1250px in English —
@@ -2594,6 +2597,47 @@ function seed(){
     eventRegs:[]
   };
 }
+/* ---------- Where a visit came from, and what was tapped (v6.79) ----------
+   Read once, here, before anything clears the address bar. Only a short word is kept, never the full
+   address of the page they came from. rx_track() adds 1 to a daily total for "source + action"; no
+   browser id, name or IP goes with it, so a tap cannot be traced to a person. Each action counts once
+   per sitting, and never on an owner's or coach's device. */
+function rxSrcFrom(o){
+  const m=(o.url||'').match(/[?#&](?:from|utm_source)=([^&#]*)/i);
+  if(m){ let k=m[1]; try{ k=decodeURIComponent(k.replace(/\+/g,' ')); }catch(e){}
+    k=rxSrcKey(k); if(k)return k; }
+  const ua=o.ua||'';
+  if(/MicroMessenger/i.test(ua))return 'wechat';
+  if(/Instagram/i.test(ua))return 'instagram';
+  if(/FBAN|FBAV/i.test(ua))return 'facebook';
+  let h=''; try{ h=new URL(o.ref).hostname.toLowerCase().replace(/^(www|m|l|lm)\./,''); }catch(e){}
+  if(h&&h!==String(o.host||'').replace(/^www\./,'')){
+    const known=[[/^mail\.google\.|google\.android\.gm$/,'gmail'],[/(^|\.)google\./,'google'],[/(^|\.)bing\.com$/,'bing'],[/duckduckgo/,'duckduckgo'],[/yahoo\./,'yahoo'],[/instagram/,'instagram'],[/facebook|(^|\.)fb\./,'facebook'],
+      [/weixin|wechat/,'wechat'],[/youtube|youtu\.be/,'youtube'],[/tiktok/,'tiktok'],[/nextdoor/,'nextdoor'],[/xiaohongshu|xhslink/,'xiaohongshu'],[/^t\.co$|twitter|^x\.com$/,'x'],[/chatgpt|openai/,'chatgpt']].find(k=>k[0].test(h));
+    return known?known[1]:rxSrcKey(h)||'other';
+  }
+  if(/[#&][ac]=/i.test(o.url||''))return 'email-link';
+  if(/[#&]e=/i.test(o.url||''))return 'event-link';
+  if(/[#&]coach=/i.test(o.url||''))return 'coach-link';
+  return 'direct';
+}
+function rxSrcKey(s){ return String(s||'').toLowerCase().replace(/[^a-z0-9.]+/g,'-').replace(/^[-.]+|[-.]+$/g,'').slice(0,40).replace(/[-.]+$/,''); }
+var RX_SRC='direct';
+try{
+  RX_SRC=sessionStorage.getItem('rx_src')||rxSrcFrom({url:location.search+location.hash,ref:document.referrer,ua:navigator.userAgent,host:location.hostname});
+  sessionStorage.setItem('rx_src',RX_SRC);
+  /* take the label out of the address, so a link copied from here does not carry it on to a friend */
+  if(/[?&]from=/i.test(location.search)){ const q=location.search.replace(/([?&])from=[^&]*&?/i,'$1').replace(/[?&]$/,'');
+    history.replaceState(null,'',location.pathname+q+location.hash); }
+}catch(e){}
+function rxTrack(act){
+  try{
+    if(!supa||!SUPA_OK||AUTH==='owner'||AUTH==='coach'||OWNER_TOK)return;
+    const k='rx_t_'+act; if(sessionStorage.getItem(k))return; sessionStorage.setItem(k,'1');
+    supa.rpc('rx_track',{p_src:RX_SRC,p_act:act}).then(()=>{},()=>{});
+  }catch(e){}
+}
+document.addEventListener('click',e=>{ const a=e.target&&e.target.closest&&e.target.closest('#login a[href^="tel:"],#login a[href^="mailto:"]'); if(a)rxTrack('contact'); },true);
 /* ===== Supabase config — paste here to enable cloud sync on ALL devices ===== */
 const SUPABASE_URL = "https://hlqesgnemuquwxetyhaw.supabase.co";        // e.g. https://abcd1234.supabase.co
 const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhscWVzZ25lbXVxdXd4ZXR5aGF3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODI2MTM1NDcsImV4cCI6MjA5ODE4OTU0N30.n8xYCIg7eSq-V2dyRPkUDQ8Vdwtgn65LINwZKcV2UjU";   // your anon public key
@@ -4955,6 +4999,7 @@ function upcomingPublicHtml(){
 function openPublicEventReg(eid){
   const ev=eventById(eid);
   if(!ev||ev.active===false)return flash('That event is no longer listed',true);
+  rxTrack('events');
   /* The poster outlives the event. A QR code printed on paper, forwarded in a group chat or
      pinned to a noticeboard gets scanned weeks later, and registering that person for a session
      that already happened is worse than useless — it puts a phantom name on a past register.
@@ -5190,7 +5235,7 @@ async function publicRegAsKnown(eid,cid){
     if(r.kind==='gone')return flash(t('That event is no longer listed'),true);
     if(r.kind!=='registered')
       return flash(t('Sorry — we could not save your registration. Please send your coach a message.'),true);
-    peDraft=null;
+    peDraft=null; rxTrack('registered');
     rxPublicRefresh();
     closeModal();
     return openModal(t('You are registered'),
@@ -5398,6 +5443,7 @@ async function submitPublicReg(eid,opts){
 /* The screen after a public registration — shared by the in-browser path above and the server
    path (rx-public), so both say exactly the same thing. */
 function publicRegDone(ev,name,email,phone,c,isNew,reg){
+  rxTrack(reg?'registered':'account');
   closeModal();
   if(!reg){
     /* No place was taken — the event is over. What they get is the account, and the next thing
@@ -5635,6 +5681,7 @@ function applySignInIntent(){
   return false;
 }
 function openAuth(which,intent){
+  { const k=intent&&intent.k; if(k==='group'||k==='launch')rxTrack('groups'); else if(k==='event')rxTrack('events'); else if(which==='book')rxTrack('book'); }
   if(intent!==undefined)setIntent(intent);
   const v=$('#authveil'); if(!v)return;
   // 'book' picks the right door: a returning player on this device gets sign-in with their name
@@ -6286,6 +6333,7 @@ function lpDoBook(){
 function lpDoEvents(){
   // A coach has no Events tab; sending them there just bounces them back to Booking.
   if(AUTH){ closeHome(); TAB=(AUTH==='coach')?'booking':'events'; switchTab(); return; }
+  rxTrack('events');
   const list=(DB.events||[]).filter(eventAdvertisable)
     .sort((a,b)=>eventSortKey(a).localeCompare(eventSortKey(b)));
   openModal(t('Register for an event'),
@@ -6326,6 +6374,7 @@ function lpDoGroups(){
       if(el)el.scrollIntoView({behavior:'smooth',block:'start'}); }catch(e){} },300);
     return;
   }
+  rxTrack('groups');
   const list=lpFormingGroups();
   openModal(t('Groups you can join'),
     list.length?list.map(g=>{
@@ -6699,6 +6748,7 @@ async function saveSignupInner(){
          <button class="btn ghost" onclick="signupForce=true;closeModal();saveSignup()">${t('This is a different child')}</button>`);
     }
     if(r.kind!=='ok')return flash(t('Sorry — we could not save your registration. Please send your coach a message.'),true);
+    rxTrack('account');
     try{localStorage.setItem('rx_signup',JSON.stringify({id:r.id,name:r.name,pwd:r.pwd}));}catch(e){}
     return showSignupStatus();
   }
@@ -6718,6 +6768,7 @@ async function saveSignupInner(){
   if(!c.pwd)return flash(t('Sorry — we could not save your registration. Please send your coach a message.'),true);
   DB.customers.push(c);save();pushRows('customers',[custRow(c)]);
   notifySignup(c);
+  rxTrack('account');
   // this device keeps its own new password so the status screen can still show it after a reload
   try{localStorage.setItem('rx_signup',JSON.stringify({id:c.id,name:c.name,pwd:c.pwd}));}catch(e){}
   showSignupStatus();
@@ -7388,8 +7439,13 @@ $('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal();}
    does, and several entries below exist because a bug was found in production. When you ship a
    change, add an entry here rather than relying on memory.
    ============================================================================ */
-const BUILD='2026-12-29 22:00 UTC';
+const BUILD='2026-12-30 03:00 UTC';
 const CHANGELOG=[
+ {v:'6.79', d:'2026-12-29', t:'👀 How visitors found you, and what they tapped', items:[
+   'Admin → <b>Website visitors</b> now shows <b>how they found you</b> (Google, Instagram, WeChat, a shared event link and so on) and <b>what they did</b>: Book Sessions, Events, Groups, phone or email, created an account, registered.',
+   '<b>Make a link you can track</b> gives each postcard, poster or post its own link and QR code, so you can see which one brings families in.',
+   'Still anonymous: only daily totals are kept, with no names, IP addresses or browser IDs. Owner and coach devices are not counted.'
+ ]},
  {v:'6.78', d:'2026-12-29', t:'📈 Consistency: practices and games together', items:[
    'Team Master has a new <b>Consistency</b> tab. It adds up every practice and finished game and shows who brings the same level each time, who goes up and down, and whether practice form carries over to games.',
    'Look at all-round play, scoring, rebounding, playmaking or defense. Each player page shows the same scores over time. Labels are an early read until about 6 sessions are recorded.'
@@ -19172,6 +19228,7 @@ async function rxPublicExtras(){
   let counted=false; try{ counted=sessionStorage.getItem('rx_visit')==='1'; }catch(e){}
   const staff=AUTH==='owner'||AUTH==='coach'||!!OWNER_TOK;
   const doCount=!counted&&!staff;
+  if(doCount)rxTrack('visit');
   const [v,r]=await Promise.all([
     supa.rpc('rx_visit',{p_vid:vid,p_count:doCount}).then(x=>x,()=>({})),
     supa.rpc('rx_reviews_public').then(x=>x,()=>({}))]);
@@ -19276,13 +19333,49 @@ async function admLoadRV(force){
   if(!force&&Date.now()-ownRV.at<30000)return;
   ownRV.busy=true;
   try{
-    const [a,b]=await Promise.all([supa.rpc('rx_reviews_all',{p_token:OWNER_TOK}),supa.rpc('rx_visit_stats',{p_token:OWNER_TOK})]);
+    const [a,b,c]=await Promise.all([supa.rpc('rx_reviews_all',{p_token:OWNER_TOK}),supa.rpc('rx_visit_stats',{p_token:OWNER_TOK}),supa.rpc('rx_track_stats',{p_token:OWNER_TOK})]);
     if(a.error&&/function|schema/i.test(a.error.message||''))ownRV.missing=true;
-    ownRV.reviews=a.data||[]; ownRV.stats=b.data||null; ownRV.at=Date.now();
+    ownRV.reviews=a.data||[]; ownRV.stats=b.data||null; ownRV.src=c.error?null:(c.data||[]); ownRV.at=Date.now();
   }catch(e){} finally{ ownRV.busy=false; }
   const el=$('#admRV'); if(el)el.innerHTML=admRVInner();
 }
 function admRVHtml(){ setTimeout(()=>admLoadRV(false),0); return `<div id="admRV">${admRVInner()}</div>`; }
+/* How they found you, and what they tapped: daily totals from rx_track_stats. */
+const RX_SRC_L={direct:'Typed the address, or unknown',google:'Google',gmail:'Gmail',instagram:'Instagram',facebook:'Facebook',wechat:'WeChat',xiaohongshu:'Xiaohongshu',youtube:'YouTube',tiktok:'TikTok',
+  nextdoor:'Nextdoor',bing:'Bing',yahoo:'Yahoo',duckduckgo:'DuckDuckGo',chatgpt:'ChatGPT',x:'X','event-link':'Shared event link','email-link':'Link in an RX email','coach-link':'Coach page link',other:'Other'};
+const RX_ACT_L=[['book','📅 Book Sessions'],['events','🌟 Events'],['groups','👥 Groups'],['contact','📱 Phone or email'],['account','✅ Created an account'],['registered','✅ Registered for an event']];
+var admSrcDays=30;
+function admSrcSum(rows,days){
+  const from=new Date(Date.parse(todayISO()+'T12:00:00Z')-(days-1)*864e5).toISOString().slice(0,10),by={},all={};
+  (rows||[]).filter(r=>r.day>=from).forEach(r=>{const x=by[r.src]=by[r.src]||{src:r.src};x[r.act]=(x[r.act]||0)+(+r.n||0);all[r.act]=(all[r.act]||0)+(+r.n||0);});
+  return {list:Object.values(by).sort((a,b)=>(b.visit||0)-(a.visit||0)||(a.src<b.src?-1:1)),all};
+}
+function admSrcHtml(){
+  if(!ownRV.src)return '';
+  const {list,all}=admSrcSum(ownRV.src,admSrcDays),v=all.visit||0,nm=s=>escapeHtml(RX_SRC_L[s]||s);
+  const bars=(rows,max)=>`<div class="rv-bars">${rows.map(([l,n,x])=>`<div><span>${l}</span><i><em style="width:${max?Math.min(100,100*n/max):0}%"></em></i><b>${n}${x?` <small>${x}</small>`:''}</b></div>`).join('')}</div>`;
+  const btn=d=>`<button class="btn sm ${admSrcDays===d?'':'ghost'}" onclick="admSrcDays=${d};document.getElementById('admSrc').outerHTML=admSrcHtml()">${d} days</button>`;
+  const top=Math.max(0,...list.map(r=>r.visit||0));
+  return `<div id="admSrc" style="margin-top:16px;border-top:1px solid var(--line);padding-top:12px">
+    <div class="row" style="gap:6px;margin-bottom:10px">${[7,30,90].map(btn).join('')}</div>
+    ${list.length?`<b>How they found you</b><div class="clienttag">${v} visit${v===1?'':'s'}, by source</div>${bars(list.slice(0,10).map(r=>[nm(r.src),r.visit||0]),top)}
+      <b style="display:block;margin-top:14px">What they did</b><div class="clienttag">Visits that did each one at least once</div>${bars(RX_ACT_L.map(([k,l])=>[l,all[k]||0,v&&all[k]?Math.round(100*all[k]/v)+'%':'']),Math.max(v,...RX_ACT_L.map(([k])=>all[k]||0)))}
+      <details style="margin-top:12px"><summary style="cursor:pointer;font-weight:700">Which source leads to taps</summary><div style="overflow-x:auto"><table class="rv-src"><tr><th>Source</th><th>Visits</th>${RX_ACT_L.map(([k,l])=>`<th title="${l.replace(/^\S+ /,'')}">${{book:'Book',events:'Events',groups:'Groups',contact:'Contact',account:'Account',registered:'Registered'}[k]}</th>`).join('')}</tr>
+        ${list.map(r=>`<tr><td>${nm(r.src)}</td><td><b>${r.visit||0}</b></td>${RX_ACT_L.map(([k])=>`<td>${r[k]||'·'}</td>`).join('')}</tr>`).join('')}</table></div></details>`
+      :'<div class="clienttag">Nothing recorded in this period yet. Sources and taps count from the day this was switched on.</div>'}
+    <details style="margin-top:12px"><summary style="cursor:pointer;font-weight:700">🔗 Make a link you can track</summary>
+      <div class="clienttag" style="margin:6px 0">Use a different name for each postcard, poster or post. Visits from it show under that name.</div>
+      <input id="srcName" maxlength="40" placeholder="for example: postcard-jan" oninput="admSrcLink()" aria-label="Name for the link">
+      <div id="srcOut"></div></details></div>`;
+}
+function admSrcLink(){
+  const k=rxSrcKey(($('#srcName')||{}).value),o=$('#srcOut'); if(!o)return;
+  if(!k){ o.innerHTML=''; return; }
+  const url='https://rxtraining.org/?from='+k; let qr='';
+  try{ const m=qrMatrix(url),n=m.length,q=4; let d=''; m.forEach((r,y)=>r.forEach((c,x)=>{ if(c)d+='M'+(x+q)+' '+(y+q)+'h1v1h-1z'; }));
+    qr=`<svg viewBox="0 0 ${n+2*q} ${n+2*q}" width="170" height="170" shape-rendering="crispEdges" role="img" aria-label="QR code for ${url}" style="background:#fff;border-radius:8px;display:block;margin-top:10px"><path d="${d}" fill="#000"/></svg>`; }catch(e){}
+  o.innerHTML=`<div class="mono" style="margin:8px 0;word-break:break-all">${url}</div><button class="btn sm" onclick="navigator.clipboard.writeText('${url}').then(()=>flash('Link copied'),()=>flash('Could not copy on this device',true))">Copy link</button>${qr}`;
+}
 function admRVInner(){
   if(ownRV.missing)return `<div class="panel" style="margin-bottom:16px"><h3>Reviews &amp; visitors</h3>
     <div class="clienttag">Not set up yet — run <b style="color:var(--txt)">reviews-visits.sql</b> in the Supabase SQL editor, then reload.</div></div>`;
@@ -19321,7 +19414,7 @@ function admRVInner(){
           <div><b>${last7}</b><span>last 7 days</span></div></div>
         ${chart.length?`<div class="rv-chart" role="img" aria-label="Visitors per day, last ${chart.length} days">${chart.map(d=>`<i style="height:${Math.round((+d.visitors||0)/max*100)}%" title="${d.day}: ${d.visitors} visitor${d.visitors==1?'':'s'}, ${d.visits} visit${d.visits==1?'':'s'}"></i>`).join('')}</div>
           <div class="clienttag" style="display:flex;justify-content:space-between"><span>${chart[0].day}</span><span>${chart[chart.length-1].day}</span></div>`:''}
-        <div class="clienttag" style="margin-top:8px">A visitor is one browser; a visit is one sitting. Your own and coaches' devices are not counted. The total also shows in the website footer.</div>`
+        <div class="clienttag" style="margin-top:8px">A visitor is one browser; a visit is one sitting. Your own and coaches' devices are not counted. The total also shows in the website footer.</div>${admSrcHtml()}`
       :'<div class="empty">Loading…</div>'}
     </div></div>`;
 }

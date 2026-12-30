@@ -103,9 +103,12 @@ export async function onRequestGet(context){
      param the app already understands. It identifies, it does not sign anybody in. */
   const who = (url.searchParams.get('k') || '').replace(/[^a-z0-9]/gi,'').slice(0,64);
   const ans = (url.searchParams.get('a') || '').toLowerCase().replace(/[^a-z]/g,'').slice(0,5);
+  /* ?from=poster — a label the owner put on this link, counted as the visit's source. */
+  const from = (url.searchParams.get('from') || '').toLowerCase().replace(/[^a-z0-9.-]/g,'').slice(0,40);
   const appUrl = SITE + '/#e=' + id + (lang && lang !== 'en' ? '&l=' + lang : '')
     + (who ? '&c=' + who : '')
-    + (['in','out','maybe'].indexOf(ans) >= 0 ? '&a=' + ans : '');
+    + (['in','out','maybe'].indexOf(ans) >= 0 ? '&a=' + ans : '')
+    + (from ? '&from=' + from : '');
 
   let ev = null;
   if (id){
