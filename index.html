@@ -6806,7 +6806,7 @@ function lpFireworks(){
   const picture=()=>{ P=[];K=[]; [[.12,.3],[.86,.26],[.7,.72],[.24,.74]].forEach(([x,y],i)=>burst(W*x,H*y,COL[i],28,Math.min(W,520)*.22)); for(let i=0;i<14;i++)draw(.03); };
   const frame=ts=>{
     raf=0; if(dead||!cv.isConnected){api.stop();return;} if(!seen||document.hidden)return;
-    const dt=Math.min(.05,(ts-last)/1000||.016); last=ts;
+    const dt=Math.min(.1,(ts-last)/1000||.016); last=ts;
     if(!window.rxPickerOpen){ next-=dt;
       if(next<=0){ next=.75+R()*.75; const x=W*(R()<.5?.05+R()*.27:.68+R()*.27), c=COL[R()*COL.length|0];
         K.push({x0:x,y0:H+6,x1:x+(R()-.5)*50,y1:H*(.14+R()*.42),age:0,life:.75+R()*.3,c,r:0,boom:(a,b)=>burst(a,b,c,W<600?26:36,Math.min(W,620)*(.17+R()*.1))}); }
@@ -6824,19 +6824,19 @@ function lpFireworks(){
 }
 /* In the New Year panel the ball does not flip: it shoots up, bursts, and the next sport drops in. */
 function nyBallCycle(balls){
-  let i=0;
+  let i=0, ready=performance.now()+2500;      // it rests in the wordmark between flights
   const fly=()=>{
     const node=document.getElementById('lpBall');
     if(!node||!nySky){ clearInterval(lpBallTimer);lpBallTimer=null;return; }
-    if(!nySky.running()||window.rxPickerOpen||node.classList.contains('ny-fly'))return;
+    if(!nySky.running()||window.rxPickerOpen||node.classList.contains('ny-fly')||performance.now()<ready)return;
     let home=false;
     // back only after the burst, however slow the device; the long timer covers a flight cut short by scrolling away
-    const back=()=>{ if(home)return; home=true; node.setAttribute('data-ball',balls[i]); node.classList.remove('ny-fly'); node.classList.add('ny-back'); setTimeout(()=>node.classList.remove('ny-back'),750); };
+    const back=()=>{ if(home)return; home=true; ready=performance.now()+2600; node.setAttribute('data-ball',balls[i]); node.classList.remove('ny-fly'); node.classList.add('ny-back'); setTimeout(()=>node.classList.remove('ny-back'),750); };
     nySky.launch(node,balls[i],()=>setTimeout(back,700)); node.classList.remove('ny-back'); node.classList.add('ny-fly');
     i=(i+1)%balls.length;
     setTimeout(back,4200);
   };
-  lpBallTimer=setInterval(fly,4600);
+  lpBallTimer=setInterval(fly,300);
 }
 /* What the dot cycles through. It used to be a hardcoded list of balls, which meant the brand
    advertised table tennis we don't coach and never showed the runner for Track. Now it mirrors
