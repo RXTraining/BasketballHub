@@ -752,27 +752,27 @@
   @media(prefers-reduced-motion:reduce){
     .lp-sw{opacity:1;transform:none;filter:none;animation:none}
     .lp-slogan::after{animation:none;transform:translateX(-50%) scaleX(1)}}
-  /* New Year top panel (v6.81): a night sky behind the wordmark, shown Dec 31 - Jan 10 only. */
+  /* New Year top panel (v6.81): fireworks straight on the page behind the wordmark, shown Dec 31 - Jan 10 only.
+     No panel colour, so everything in it has to read on white. */
   .lp-hero.ny{padding-top:20px}
-  .lp-sky{position:relative;isolation:isolate;overflow:hidden;border-radius:24px;padding:34px 12px 30px;margin-bottom:34px;
-    background:radial-gradient(120% 95% at 50% 115%,#4a2f7d 0,#1d1a4e 46%,#090c24 100%)}
-  .lp-sky canvas{position:absolute;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none}
-  .ny-yr{position:absolute;left:50%;bottom:-.17em;transform:translateX(-50%);z-index:-2;font-size:clamp(150px,40vw,400px);
-    line-height:1;font-weight:900;letter-spacing:-.04em;color:rgba(255,255,255,.055);pointer-events:none}
+  .lp-sky{position:relative;isolation:isolate;padding:26px 12px 24px;margin-bottom:30px}
+  .lp-sky canvas{position:absolute;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none;
+    /* sparks fade out at the edges: with no panel, a hard cut would show */
+    -webkit-mask-image:linear-gradient(#0000,#000 7%,#000 90%,#0000);mask-image:linear-gradient(#0000,#000 7%,#000 90%,#0000)}
+  .ny-yr{position:absolute;left:50%;bottom:-.1em;transform:translateX(-50%);z-index:-2;font-size:clamp(150px,40vw,400px);
+    line-height:1;font-weight:900;letter-spacing:-.04em;color:rgba(77,128,0,.07);pointer-events:none}
   .ny-hi{font-size:clamp(27px,7vw,62px);line-height:1.2;font-weight:900;margin:0 0 54px;
-    color:#ffd76a;background:linear-gradient(100deg,#ffc93c 0,#fff3c4 22%,#ffb02e 44%,#fff3c4 66%,#ffc93c 88%) 0 0/220% 100%;
+    color:#d94f00;background:linear-gradient(100deg,#d94f00 0,#f59300 22%,#d6265f 44%,#f59300 66%,#d94f00 88%) 0 0/220% 100%;
     -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;
-    filter:drop-shadow(0 2px 12px rgba(255,176,46,.45));animation:nyGold 6s linear infinite}
+    animation:nyGold 6s linear infinite}
   @keyframes nyGold{to{background-position:-220% 0}}
-  .lp-sky .lp-h1{color:#fff;text-shadow:0 2px 14px rgba(5,8,30,.8)}
   .lp-sky .lp-slogan{margin-bottom:0}
-  .lp-sky .lp-slogan,.lp-sky .lp-slogan em{color:#d8ff8a;text-shadow:0 1px 8px rgba(5,8,30,.9)}
   /* the wordmark ball is away being a firework, then drops back into its place */
   .lp-dot.ny-fly::before,.lp-dot.ny-fly::after{opacity:0!important;animation:none!important}
   .lp-dot.ny-back::after{animation:nyDrop .7s cubic-bezier(.3,.7,.4,1)}
   @keyframes nyDrop{0%{transform:translate(-50%,-2.2em) scale(.6);opacity:0}45%{transform:translate(-50%,0) scale(1.1,.88);opacity:1}
     70%{transform:translate(-50%,-.35em)}100%{transform:translate(-50%,0)}}
-  @media(max-width:720px){.lp-hero.ny{padding-top:14px}.lp-sky{padding:26px 8px 26px;margin-bottom:28px;border-radius:18px}.ny-hi{margin-bottom:44px}}
+  @media(max-width:720px){.lp-hero.ny{padding-top:14px}.lp-sky{padding:26px 8px 26px;margin-bottom:24px}.ny-hi{margin-bottom:44px}}
   @media(prefers-reduced-motion:reduce){.ny-hi{animation:none}}
   /* "Training now" strip: the sports with a coach, named in the hero. */
   /* pull-to-refresh indicator, parked above the top edge of the scroller */
@@ -6783,7 +6783,7 @@ function lpFireworks(){
   if(nySky){nySky.stop();nySky=null;}
   const cv=document.getElementById('nySky'), g=cv&&cv.getContext('2d'); if(!g)return;
   let still=false; try{still=matchMedia('(prefers-reduced-motion: reduce)').matches;}catch(e){}
-  const COL=['#ffd23f','#ff5d8f','#5ee7ff','#b8ff4d','#c79bff','#ff9a3d'], R=Math.random, TAU=Math.PI*2;
+  const COL=['#f5a300','#f0266f','#0a9fd6','#5fa800','#8a3ff0','#ff6a00'], R=Math.random, TAU=Math.PI*2;
   let W=0,H=0,P=[],K=[],raf=0,last=0,next=.2,seen=true,dead=false;
   const size=()=>{ const r=Math.min(window.devicePixelRatio||1,2); W=cv.clientWidth;H=cv.clientHeight;
     cv.width=Math.round(W*r);cv.height=Math.round(H*r);g.setTransform(r,0,0,r,0,0); if(still)picture(); };
@@ -6791,27 +6791,26 @@ function lpFireworks(){
   const burst=(x,y,c,n,v)=>{ const c2=COL[R()*COL.length|0];
     for(let i=0;i<n;i++)spark(x,y,i/n*TAU+R()*.1,v*(.82+R()*.24),c,1.1+R()*.5,2.2);
     for(let i=0;i<n/2;i++)spark(x,y,R()*TAU,v*R()*.6,c2,.8+R()*.5,1.8); };
-  // the basketball's own burst: a ball-shaped shell of orange, its black seams as gold lines, and little balls
+  // the basketball's own burst: a ball-shaped shell of orange, its dark seams as lines, and little balls
   const ballBurst=(x,y,ch)=>{ const v=Math.min(W,520)*.33;
-    for(let i=0;i<64;i++)spark(x,y,i/64*TAU,v*(.96+R()*.08),i%2?'#ff7a1a':'#ffa53d',1.6,3);
-    for(let i=-7;i<=7;i++){ const k=i/7; spark(x,y,k<0?Math.PI:0,v*Math.abs(k),'#ffe08a',1.5,2.4); spark(x,y,k<0?-Math.PI/2:Math.PI/2,v*Math.abs(k),'#ffe08a',1.5,2.4); }
+    for(let i=0;i<64;i++)spark(x,y,i/64*TAU,v*(.96+R()*.08),i%2?'#f26000':'#ff8c1a',1.6,3);
+    for(let i=-7;i<=7;i++){ const k=i/7; spark(x,y,k<0?Math.PI:0,v*Math.abs(k),'#5a2600',1.5,2.4); spark(x,y,k<0?-Math.PI/2:Math.PI/2,v*Math.abs(k),'#5a2600',1.5,2.4); }
     for(let i=0;i<7;i++){ const a=i/7*TAU+.3; K.push({x,y,vx:Math.cos(a)*v*.75,vy:Math.sin(a)*v*.75-30,age:0,life:1.5,ch,s:15,mini:true,r:0}); } };
   // each ball is drawn once to a picture and the picture is spun: spinning the emoji text itself bends its outline
   const PIC={}, pic=ch=>{ if(PIC[ch])return PIC[ch]; const c=document.createElement('canvas'),q=c.getContext('2d'); c.width=c.height=192;
     q.font='128px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';q.textAlign='center';q.textBaseline='alphabetic';
     const m=q.measureText(ch); q.fillText(ch,96,96+((m.actualBoundingBoxAscent||100)-(m.actualBoundingBoxDescent||20))/2); return PIC[ch]=c; };
   const draw=dt=>{
-    g.clearRect(0,0,W,H); g.lineCap='round'; g.globalCompositeOperation='lighter';
+    g.clearRect(0,0,W,H); g.lineCap='round';
     P=P.filter(p=>{ p.age+=dt; if(p.age>=p.life)return false;
       const d=Math.pow(.2,dt); p.vx*=d;p.vy=p.vy*d+70*dt; p.x+=p.vx*dt;p.y+=p.vy*dt;
       const a=1-p.age/p.life; g.globalAlpha=Math.min(1,a*1.5); g.strokeStyle=p.c; g.lineWidth=p.w*(.5+a/2);
       g.beginPath();g.moveTo(p.x,p.y);g.lineTo(p.x-p.vx*.07,p.y-p.vy*.07-.1);g.stroke(); return true; });
-    g.globalCompositeOperation='source-over';
     const was=K; K=[];          // a burst adds balls to K while this runs, so collect the survivors apart
     const keep=was.filter(k=>{ k.age+=dt;
       if(k.mini){ if(k.age>=k.life)return false; k.vx*=Math.pow(.35,dt);k.vy=k.vy*Math.pow(.35,dt)+150*dt;k.x+=k.vx*dt;k.y+=k.vy*dt;k.r+=4*dt;g.globalAlpha=Math.min(1,(1-k.age/k.life)*2); }
       else{ const q=Math.min(1,k.age/k.life),e=1-(1-q)*(1-q); k.x=k.x0+(k.x1-k.x0)*q;k.y=k.y0+(k.y1-k.y0)*e;k.r+=9*dt;g.globalAlpha=1;
-        for(let i=0;i<(k.ch?3:1);i++)spark(k.x+(R()-.5)*8,k.y+(k.s||0)*.3,Math.PI/2+(R()-.5)*.8,40+R()*60,k.c||'#ff9a3d',.35+R()*.3,k.ch?2.4:1.6);
+        for(let i=0;i<(k.ch?3:1);i++)spark(k.x+(R()-.5)*8,k.y+(k.s||0)*.3,Math.PI/2+(R()-.5)*.8,40+R()*60,k.c||'#ff7a1a',.35+R()*.3,k.ch?2.4:1.6);
         if(q>=1){ k.boom(k.x,k.y); return false; } }
       if(k.ch){ g.save();g.translate(k.x,k.y);g.rotate(k.r);const z=k.s*1.5;g.drawImage(pic(k.ch),-z/2,-z/2,z,z);g.restore(); }
       return true; });
@@ -7688,15 +7687,16 @@ $('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal();}
    does, and several entries below exist because a bug was found in production. When you ship a
    change, add an entry here rather than relying on memory.
    ============================================================================ */
-const BUILD='2027-01-01 15:30 UTC';
+const BUILD='2027-01-01 16:00 UTC';
 const CHANGELOG=[
  {v:'6.82', d:'2027-01-01', t:'↔️ A wider home page', items:[
    'The home page uses more of a laptop or desktop screen, with all <b>four session cards in one row</b> and coaches four across. Four “about” cards sit in one row too.',
    'Tablets and phones show the session cards two by two, and the buttons line up along the bottom.',
-   'On small phones the sign-up button at the top says <b>Join</b> again. It had been showing as an empty green button.'
+   'On small phones the sign-up button at the top says <b>Join</b> again. It had been showing as an empty green button.',
+   'The New Year fireworks play straight on the page, without the dark blue panel.'
  ]},
  {v:'6.81', d:'2027-01-01', t:'🎆 Happy New Year', items:[
-   'The top of the home page wears a <b>Happy New Year</b> night sky with fireworks, in all four languages. The ball in RX🏀TRAINING shoots up, bursts like a firework, and the next sport drops into its place.',
+   'The top of the home page wears a <b>Happy New Year</b> greeting with fireworks, in all four languages. The ball in RX🏀TRAINING shoots up, bursts like a firework, and the next sport drops into its place.',
    'It shows from <b>Dec 31 to Jan 10</b> (Boston time) and then goes away by itself. It pauses when it is off screen, and visitors whose device asks for less motion see a still picture.'
  ]},
  {v:'6.80', d:'2026-12-29', t:'🧭 Visitor profiles, and a privacy note', items:[
