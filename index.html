@@ -754,9 +754,10 @@
     .lp-slogan::after{animation:none;transform:translateX(-50%) scaleX(1)}}
   /* New Year top panel (v6.81): fireworks straight on the page behind the wordmark, shown Dec 31 - Jan 10 only.
      No panel colour, so everything in it has to read on white. */
-  .lp-hero.ny{padding-top:20px}
-  .lp-sky{position:relative;isolation:isolate;padding:26px 12px 24px;margin-bottom:30px}
-  .lp-sky canvas{position:absolute;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none;
+  .lp-hero.ny{padding-top:20px;position:relative;isolation:isolate}
+  #lpPage{overflow-x:clip}                     /* the sky is as wide as the window, scrollbar included */
+  .lp-sky{position:relative;padding:26px 12px 24px;margin-bottom:30px}
+  #nySky{position:absolute;top:0;left:50%;width:100vw;max-width:none;height:100%;transform:translateX(-50%);z-index:-1;pointer-events:none;
     /* sparks fade out at the edges: with no panel, a hard cut would show */
     -webkit-mask-image:linear-gradient(#0000,#000 7%,#000 90%,#0000);mask-image:linear-gradient(#0000,#000 7%,#000 90%,#0000)}
   .ny-yr{position:absolute;left:50%;bottom:-.1em;transform:translateX(-50%);z-index:-2;font-size:clamp(150px,40vw,400px);
@@ -1028,14 +1029,15 @@
      reading or a screen reader. */
   .lp-about{position:relative;overflow:hidden}
   .lp-about>*{position:relative;z-index:1}
-  .lp-h2-mark{position:relative;display:inline-block;padding-bottom:12px}
+  .lp-h2-mark{position:relative;display:block;width:fit-content;padding-bottom:12px}
   .lp-h2-mark::after{content:"";position:absolute;left:0;bottom:0;width:78px;height:5px;border-radius:3px;
     background:linear-gradient(90deg,var(--lp-volt-d),var(--lp-volt))}
   /* the opening line carries the weight, with a drop cap to pull the eye in */
-  .lp-lead>p:first-child{font-size:19px;line-height:1.62;color:var(--lp-ink);max-width:760px}
+  .lp-lead>p:first-child{display:flow-root;font-size:19px;line-height:1.62;color:var(--lp-ink)}
   .lp-lead>p:first-child::first-letter{float:left;font-size:3.4em;line-height:.78;font-weight:900;
     margin:.04em .1em -.04em 0;color:var(--lp-volt-d)}
-  .lp-lead>p+p{font-size:16px;max-width:760px}
+  .lp-lead>p+p{font-size:16px}
+  .lp-lead>p.lp-p,.lp-lead>p{max-width:none}        /* as wide as the cards under it */
   /* bolded phrases get a marker sweep rather than plain bold — works on custom copy too */
   .lp-lead b{font-weight:800;color:var(--lp-ink);border-radius:2px;padding:0 3px;
     background:linear-gradient(180deg,transparent 58%,rgba(200,255,46,.8) 58%)}
@@ -6620,7 +6622,7 @@ function renderLanding(){
 
   <div class="lp-wrap">
     <header class="lp-hero${lpNewYear()?' ny':''}">
-      ${lpNewYear()?`<div class="lp-sky"><canvas id="nySky" aria-hidden="true"></canvas><div class="ny-yr" aria-hidden="true">${lpNewYear()}</div>
+      ${lpNewYear()?`<canvas id="nySky" aria-hidden="true"></canvas><div class="lp-sky"><div class="ny-yr" aria-hidden="true">${lpNewYear()}</div>
         <div class="ny-hi">${NY_HI[LANG]||NY_HI.en}</div>`:''}
       <h1 class="lp-h1 reveal">RX<i class="lp-dot" id="lpBall" data-ball="🏀"></i>TRAINING</h1>
       <div class="lp-slogan reveal">${sloganHtml()}</div>
@@ -6784,10 +6786,10 @@ function lpFireworks(){
   const cv=document.getElementById('nySky'), g=cv&&cv.getContext('2d'); if(!g)return;
   let still=false; try{still=matchMedia('(prefers-reduced-motion: reduce)').matches;}catch(e){}
   const COL=['#f5a300','#f0266f','#0a9fd6','#5fa800','#8a3ff0','#ff6a00'], R=Math.random, TAU=Math.PI*2;
-  let W=0,H=0,P=[],K=[],raf=0,last=0,next=.2,seen=true,dead=false;
-  const size=()=>{ const r=Math.min(window.devicePixelRatio||1,2); W=cv.clientWidth;H=cv.clientHeight;
+  let W=0,H=0,P=[],K=[],raf=0,last=0,next=.2,side=false,seen=true,dead=false;
+  const size=()=>{ W=cv.clientWidth;H=cv.clientHeight; const r=Math.min(window.devicePixelRatio||1,W>1000?1.5:2);
     cv.width=Math.round(W*r);cv.height=Math.round(H*r);g.setTransform(r,0,0,r,0,0); if(still)picture(); };
-  const spark=(x,y,a,v,c,life,w)=>{ if(P.length<520)P.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,c,life,age:0,w}); };
+  const spark=(x,y,a,v,c,life,w)=>{ if(P.length<(W<600?700:1500))P.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,c,life,age:0,w}); };
   const burst=(x,y,c,n,v)=>{ const c2=COL[R()*COL.length|0];
     for(let i=0;i<n;i++)spark(x,y,i/n*TAU+R()*.1,v*(.82+R()*.24),c,1.1+R()*.5,2.2);
     for(let i=0;i<n/2;i++)spark(x,y,R()*TAU,v*R()*.6,c2,.8+R()*.5,1.8); };
@@ -6804,7 +6806,7 @@ function lpFireworks(){
     g.clearRect(0,0,W,H); g.lineCap='round';
     P=P.filter(p=>{ p.age+=dt; if(p.age>=p.life)return false;
       const d=Math.pow(.2,dt); p.vx*=d;p.vy=p.vy*d+70*dt; p.x+=p.vx*dt;p.y+=p.vy*dt;
-      const a=1-p.age/p.life; g.globalAlpha=Math.min(1,a*1.5); g.strokeStyle=p.c; g.lineWidth=p.w*(.5+a/2);
+      const a=1-p.age/p.life; g.globalAlpha=Math.min(1,a*1.5); g.strokeStyle=p.c; g.lineWidth=p.w*(.65+a*.55);
       g.beginPath();g.moveTo(p.x,p.y);g.lineTo(p.x-p.vx*.07,p.y-p.vy*.07-.1);g.stroke(); return true; });
     const was=K; K=[];          // a burst adds balls to K while this runs, so collect the survivors apart
     const keep=was.filter(k=>{ k.age+=dt;
@@ -6822,8 +6824,9 @@ function lpFireworks(){
     raf=0; if(dead||!cv.isConnected){api.stop();return;} if(!seen||document.hidden)return;
     const dt=Math.min(.1,(ts-last)/1000||.016); last=ts;
     if(!window.rxPickerOpen){ next-=dt;
-      if(next<=0){ next=.75+R()*.75; const x=W*(R()<.5?.05+R()*.27:.68+R()*.27), c=COL[R()*COL.length|0];
-        K.push({x0:x,y0:H+6,x1:x+(R()-.5)*50,y1:H*(.14+R()*.42),age:0,life:.75+R()*.3,c,r:0,boom:(a,b)=>burst(a,b,c,W<600?26:36,Math.min(W,620)*(.17+R()*.1))}); }
+      if(next<=0){ next=W<600?.35+R()*.45:.16+R()*.32; side=!side;      // left, right, left...; about one in four goes up the middle
+        const x=W*(R()<.25?.3+R()*.4:side?.03+R()*.28:.69+R()*.28), c=COL[R()*COL.length|0];
+        K.push({x0:x,y0:H+6,x1:x+(R()-.5)*70,y1:H*(.08+R()*.5),age:0,life:.9+R()*.4,c,r:0,boom:(a,b)=>burst(a,b,c,W<600?30:54,Math.min(W,900)*(.15+R()*.12))}); }
       draw(dt); }
     raf=requestAnimationFrame(frame); };
   const go=()=>{ if(!raf&&!dead&&!still&&seen&&!document.hidden){ last=performance.now(); raf=requestAnimationFrame(frame); } };
@@ -6832,7 +6835,7 @@ function lpFireworks(){
   const api={ stop(){ dead=true; if(raf)cancelAnimationFrame(raf); raf=0; if(io)io.disconnect(); if(ro)ro.disconnect(); document.removeEventListener('visibilitychange',go); },
     running:()=>!!raf,
     launch(el,ch,done){ const a=el.getBoundingClientRect(),b=cv.getBoundingClientRect(),x=a.left+a.width/2-b.left,y=a.top+a.height/2-b.top;
-      K.push({x0:x,y0:y,x1:x+(R()-.5)*W*.16,y1:Math.max(46,H*.2),age:0,life:.85,ch,s:Math.max(24,a.height*.8),r:0,boom:(p,q)=>{ ballBurst(p,q,ch); if(done)done(); }}); } };
+      K.push({x0:x,y0:y,x1:x+(R()-.5)*Math.min(W,1300)*.16,y1:Math.max(46,y-150),age:0,life:.85,ch,s:Math.max(24,a.height*.8),r:0,boom:(p,q)=>{ ballBurst(p,q,ch); if(done)done(); }}); } };
   size(); if(io)io.observe(cv); if(ro)ro.observe(cv); document.addEventListener('visibilitychange',go);
   if(!still){ nySky=api; go(); }
 }
@@ -7687,13 +7690,14 @@ $('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal();}
    does, and several entries below exist because a bug was found in production. When you ship a
    change, add an entry here rather than relying on memory.
    ============================================================================ */
-const BUILD='2027-01-01 16:30 UTC';
+const BUILD='2027-01-01 17:00 UTC';
 const CHANGELOG=[
  {v:'6.82', d:'2027-01-01', t:'↔️ A wider home page', items:[
    'The home page uses more of a laptop or desktop screen, with all <b>four session cards in one row</b> and coaches four across. Four “about” cards sit in one row too.',
    'Tablets and phones show the session cards two by two, and the buttons line up along the bottom.',
    'On small phones the sign-up button at the top says <b>Join</b> again. It had been showing as an empty green button.',
-   'The New Year fireworks play straight on the page, without the dark blue panel, over a light green 2027.'
+   'The New Year fireworks play straight on the page, without the dark blue panel, over a light green 2027. There are more of them, across the whole width of the page.',
+   '<b>Who we are</b> uses the full width, lined up with the sections below it.'
  ]},
  {v:'6.81', d:'2027-01-01', t:'🎆 Happy New Year', items:[
    'The top of the home page wears a <b>Happy New Year</b> greeting with fireworks, in all four languages. The ball in RX🏀TRAINING shoots up, bursts like a firework, and the next sport drops into its place.',
