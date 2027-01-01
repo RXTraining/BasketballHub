@@ -6817,8 +6817,8 @@ function lpFireworks(){
   const ro='ResizeObserver' in window?new ResizeObserver(()=>{ if(cv.clientWidth!==W||cv.clientHeight!==H)size(); }):null;
   const api={ stop(){ dead=true; if(raf)cancelAnimationFrame(raf); raf=0; if(io)io.disconnect(); if(ro)ro.disconnect(); document.removeEventListener('visibilitychange',go); },
     running:()=>!!raf,
-    launch(el,ch){ const a=el.getBoundingClientRect(),b=cv.getBoundingClientRect(),x=a.left+a.width/2-b.left,y=a.top+a.height/2-b.top;
-      K.push({x0:x,y0:y,x1:x+(R()-.5)*W*.16,y1:Math.max(46,H*.2),age:0,life:.85,ch,s:Math.max(24,a.height*.8),r:0,boom:(p,q)=>ballBurst(p,q,ch)}); } };
+    launch(el,ch,done){ const a=el.getBoundingClientRect(),b=cv.getBoundingClientRect(),x=a.left+a.width/2-b.left,y=a.top+a.height/2-b.top;
+      K.push({x0:x,y0:y,x1:x+(R()-.5)*W*.16,y1:Math.max(46,H*.2),age:0,life:.85,ch,s:Math.max(24,a.height*.8),r:0,boom:(p,q)=>{ ballBurst(p,q,ch); if(done)done(); }}); } };
   size(); if(io)io.observe(cv); if(ro)ro.observe(cv); document.addEventListener('visibilitychange',go);
   if(!still){ nySky=api; go(); }
 }
@@ -6828,11 +6828,13 @@ function nyBallCycle(balls){
   const fly=()=>{
     const node=document.getElementById('lpBall');
     if(!node||!nySky){ clearInterval(lpBallTimer);lpBallTimer=null;return; }
-    if(!nySky.running()||window.rxPickerOpen)return;
-    nySky.launch(node,balls[i]); node.classList.remove('ny-back'); node.classList.add('ny-fly');
+    if(!nySky.running()||window.rxPickerOpen||node.classList.contains('ny-fly'))return;
+    let home=false;
+    // back only after the burst, however slow the device; the long timer covers a flight cut short by scrolling away
+    const back=()=>{ if(home)return; home=true; node.setAttribute('data-ball',balls[i]); node.classList.remove('ny-fly'); node.classList.add('ny-back'); setTimeout(()=>node.classList.remove('ny-back'),750); };
+    nySky.launch(node,balls[i],()=>setTimeout(back,700)); node.classList.remove('ny-back'); node.classList.add('ny-fly');
     i=(i+1)%balls.length;
-    setTimeout(()=>{ node.setAttribute('data-ball',balls[i]); node.classList.remove('ny-fly'); node.classList.add('ny-back'); },1700);
-    setTimeout(()=>node.classList.remove('ny-back'),2450);
+    setTimeout(back,4200);
   };
   lpBallTimer=setInterval(fly,4600);
 }
