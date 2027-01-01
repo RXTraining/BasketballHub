@@ -708,7 +708,7 @@
   .lp-btn.line{background:transparent;color:var(--lp-ink);border:1.5px solid var(--lp-line)}
   .lp-btn.line:hover{border-color:var(--lp-volt-d);color:var(--lp-volt-d)}
   .lp-btn.mini{font-size:12px;padding:6px 12px}
-  .lp-wrap{max-width:1080px;margin:0 auto;padding:0 20px}
+  .lp-wrap{max-width:1400px;margin:0 auto;padding:0 20px}
   .lp-hero{padding:62px 0 46px;text-align:center}
   .lp-tag{display:inline-block;background:var(--lp-volt);color:#24310a;font-weight:800;font-size:12.5px;
     padding:6px 15px;border-radius:999px;margin-bottom:20px}
@@ -928,7 +928,22 @@
   .lp-quote em{color:var(--lp-volt);font-style:normal}
   .lp-quote cite{font-size:13px;color:#9fb09f;font-style:normal}
   .lp-price{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px;margin-top:26px}
-  .lp-plan{border:2px solid var(--lp-line);border-radius:18px;padding:24px;background:#fff}
+  .lp-plan{border:2px solid var(--lp-line);border-radius:18px;padding:24px;background:#fff;display:flex;flex-direction:column}
+  .lp-plan>.lp-btn{margin-top:auto!important}            /* buttons line up along the bottom of a row */
+  .lp-plan>ul{margin-bottom:18px!important}
+  /* four cards: one row on a laptop and up, two and two below that, never three and one */
+  @media(min-width:1100px){.lp-price:has(>:nth-child(4)),.lp-coaches:has(>:nth-child(4)),.lp-grid:has(>:nth-child(4):last-child){grid-template-columns:repeat(4,minmax(0,1fr))}
+    .lp-price:has(>:nth-child(4)) .lp-plan{padding:20px}}
+  @media(max-width:1099px){.lp-price:has(>:nth-child(4):last-child){grid-template-columns:repeat(2,minmax(0,1fr))}}
+  @media(min-width:561px) and (max-width:1099px){.lp-grid:has(>:nth-child(4):last-child),.lp-coaches:has(>:nth-child(4n):last-child){grid-template-columns:repeat(2,minmax(0,1fr))}}
+  @media(max-width:600px){.lp-price:has(>:nth-child(4):last-child) .lp-cost{line-height:1.2;margin-bottom:8px}
+    .lp-price:has(>:nth-child(4):last-child) .lp-cost>small:last-child{display:block;line-height:1.35}
+    .lp-price:has(>:nth-child(4):last-child){gap:10px}
+    .lp-price:has(>:nth-child(4):last-child) .lp-plan{padding:14px 12px;border-radius:15px}
+    .lp-price:has(>:nth-child(4):last-child) .lp-plan h3{font-size:16px;line-height:1.25}
+    .lp-price:has(>:nth-child(4):last-child) .lp-plan .lp-p{font-size:13px!important;line-height:1.5}
+    .lp-price:has(>:nth-child(4):last-child) .lp-plan li{font-size:12.5px;padding-left:16px}
+    .lp-price:has(>:nth-child(4):last-child) .lp-plan .lp-btn{padding-left:6px;padding-right:6px;font-size:13px;white-space:normal}}
   .lp-plan.hot{border-color:var(--lp-volt-d)}
   .lp-plan h3{margin:6px 0 2px;font-size:20px;font-weight:900}
   .lp-cost{font-size:30px;font-weight:900;color:var(--lp-volt-d);margin-bottom:2px}
@@ -6409,8 +6424,8 @@ function lpPlanCards(){
     const unit=ty==='1on1'?t('1 hour'):t('per player');
     const sports=[...new Set(coaches.filter(c=>coachOffersType(c.id,ty)).map(c=>sportLabel(c.sport)))];   // canonical for matching
     return `<div class="lp-plan${m.hot?' hot':''}">
-      <div class="lp-ico">${m.ico}</div><h3>${m.title?t(m.title):typeLabel(ty)}</h3>
-      <div class="lp-cost">${allTbc?t('TBC'):`${hi>lo?`<small>${t('from')} </small>`:''}${money(lo)}`} <small>· ${allTbc?'':unit+' · '}${ty!=='1on1'?t('up to')+' '+typeMax(ty):(allTbc?'':'')}</small></div>
+      <div class="lp-ico">${m.ico}</div><h3>${(m.title?t(m.title):typeLabel(ty)).replace(/\//g,'/<wbr>')}</h3>
+      <div class="lp-cost">${allTbc?t('TBC'):`${hi>lo?`<small>${t('from')} </small>`:''}${money(lo)}`} <small>${[allTbc?'':unit,ty!=='1on1'?t('up to')+' '+typeMax(ty):''].filter(Boolean).map(x=>'· '+x).join(' ')}</small></div>
       ${typeIsDedicated(ty)||sports.length<3?`<div class="lp-plan-sports">${sports.map(sp=>`<span>${sportIcon(sp)} ${sp}</span>`).join('')}</div>`:''}
       <p class="lp-p" style="font-size:14px">${tf(m.desc,{max:typeMax(ty)})}</p>
       <ul>${m.bullets.map(k=>'<li>'+t(k)+'</li>').join('')}</ul>
@@ -7673,8 +7688,12 @@ $('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal();}
    does, and several entries below exist because a bug was found in production. When you ship a
    change, add an entry here rather than relying on memory.
    ============================================================================ */
-const BUILD='2027-01-01 05:00 UTC';
+const BUILD='2027-01-01 15:00 UTC';
 const CHANGELOG=[
+ {v:'6.82', d:'2027-01-01', t:'↔️ A wider home page', items:[
+   'The home page uses more of a laptop or desktop screen, with all <b>four session cards in one row</b> and coaches four across. Four “about” cards sit in one row too.',
+   'Tablets and phones show the session cards two by two, and the buttons line up along the bottom.'
+ ]},
  {v:'6.81', d:'2027-01-01', t:'🎆 Happy New Year', items:[
    'The top of the home page wears a <b>Happy New Year</b> night sky with fireworks, in all four languages. The ball in RX🏀TRAINING shoots up, bursts like a firework, and the next sport drops into its place.',
    'It shows from <b>Dec 31 to Jan 10</b> (Boston time) and then goes away by itself. It pauses when it is off screen, and visitors whose device asks for less motion see a still picture.'
