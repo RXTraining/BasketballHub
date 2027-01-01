@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Happy New Year from RX Training</title>
+<meta name="description" content="To our players and parents, thank you.">
+<meta property="og:title" content="Happy New Year from RX Training">
+<meta property="og:description" content="To our players and parents, thank you.">
+<meta property="og:image" content="https://rxtraining.org/newyear/2027.png">
+<meta property="og:url" content="https://rxtraining.org/newyear/">
+<link rel="icon" href="/favicon-64.png">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f7f2;color:#0f1410;font-family:"Segoe UI",system-ui,-apple-system,sans-serif;display:flex;flex-direction:column;align-items:center;min-height:100vh;min-height:100dvh;justify-content:center;gap:14px;padding:14px}
+.v{height:min(calc(100dvh - 100px),calc((100vw - 28px)*16/9));aspect-ratio:9/16;border-radius:16px;overflow:hidden;box-shadow:0 10px 30px rgba(77,128,0,.22);background:#fffdf7}
+video{display:block;width:100%;height:100%}
+.r{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+button,a{font-size:16px;font-weight:800;line-height:1;font-family:inherit;border:0;border-radius:999px;padding:16px 24px;background:#4d8000;color:#fff;text-decoration:none;cursor:pointer}
+#s{background:#c8ff2e;color:#0f1410}
+:focus-visible{outline:3px solid #0f1410;outline-offset:3px}
+</style></head><body>
+<div class="v"><video id="v" src="2027.mp4" poster="2027.png" autoplay muted loop playsinline preload="auto" aria-label="New Year message from RX Training with fireworks and music"></video></div>
+<div class="r"><button id="s">🔊 Play with music</button><a href="https://rxtraining.org/">rxtraining.org</a></div>
+<script>
+// Browsers only allow silent autoplay, so the picture starts by itself and one tap restarts it with the music.
+const v=document.getElementById('v'),s=document.getElementById('s');
+s.onclick=()=>{v.muted=false;v.loop=false;v.currentTime=0;v.play();s.textContent='🔊 Start again';};
+v.onended=()=>{s.textContent='🔊 Play again';};
+</script></body></html>
