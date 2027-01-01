@@ -826,26 +826,27 @@
   .lp-lede{max-width:640px;margin:0 auto 26px;font-size:16.5px;line-height:1.65;color:var(--lp-mut)}
   .lp-lede b{color:var(--lp-ink)}
   /* The three things a visitor came to do. They are PEERS — none is a default — so all three are
-     the same dark card, told apart by icon and words rather than by colour. Dark on a white page
-     makes them the strongest thing in the hero; the lime arrow says "this goes somewhere". The
+     the same brand-green card, told apart by icon and words rather than by colour. Solid green on a
+     white page makes them the strongest thing in the hero and matches the main button in the nav
+     (v6.84: near-black was too heavy and off-scheme); the lime arrow says "this goes somewhere". The
      line underneath says what you get. Three across from tablet up, full-width rows on a phone,
      so they never wrap 2+1. (v6.83: replaced the emoji-and-gradient tiles.) */
   .lp-doors{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin:6px 0 0}
   .lp-door{position:relative;display:grid;grid-template-columns:1fr auto;grid-template-areas:'ic go' 'tx tx';
-    align-content:start;row-gap:20px;   /* start, so the three titles line up whatever the line below wraps to */border:1px solid #2b3326;cursor:pointer;font-family:inherit;text-align:left;
-    color:#fff;background:linear-gradient(160deg,#1f271b,#0e120c 70%);border-radius:14px;padding:24px 26px;min-height:172px;
-    box-shadow:0 10px 26px rgba(14,18,12,.20);transition:transform .18s ease,box-shadow .18s ease,border-color .18s ease}
-  .lp-door-ic{grid-area:ic;width:38px;height:38px;color:#b6f03c}
+    align-content:start;row-gap:20px;   /* start, so the three titles line up whatever the line below wraps to */border:0;cursor:pointer;font-family:inherit;text-align:left;
+    color:#fff;background:linear-gradient(150deg,var(--lp-volt-d),#437000);border-radius:14px;padding:24px 26px;min-height:172px;
+    box-shadow:0 8px 22px rgba(77,128,0,.26);transition:transform .18s ease,box-shadow .18s ease}
+  .lp-door-ic{grid-area:ic;width:38px;height:38px;color:var(--lp-volt)}
   .lp-door-ic svg,.lp-door-go svg{display:block;width:100%;height:100%;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
   .lp-door-tx{grid-area:tx;min-width:0}
   .lp-door-tx b{display:block;font-size:clamp(18px,1.9vw,26px);font-weight:800;line-height:1.2;letter-spacing:-.2px}
-  .lp-door-tx small{display:block;margin-top:6px;font-size:clamp(13px,1.1vw,15.5px);font-weight:500;line-height:1.45;color:#c9d1c2}
-  .lp-door-go{grid-area:go;width:40px;height:40px;padding:10px;box-sizing:border-box;border-radius:50%;background:#b6f03c;color:#12160f;transition:transform .18s ease}
+  .lp-door-tx small{display:block;margin-top:6px;font-size:clamp(13px,1.1vw,15.5px);font-weight:500;line-height:1.45;color:#fff}
+  .lp-door-go{grid-area:go;width:40px;height:40px;padding:10px;box-sizing:border-box;border-radius:50%;background:var(--lp-volt);color:var(--lp-ink);transition:transform .18s ease}
   .lp-door-go svg{stroke-width:2.4}
-  .lp-door:hover{transform:translateY(-3px);border-color:#b6f03c;box-shadow:0 16px 34px rgba(14,18,12,.30)}
+  .lp-door:hover{transform:translateY(-3px);box-shadow:0 14px 30px rgba(77,128,0,.36)}
   .lp-door:hover .lp-door-go{transform:translateX(4px)}
   .lp-door:active{transform:translateY(0)}
-  .lp-door:focus-visible{outline:3px solid #b6f03c;outline-offset:3px}
+  .lp-door:focus-visible{outline:3px solid var(--lp-ink);outline-offset:3px}
   @media(max-width:900px){.lp-doors{gap:12px}.lp-door{padding:18px;min-height:150px;row-gap:16px}}
   @media(max-width:620px){
     .lp-doors{grid-template-columns:1fr;gap:10px}
@@ -7685,8 +7686,11 @@ $('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal();}
    does, and several entries below exist because a bug was found in production. When you ship a
    change, add an entry here rather than relying on memory.
    ============================================================================ */
-const BUILD='2027-01-01 18:45 UTC';
+const BUILD='2027-01-01 19:00 UTC';
 const CHANGELOG=[
+ {v:'6.84', d:'2027-01-01', t:'💚 The top three cards in RX green', items:[
+   '<b>Book Sessions, Register Events and Join Groups</b> now use the RX green and lime from the rest of the site, in place of near-black.'
+ ]},
  {v:'6.83', d:'2027-01-01', t:'🎯 A stronger top row on the home page', items:[
    '<b>Book Sessions, Register Events and Join Groups</b> are now large dark cards with a clean icon, a bold title, a short line saying what each one is for, and a green arrow. They replace the small colored tiles with emoji.',
    'They fill the width of the page on a laptop or desktop, and become three full-width rows on a phone. They do exactly what they did before, in all four languages.'
